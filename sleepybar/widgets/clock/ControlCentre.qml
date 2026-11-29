@@ -334,7 +334,7 @@ RowLayout {
 
             Tile {
                 icon: Net.glyph()
-                label: Net.wifi ? "Wi-Fi" : "Network"   // the click toggles the Wi-Fi radio; the sub line says if wired is up
+                label: Net.wifi && !Net.wiredUp ? "Wi-Fi" : "Network"   // the click toggles the Wi-Fi radio; the sub line says if wired is up
                 sub: Net.label
                 active: Net.wifi ? Net.wifiEnabled : Net.wiredUp
                 expandable: Net.wifi !== null
