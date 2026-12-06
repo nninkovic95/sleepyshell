@@ -10,7 +10,7 @@ Singleton {
     id: root
 
     readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
-    readonly property var wired: Networking.devices.values.find(d => d.type === DeviceType.Wired) ?? null
+    readonly property var wired: Networking.devices.values.find(d => d.type === DeviceType.Wired && d.connected) ?? null
     readonly property bool wifiEnabled: Networking.wifiEnabled
     readonly property bool wiredUp: wired?.connected ?? false
     readonly property bool wifiUp: wifi?.connected ?? false

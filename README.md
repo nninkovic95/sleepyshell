@@ -504,11 +504,11 @@ sleepyshell/
   compiles every file; `bash tests/preview.sh start <copy>` runs a copy as the bar;
   `bash tests/deploy.sh apply <copy>` puts it in place with a backup and an automatic rollback. The kit's own
   [README](tests/README.md) has the details.
-- Branches: work happens on `dev`; `main` is what users get. `dev` also carries development-only tools (the
-  paths listed in `.github/dev-only`) that never reach `main`. `tools/merge-dev.sh` is the only way between the
-  two: it merges `dev` into `main` without those paths, and first brings any commit made straight on `main`
-  back into `dev`. A plain `git merge` between the branches would carry the dev-only paths into `main` or delete
-  them from `dev`, so the hooks refuse it. Enable them once per clone:
+- Branches: work happens on `dev`; `main` is what users get. Paths listed in `.github/dev-only` would exist only
+  on `dev` and never reach `main`; the list holds only a placeholder at the moment. `tools/merge-dev.sh` is the
+  only way between the two: it merges `dev` into `main` without the listed paths, and first brings any commit
+  made straight on `main` back into `dev`. A plain `git merge` between the branches could carry listed paths
+  into `main` or delete them from `dev`, so the hooks refuse it. Enable them once per clone:
   ```sh
   git config core.hooksPath .github/hooks
   git config branch.main.mergeoptions --no-ff
