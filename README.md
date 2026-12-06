@@ -626,10 +626,6 @@ History starts at 2026-11-03: the first commit is a snapshot of earlier work. I 
 sleepyshell is mostly created using AI. Claude Code writes the code; I don't know QML or JavaScript well, and
 this page doesn't pretend otherwise.
 
-The first version was built mostly by prompting, while I was still learning agentic work, and it grew from
-there. I designed the shell and decided every feature, every setting and every "not planned". Since then the
-work runs as an agentic workflow: each job is scoped and briefed before any code is written, I watch the
-patterns in what comes back and correct them, every change passes a compile gate and checks in a bubblewrap
-sandbox before it reaches a desktop, security-sensitive parts get dedicated reviews (and once CI is on, every
-push is reviewed again by Claude on GitHub), and nothing stays until I have tested it on a real desktop. The
-decisions and the responsibility are mine. Bug reports and contributions are welcome, with or without AI.
+I designed the shell and decided every feature, every setting and every "not planned". A test kit previews and
+deploys changes with a backup and rollback. The decisions and the responsibility are mine. Bug reports and
+contributions are welcome, with or without AI.
