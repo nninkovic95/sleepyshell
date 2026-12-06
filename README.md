@@ -617,6 +617,10 @@ MIT, see [LICENSE](LICENSE). The community theme palettes keep their own licence
 [`themes/README.md`](themes/README.md). Built on [Quickshell](https://quickshell.org),
 [Hyprland](https://hypr.land) and [matugen](https://github.com/InioX/matugen).
 
+## History
+
+History starts at 2026-11-03. sleepyshell was in daily use on my own machine before that (from October 2026 at the latest), and the first commit is a squash of that earlier private work.
+
 ## AI disclaimer
 
 sleepyshell is mostly created using AI. Claude Code writes the code; I don't know QML or JavaScript well, and
