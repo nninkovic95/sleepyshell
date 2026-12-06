@@ -489,7 +489,7 @@ sleepyshell/
 ├── assets/                the clips (animated WebP) and the screenshots
 ├── tools/                 merge-dev.sh (dev into main without the dev-only paths), the installer's helper,
 │                          default-settings.sh (renders data/default-settings.toml from the schema)
-├── .github/               CI (dev-only guard, Claude reviews, weekly audit, releases) and the git hooks
+├── .github/               CI (dev-only guard; the Claude review, weekly audit and release workflows are off for now) and the git hooks
 └── SECURITY.md            the security policy: reporting, and what the shell trusts, runs and writes
 ```
 
@@ -565,11 +565,13 @@ an AUR helper, after its summary. The full list of what it reads, runs and write
 - **By hand:** the risky parts (notifications, the lock screen, the settings socket and file, the scripts that
   write files) were read in adversarial review passes looking for ways to misuse them, and every change is tested
   on a real desktop before it stays.
-- **By an AI review on GitHub**, described next.
+- **By an AI review on GitHub**, described next. It is switched off at the moment.
 
 ### How the AI review works
 
-Once CI is switched on, every push is reviewed by Claude in GitHub Actions against a fixed checklist,
+The review, weekly audit and release workflows are in the repository but switched off for now, because they
+need paid API credit. Only the checks that need no model, such as the dev-to-main guard, still run. When they
+are switched on, every push is reviewed by Claude in GitHub Actions against a fixed checklist,
 [`.github/review/CHECKLIST.md`](.github/review/CHECKLIST.md): security problems, files changed without asking,
 development-only code on `main`, personal data in the code, and documentation that no longer matches the code.
 
@@ -617,15 +619,15 @@ MIT, see [LICENSE](LICENSE). The community theme palettes keep their own licence
 [`themes/README.md`](themes/README.md). Built on [Quickshell](https://quickshell.org),
 [Hyprland](https://hypr.land) and [matugen](https://github.com/InioX/matugen).
 
+## History
+
+History starts at 2026-11-03: the first commit is a snapshot of earlier work. I had been running an early version as my Hyprland bar since October 2026. I came to it from Hyprland dotfiles, [ML4W](https://github.com/mylinuxforwork/dotfiles) in its older form, whose three-island bar layout I was used to. sleepyshell rebuilds that layout in Quickshell with its own styling, and the features came later.
+
 ## AI disclaimer
 
 sleepyshell is mostly created using AI. Claude Code writes the code; I don't know QML or JavaScript well, and
 this page doesn't pretend otherwise.
 
-It is not the product of throwing prompts at a model. I designed the shell and decided every feature, every
-setting and every "not planned". The work runs as an agentic workflow: each job is scoped and briefed before
-any code is written, I watch the patterns in what comes back and correct them, every change passes a compile
-gate and checks in a bubblewrap sandbox before it reaches a desktop, security-sensitive parts get dedicated
-reviews (and once CI is on, every push is reviewed again by Claude on GitHub), and nothing stays until I have
-tested it on a real desktop. The decisions and the responsibility are mine. Bug reports and contributions are
-welcome, with or without AI.
+I designed the shell and decided every feature, every setting and every "not planned". A test kit previews and
+deploys changes with a backup and rollback. The decisions and the responsibility are mine. Bug reports and
+contributions are welcome, with or without AI.

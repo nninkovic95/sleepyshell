@@ -1,0 +1,40 @@
+# The dev-only guard on its own: pushes to main must hold no path listed in .github/dev-only.
+# No API cost. The manual run checks the guard on any branch.
+name: guard
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to run the dev-only guard on
+        required: true
+        default: main
+
+permissions: {}
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Dev-only guard
+        env:
+          REF: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || '' }}
+        run: |
+          git fetch --quiet --no-tags origin +refs/heads/dev:refs/remotes/origin/dev
+          if [[ -n $REF ]]; then
+            [[ $REF =~ ^[A-Za-z0-9._/-]+$ && $REF != -* ]] || { echo "::error::invalid branch name"; exit 2; }
+            git fetch --quiet --no-tags origin "+refs/heads/$REF:refs/remotes/origin/$REF"
+            target="origin/$REF"
+          else
+            target="$GITHUB_SHA"
+          fi
+          bash .github/scripts/guard.sh "$target" origin/dev
