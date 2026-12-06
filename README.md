@@ -619,7 +619,7 @@ MIT, see [LICENSE](LICENSE). The community theme palettes keep their own licence
 
 ## History
 
-History starts at 2026-11-03: the first commit is a snapshot of earlier work. I had been running an early version as my Hyprland bar since October 2026.
+History starts at 2026-11-03: the first commit is a snapshot of earlier work. I had been running an early version as my Hyprland bar since October 2026. I came to it from Hyprland dotfiles, [ML4W](https://github.com/mylinuxforwork/dotfiles) in its older form, whose three-island bar layout I was used to. sleepyshell rebuilds that layout in Quickshell with its own styling, and the features came later.
 
 ## AI disclaimer
 
