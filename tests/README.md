@@ -261,3 +261,33 @@ battery, lid and backlight hardware, the tray with real apps, audio through Pipe
    with the bug (`bash common/ui/run-ui.sh <name> <test> <old tree>`), so it is known to catch it.
 7. **A visual check**: `compare(shot(...), "<name>")`, then `--update-refs`, look at the candidate, copy
    it to `refs/`.
+
+## Gotchas when writing or running tests
+
+- **Detect a Rectangle by `border` + `radius`, never `gradient`.** `gradient` reads `undefined` on a
+  Rectangle without one, so such a probe silently counts no Rectangles.
+- **`Shape.contains()` miscounts a point exactly on a horizontal edge's y.** Sample off the whole and half
+  pixel, e.g. offsets 0.2917 / 0.3719.
+- **Detect a Shape by its properties (`rendererType` + `containsMode`).** A QML type built on a Shape has its
+  own type name, so the type name does not work.
+- **`QSG_RENDER_TIMING` (category `qt.scenegraph.time.renderloop`) logs whole milliseconds per window.** In
+  the kit, GPU cost hides in the swap wait, so render cost below about 1 ms can only be judged on the live
+  session.
+- **A shell reload in a test needs a real edit to the run copy** (append a comment to a file under the run's
+  shell copy), then wait for a further "Configuration Loaded" in the shell log; a touch with the same
+  content does not reload.
+- **Tests run as `python3 -I -c`, so a test's own folder is not on `sys.path`.** A shared helper module
+  beside the tests needs `sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))`; `sys.argv[0]` is the
+  test file.
+- **Driver JS code must not start with `[`** (`qs ipc call` splits it): wrap it in
+  `(function () { ... })()`.
+- **A side widget's popup can be driven through the run copy's scripts**, e.g. a stub
+  `scripts/checkupdates.sh` printing `REPO n` makes the Updates button show or hide.
+- **Offscreen runs need `QT_QPA_PLATFORMTHEME=gtk3`** for theme icons.
+- **The sandbox hides `/tmp`**: run kit copies and probes from `/var/tmp`.
+- **A sandbox run's chained commands can be cut off when it exits**: copy results out in a separate call.
+- **`pkill -f` and `pgrep -f` patterns must not match the invoking command line.** `common/cleanup.sh` kills
+  any process whose command line names a test run folder, so run it alone.
+- **After any sandbox or harness run**: run `common/cleanup.sh`, kill leftovers by PID, and confirm with
+  `hyprctl clients` that no sandbox or test window remains.
+- **Never delete a font a running Quickshell may have loaded**; restart the bar after font file changes.
