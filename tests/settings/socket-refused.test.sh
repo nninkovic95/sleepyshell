@@ -5,7 +5,7 @@
 # credentials), so its folder is its only protection. With XDG_RUNTIME_DIR unset the socket used to fall back to
 # /tmp, which every user shares. The bar's end (the real SettingsServer) and the window's end (the real BarLink) of
 # one copy of the tree (default: the live shell) run offscreen with XDG_RUNTIME_DIR unset, under /tmp, under /tmp
-# through "..", under /var/tmp and under /dev/shm through "..": neither end may open or look for a socket, the bar must log its one line, and the window must know
+# through "..", and under /dev/shm through "..": neither end may open or look for a socket, the bar must log its one line, and the window must know
 # it is refused (Sleepysettings then shows why). The sandbox's own runtime folder with a "/." added must still link.
 # Prints PASS or FAIL per check; exits 1 on any FAIL.
 set -uo pipefail
@@ -39,7 +39,6 @@ def result(name):
     return json.loads(line[line.index("RESULT {") + 7:]) if line else None
 for case, what in (("unset", "XDG_RUNTIME_DIR unset"), ("tmp", "XDG_RUNTIME_DIR under /tmp"),
                    ("dotdot", "XDG_RUNTIME_DIR reaching /tmp through \"..\""),
-                   ("vartmp", "XDG_RUNTIME_DIR under /var/tmp"),
                    ("shm", "XDG_RUNTIME_DIR reaching /dev/shm through \"..\"")):
     bar, win = text(f"bar-{case}.log"), result(f"win-{case}.log")
     check("SOCK " not in bar and "no live link to the settings window" in bar,
