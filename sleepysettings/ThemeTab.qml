@@ -180,14 +180,14 @@ TabPage {
     property string error: ""
 
     // the scripts read the saved file, so they run only once the bar said the keys are saved; if the bar went
-    // away first they are still unapplied and nothing runs on the old file
+    // away first or refused them they are still unapplied and nothing runs on the old file
     Connections {
         target: Settings
         function onCommitted(keys) {
             if (tab.awaitingCommit && keys.some(k => tab.paletteKeys.includes(k) || tab.appKeys.includes(k)))
                 tab.afterCommit();
         }
-        function onUnsaved(keys) {
+        function onUnsaved(keys, why) {
             if (!tab.awaitingCommit || !keys.some(k => tab.paletteKeys.includes(k) || tab.appKeys.includes(k)))
                 return;
             tab.awaitingCommit = false;
@@ -195,7 +195,7 @@ TabPage {
             tab.themeAfterApp = false;
             tab.appKeys = [];
             tab.running = false;
-            tab.error = "Your theme settings weren't saved: Sleepy Shell's bar stopped first. They're still unapplied; Apply again.";
+            tab.error = why !== "" ? "Your theme settings weren't saved: " + why + ". They're still unapplied." : "Your theme settings weren't saved: Sleepy Shell's bar stopped first. They're still unapplied; Apply again.";
         }
     }
 

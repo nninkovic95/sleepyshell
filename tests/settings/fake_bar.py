@@ -1,10 +1,14 @@
-"""A stand-in for the bar's end of the settings socket, for tests/settings/linked-apply.sh. It takes the window's
+"""A stand-in for the bar's end of the settings socket, for tests/settings/linked-apply.test.sh and
+refused-commit.test.sh. It takes the window's
 connection and reads its messages; then, by MODE:
   die      on the first commit it closes everything without answering (a bar that crashed before it wrote the file)
   answer2  once two commits have come it answers each with `committed` for its keys (a bar slower than two Applies)
+  refuse   it answers each commit with `refused`, naming its first key as unknown, and stays linked (a bar older
+           than the window, which does not know a setting)
 
 fake_bar.py SOCKET_PATH LOG [MODE]
-Every message line it reads goes into LOG; "died" or "answered" is the last line. Python standard library only.
+Every message line it reads goes into LOG; "died" or "answered" is the last line, and "refused" follows each commit it
+refused. Python standard library only.
 """
 import json
 import os
@@ -36,6 +40,12 @@ with open(LOG, "a", encoding="utf-8") as log:
                 commits.append(list(json.loads(text).get("values", {}).keys()))
         if MODE == "die" and commits:
             break
+        if MODE == "refuse":
+            for keys in commits:
+                conn.sendall((json.dumps({"type": "refused", "keys": keys, "key": keys[0] if keys else "", "why": "unknown"}) + "\n").encode())
+                log.write("refused\n")
+            log.flush()
+            commits = []
         if MODE == "answer2" and len(commits) >= 2:
             for keys in commits:
                 conn.sendall((json.dumps({"type": "committed", "keys": keys}) + "\n").encode())
