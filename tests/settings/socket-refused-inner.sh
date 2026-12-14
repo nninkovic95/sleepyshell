@@ -2,7 +2,7 @@
 # The sandboxed half of settings/socket-refused.test.sh: runs inside common/sandbox.sh, never on its own.
 # socket-refused-inner.sh RUN_FOLDER
 # For each case, the bar's end (bar-harness.qml) and then the window's end (link-harness.qml, probe) run with that
-# XDG_RUNTIME_DIR: unset, under /tmp, under /tmp through "..", and the sandbox's own runtime folder with a "/." added
+# XDG_RUNTIME_DIR: unset, under /tmp, under /tmp through "..", under /var/tmp, under /dev/shm through "..", and the sandbox's own runtime folder with a "/." added
 # (a private folder, which must still work). Leaves bar-<case>.log, win-<case>.log and tmp.txt (what /tmp held).
 set -uo pipefail
 D=$1
@@ -27,5 +27,7 @@ run_case() {
 run_case unset -u XDG_RUNTIME_DIR
 run_case tmp XDG_RUNTIME_DIR=/tmp/rt
 run_case dotdot XDG_RUNTIME_DIR="$RT/../../../tmp/rt"
+run_case vartmp XDG_RUNTIME_DIR=/var/tmp/rt
+run_case shm XDG_RUNTIME_DIR="$RT/../../../dev/shm/rt"
 run_case private XDG_RUNTIME_DIR="$RT/."
 ls -A /tmp >"$D/tmp.txt"
