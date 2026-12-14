@@ -168,6 +168,32 @@ _Also said_: unstable
 The first 150k tokens of an agent's context, where it still works well. Every issue is cut to fit in one
 **Smart zone**; one that does not is split.
 
+**Two-way door**:
+A change that can be walked back: reverting it puts everything as it was, because it changes none of the user's
+files and nothing that outlives the code. Claude may merge a **Two-way door** PR itself once its tests pass.
+_Avoid_: safe change, low-risk change
+
+**One-way door**:
+A change that cannot be fully walked back by reverting it: it rewrites, moves or deletes the user's files, or
+makes a decision later work is built on. Only the user approves a **One-way door** PR.
+_Avoid_: breaking change (a **One-way door** need not break anything)
+
+**Blast radius**:
+What a change can reach if it goes wrong: the code paths and the user's files it touches. Every PR says whether
+it is a **Two-way door** or a **One-way door** and names its **Blast radius**.
+
+**Hang**:
+A test or program that stops making progress but neither ends nor fails: no new output, no result, it waits
+for ever. Unlike a failure, it says nothing about what went wrong, so a **Hang** is first run alone under a
+time limit, then compared with the same run on **Dev**.
+_Also said_: stuck
+_Avoid_: freeze (a frozen screen, which the user sees), crash (the program ends)
+
+**Palette**:
+The colour roles the **Shell** and every app draw with (surface, primary, outline and the rest), made by the
+theme from the wallpaper or a preset with matugen.
+_Avoid_: colours, colour scheme (for the set of roles), colors.json (only the file it used to live in)
+
 **Hyprland**:
 The compositor sleepyshell is made for, and the only one it will ever support; its config rules are followed
 as Hyprland defines them.
