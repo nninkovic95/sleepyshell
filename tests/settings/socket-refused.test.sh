@@ -5,8 +5,9 @@
 # credentials), so its folder is its only protection. With XDG_RUNTIME_DIR unset the socket used to fall back to
 # /tmp, which every user shares. The bar's end (the real SettingsServer) and the window's end (the real BarLink) of
 # one copy of the tree (default: the live shell) run offscreen with XDG_RUNTIME_DIR unset, under /tmp, under /tmp
-# through "..", and under /dev/shm through "..": neither end may open or look for a socket, the bar must log its one line, and the window must know
-# it is refused (Sleepysettings then shows why). The sandbox's own runtime folder with a "/." added must still link.
+# through "..", and under /dev/shm through "..": neither end may open or look for a socket, the bar must log its one
+# line, and the window must know it is refused (Sleepysettings then shows why). The sandbox's own runtime folder with
+# a "/." added must still link. /var/tmp is checked by name only (Settings.privateRuntimeDir), as qs cannot run there.
 # Prints PASS or FAIL per check; exits 1 on any FAIL.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/../common/env.sh"
@@ -48,6 +49,12 @@ for case, what in (("unset", "XDG_RUNTIME_DIR unset"), ("tmp", "XDG_RUNTIME_DIR 
 win = result("win-private.log")
 check(win is not None and not win["refused"] and win["linked"] and "/./" not in win["sock"],
       "a private runtime folder (written with \"/.\") still links bar and window", str(win))
+# /var/tmp by name: qs cannot run with its runtime folder there in the sandbox, so the rule is checked on its own
+names = dict(win["names"]) if win and "names" in win else {}
+check(names.get("/var/tmp/rt") == "" and names.get("/run/../var/tmp/rt") == "" and names.get("/dev/shm/rt") == ""
+      and names.get("/tmp") == "", "/var/tmp, /dev/shm and /tmp are refused by name, \"..\" resolved first", str(names))
+check(names.get("/var/tmpx/rt") == "/var/tmpx/rt" and names.get("/run/user/1000/.") == "/run/user/1000",
+      "a folder that only starts with the same letters, and a private one, are kept", str(names))
 tmp = text("tmp.txt").split()
 check(not any(n.startswith("sleepyshell-settings") for n in tmp), "nothing was created in /tmp", f"/tmp: {tmp}")
 sys.exit(1 if fails else 0)

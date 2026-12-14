@@ -6,7 +6,8 @@
 //           it (Settings.commit, as a tab's Apply does); report T3_WAIT ms later
 //   twice   once linked, in one go: Apply barHeight = 33, Apply barHeight = 34, then stage barHeight = 35 without
 //           applying it; report T3_WAIT ms later
-// The report is one line "RESULT <json>": the socket path, whether it is refused (Settings.socketRefused), whether linked, the staged values, the stored values of
+// The report is one line "RESULT <json>": the socket path, whether it is refused (Settings.socketRefused), what
+// Settings.privateRuntimeDir makes of a few folder names, whether linked, the staged values, the stored values of
 // both keys, and the keys of every `committed` and `unsaved` signal. Then it quits.
 import QtQuick
 import Quickshell
@@ -56,6 +57,8 @@ Scope {
         console.log("RESULT " + JSON.stringify({
             sock: Settings.socketPath,
             refused: Settings.socketRefused,
+            names: ["/var/tmp/rt", "/run/../var/tmp/rt", "/dev/shm/rt", "/tmp", "/var/tmpx/rt", "/run/user/1000/."]
+                .map(d => [d, Settings.privateRuntimeDir(d)]),
             linked: link.connected,
             applied: h.applied,
             pending: Settings.pending,
