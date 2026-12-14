@@ -244,9 +244,6 @@ the installer's helpers need it.
 
 - Same-user processes are trusted: they can call the IPC, connect to the settings socket, and read or write the
   shell's files. The shell is not a sandbox boundary.
-- Suspend does not lock the session by itself; lock explicitly (the keybind, the session menu, or `ipc call
-  sleepybar sleepylock`).
-- The update check has no timeout.
-- An IPC `toggle` with a name that is not a popup does nothing.
+- An IPC `toggle` with a name that is not a popup changes nothing; the bar logs one line naming the popups it knows.
 - The shell relies on trusted companions: Hyprland, matugen, ImageMagick, awww or swww, and the user's own
   launcher, terminal, file manager, editor and mixer. Their security is out of scope.
