@@ -35,7 +35,12 @@ QtObject {
     // closed again while the window was still starting: it is sent a close when it connects
     property bool cancelled: false
 
-    Component.onCompleted: Popouts.register(name, root)
+    Component.onCompleted: {
+        Popouts.register(name, root);
+        // the socket stays closed (Settings.socketRefused): say so once, so a window that never links is explained
+        if (Settings.socketRefused)
+            console.warn("settings: no live link to the settings window: XDG_RUNTIME_DIR is unset or under /tmp, where other users could reach the socket");
+    }
     Component.onDestruction: Popouts.unregister(name, root)
 
     onOpenChanged: {
