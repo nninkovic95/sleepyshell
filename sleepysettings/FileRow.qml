@@ -108,11 +108,12 @@ Item {
 
     Layout.fillWidth: true
     implicitHeight: body.implicitHeight + 10
-    opacity: row.searchHit ? 1 : 0.3
-    Behavior on opacity {
-        NumberAnimation {
-            duration: 120
-        }
+    // hidden while the search does not find it
+    Binding {
+        target: row
+        property: "visible"
+        value: false
+        when: !row.searchHit
     }
 
     // lit up for a moment (Configure in Config)
