@@ -9,6 +9,9 @@ Prints one line per reading, in milli-°C as sysfs gives it:
   TEMP GPU junction <m°C>          amdgpu's hot spot, only when the chosen GPU has one
   TEMP nvme <label> <node> <m°C>   every NVMe sensor; the device node is appended because an NVMe's hwmon number
                                    does not follow its nvme number (hwmon1 can be nvme1 and hwmon2 nvme0)
+  VRAM <used> <total>              bytes, from mem_info_vram_used / _total in the chosen GPU's own PCI device folder
+                                   (hwmon's `device` link, so it is that card and no other); only amdgpu has these
+                                   files, so Intel, nouveau and NVIDIA's own driver print nothing and the row hides
 A missing, unreadable or non-numeric sensor prints nothing, which hides its row. Always exits 0, prints no errors.
 
 Order (lower wins; on a tie the first hwmon, by name, wins), all in SENSORS below:
@@ -20,6 +23,7 @@ Order (lower wins; on a tie the first hwmon, by name, wins), all in SENSORS belo
 
 Python rather than sh: the scripts are Python stdlib, and one table can hold each chip's row, rank and labels,
 where the sh version spelled the chip names out twice. Runs every 2 s while the panel is open, so it only reads files.
+VRAM is read here rather than by a second process: the GPU is already chosen and its hwmon folder found.
 """
 import glob
 import os
@@ -74,7 +78,7 @@ def first(h):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "/sys/class/hwmon"
-    best = {}  # row -> (rank, reading, hot-spot reading or None)
+    best = {}  # row -> (rank, reading, hot-spot reading or None, hwmon folder)
     for h in sorted(glob.glob(os.path.join(root, "hwmon*"))):
         name = read(os.path.join(h, "name"))
         if name is None:
@@ -102,13 +106,18 @@ def main():
         if not num(t):
             continue
         if rank < best.get(row, (99,))[0]:
-            best[row] = (rank, t, j)
+            best[row] = (rank, t, j, h)
     if "CPU" in best:
         print(f"TEMP CPU {best['CPU'][1]}")
     if "GPU" in best:
         print(f"TEMP GPU {best['GPU'][1]}")
         if best["GPU"][2] is not None:
             print(f"TEMP GPU junction {best['GPU'][2]}")
+        dev = os.path.join(best["GPU"][3], "device")
+        used = read(os.path.join(dev, "mem_info_vram_used"))
+        total = read(os.path.join(dev, "mem_info_vram_total"))
+        if num(used) and num(total) and int(total) > 0:
+            print(f"VRAM {used} {total}")
 
 
 if __name__ == "__main__":
