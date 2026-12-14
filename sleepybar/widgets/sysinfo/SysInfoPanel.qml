@@ -1,17 +1,19 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import qs
 
 // Body of the CPU / memory hover panel (see SysInfo): usage with a thin track bar under it, load,
 // memory, storage (the system disk, /), and the CPU, GPU
-// and NVMe temperatures. One sh run every 2 s, and only while the
+// and NVMe temperatures (scripts/temps.sh picks the sensors). One sh run every 2 s, and only while the
 // panel is open (`active`); the CPU percentage comes from SysInfo's own sampler, which runs anyway.
 ColumnLayout {
     id: root
     property bool active: false
     property int cpu: 0
-    // sizes in kB as /proc/meminfo gives them; temps maps "<hwmon name> <label>" to °C
+    // sizes in kB as /proc/meminfo gives them; temps maps "CPU", "GPU", "GPU junction" and
+    // "nvme <label> <node>" to °C
     property string loadAvg: ""
     property real memTotal: 0
     property real memUsed: 0
@@ -25,18 +27,14 @@ ColumnLayout {
     spacing: 6
     Layout.fillWidth: true
 
-    // Only the sensors named here are printed, and one that cannot be read just drops its line.
-    // An NVMe hwmon number does not follow the nvme number (hwmon1 is nvme1, hwmon2 is nvme0 here),
-    // so the device node is appended to the label.
+    // The temperatures come from scripts/temps.sh (its header has the sensor order); its path is the
+    // script's $1, so a path with spaces stays one word.
     readonly property string script: [
         'exec 2>/dev/null; cat /proc/loadavg',
         'grep -E "^(MemTotal|MemAvailable):" /proc/meminfo',
         // the root filesystem in kB, printed like the meminfo lines so the same parser reads it
         'df -kP / | awk \'NR == 2 { print "DiskTotal: " $2; print "DiskUsed: " $3 }\'',
-        'for h in /sys/class/hwmon/hwmon*; do n=$(cat $h/name); d=',
-        '  case $n in nvme) d=" $(basename $(readlink -f $h/device))" ;; k10temp|amdgpu) ;; *) continue ;; esac',
-        '  for f in $h/temp*_input; do echo "TEMP $n $(cat ${f%_input}_label)$d $(cat $f)"; done',
-        'done'
+        'sh "$1"'
     ].join("\n")
 
     // "" when the sensor is missing, which hides its row
@@ -53,7 +51,7 @@ ColumnLayout {
                 loadAvg = m[1];
             else if ((m = line.match(/^(\w+):\s+(\d+)/)))
                 kb[m[1]] = Number(m[2]);
-            else if ((m = line.match(/^TEMP (\S+ .+) (-?\d+)$/)))
+            else if ((m = line.match(/^TEMP (.+) (-?\d+)$/)))
                 t[m[1]] = Number(m[2]) / 1000;
         }
         memTotal = kb.MemTotal ?? 0;
@@ -65,7 +63,7 @@ ColumnLayout {
 
     Process {
         id: sampler
-        command: ["sh", "-c", root.script]
+        command: ["sh", "-c", root.script, "sh", Quickshell.shellPath("scripts/temps.sh")]
         stdout: StdioCollector {
             onStreamFinished: root.parse(text)
         }
@@ -152,8 +150,9 @@ ColumnLayout {
     }
 
     Cell { Layout.leftMargin: 4; text: "Temperatures"; font.bold: true }
-    Metric { label: "CPU"; value: root.deg("k10temp Tctl", "") }
-    Metric { label: "GPU"; value: root.deg("amdgpu edge", " edge"); note: root.deg("amdgpu junction", " junction") }
+    Metric { label: "CPU"; value: root.deg("CPU", "") }
+    // "edge" only means something next to amdgpu's junction reading
+    Metric { label: "GPU"; value: root.deg("GPU", root.temps["GPU junction"] !== undefined ? " edge" : ""); note: root.deg("GPU junction", " junction") }
 
     // the count only changes when a drive appears; the key is looked up per index so a delegate
     // that outlives a shrinking list just goes blank
