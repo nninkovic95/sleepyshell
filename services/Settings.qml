@@ -59,8 +59,8 @@ Singleton {
             else
                 parts.push(p);
         }
-        // /tmp, /var/tmp and /dev/shm are shared by every user (/tmp was the old fallback): another user could
-        // create the name first and receive the window's settings, or connect to the bar's socket if its mode allows
+        // /tmp, /var/tmp and /dev/shm are shared by every user: another user could create the name
+        // first and receive the window's settings, or connect to the bar's socket if its mode allows
         const top = parts.slice(0, 2).join("/");
         if (parts[0] === "tmp" || top === "var/tmp" || top === "dev/shm")
             return "";

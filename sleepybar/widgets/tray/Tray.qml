@@ -198,7 +198,7 @@ RowLayout {
                 return LocalImage.fileUrl(name);
             if (name.startsWith("file:"))
                 return LocalImage.fromFileUrl(name);
-            if (name === "" || name.includes(":"))
+            if (name === "" || name.includes(":") || name.includes("?"))
                 return "";
             return Quickshell.iconPath(name, true);
         }

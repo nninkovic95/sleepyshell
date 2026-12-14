@@ -580,7 +580,7 @@ FloatingWindow {
         y: openToml.y - height - 6
         width: side.width - root.pad - 20
         wrapMode: Text.WordWrap
-        text: Settings.socketRefused ? "No link to the bar: the session has no private runtime folder (XDG_RUNTIME_DIR). Changes show after Apply, no live preview" : "Bar not running: changes show after Apply, no live preview"
+        text: Settings.socketRefused ? "No live preview: this session has no safe place to link to the bar. Changes show after Apply" : "Bar not running: changes show after Apply, no live preview"
         font.family: Theme.font
         font.pixelSize: Theme.fontSize - 2
         color: Theme.fgMuted
