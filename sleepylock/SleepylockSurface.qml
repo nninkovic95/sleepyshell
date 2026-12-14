@@ -25,7 +25,7 @@ Rectangle {
 
     SystemClock {
         id: clock
-        precision: SystemClock.Minutes
+        precision: Settings.clockFormat.includes("s") ? SystemClock.Seconds : SystemClock.Minutes
     }
 
     // The image is oversized by the blur radius so the blur's fade-out at the texture edge falls
@@ -85,10 +85,10 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 4
 
-        // clock in the centre island's font (Settings.clockFont), the date in small caps under it
+        // clock in the centre island's font and format (Settings.clockFont, Settings.clockFormat), the date under it
         Text {
             Layout.alignment: Qt.AlignHCenter
-            text: Qt.formatDateTime(clock.date, "HH:mm")
+            text: Qt.formatDateTime(clock.date, Settings.clockFormat)
             font.family: Settings.clockFont
             font.pixelSize: 96
             color: Theme.fg
