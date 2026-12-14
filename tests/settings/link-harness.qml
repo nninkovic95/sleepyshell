@@ -8,7 +8,7 @@
 //           applying it; report T3_WAIT ms later
 // The report is one line "RESULT <json>": the socket path, whether it is refused (Settings.socketRefused), what
 // Settings.privateRuntimeDir makes of a few folder names, whether linked, the staged values, the stored values of
-// both keys, and the keys of every `committed` and `unsaved` signal. Then it quits.
+// both keys, the keys of every `committed` and `unsaved` signal, and the reason of each `unsaved`. Then it quits.
 import QtQuick
 import Quickshell
 import qs.services
@@ -20,6 +20,7 @@ Scope {
     readonly property int wait: Number(Quickshell.env("T3_WAIT") ?? "3000")
     property var committedKeys: []
     property var unsavedKeys: []
+    property var unsavedWhy: []
     property bool applied: false
     property bool reported: false
 
@@ -44,8 +45,9 @@ Scope {
         function onCommitted(keys) {
             h.committedKeys = h.committedKeys.concat(keys);
         }
-        function onUnsaved(keys) {
+        function onUnsaved(keys, why) {
             h.unsavedKeys = h.unsavedKeys.concat(keys);
+            h.unsavedWhy = h.unsavedWhy.concat([why ?? ""]);
         }
         ignoreUnknownSignals: true
     }
@@ -65,7 +67,8 @@ Scope {
             storedBarHeight: Settings.stored("barHeight"),
             storedBarFontSize: Settings.stored("barFontSize"),
             committed: h.committedKeys,
-            unsaved: h.unsavedKeys
+            unsaved: h.unsavedKeys,
+            unsavedWhy: h.unsavedWhy
         }));
         quit.start();
     }
