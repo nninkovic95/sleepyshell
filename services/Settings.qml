@@ -36,7 +36,35 @@ Singleton {
     // never reaches this bar, while the bar and a window opened through another route to the same folder (the
     // ~/.config/quickshell link or the clone itself; Quickshell.shellDir keeps the route) still meet.
     // "" until the folder is resolved, a moment after start; both ends wait for it.
-    readonly property string socketPath: shellReal === "" ? "" : (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/sleepyshell-settings-" + Qt.md5(shellReal).slice(0, 12) + ".sock"
+    // Also "" for good when socketRefused: then neither end opens it, and each works on its own.
+    readonly property string socketPath: shellReal === "" || socketRefused ? "" : socketDir + "/sleepyshell-settings-" + Qt.md5(shellReal).slice(0, 12) + ".sock"
+    // The socket's only protection is its folder: the code cannot tell who connects (Quickshell's Socket and
+    // SocketServer expose no peer credentials), so anyone who can open the file can change the settings.
+    // Only a per-user runtime folder is private enough; socketDir is "" when XDG_RUNTIME_DIR is not one.
+    readonly property string socketDir: privateRuntimeDir(Quickshell.env("XDG_RUNTIME_DIR") || "")
+    readonly property bool socketRefused: socketDir === ""
+
+    // dir with "." and ".." resolved, or "" if it may not hold the socket
+    function privateRuntimeDir(dir) {
+        // unset, or relative: it would land in whatever folder the process started in, which may be shared
+        if (!dir.startsWith("/"))
+            return "";
+        // resolve "//", "." and ".." by the name alone, so "/./tmp" or "/run/../tmp" cannot slip past the check below
+        const parts = [];
+        for (const p of dir.split("/")) {
+            if (p === "" || p === ".")
+                continue;
+            if (p === "..")
+                parts.pop();
+            else
+                parts.push(p);
+        }
+        // /tmp is shared by every user (this was the old fallback): another user could create the name first
+        // and receive the window's settings, or connect to the bar's socket if its mode allows
+        if (parts.length > 0 && parts[0] === "tmp")
+            return "";
+        return "/" + parts.join("/");
+    }
     property string shellReal: ""
 
     readonly property Process shellResolve: Process {

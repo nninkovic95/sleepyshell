@@ -571,7 +571,8 @@ FloatingWindow {
     }
 
     // while the window is not linked to the bar (the bar is not running, or its socket is not up yet), a quiet line above the switch says
-    // what that means; BarLink retries every 2 s, so it goes by itself once the bar answers
+    // what that means; BarLink retries every 2 s, so it goes by itself once the bar answers. When the socket is refused
+    // (Settings.socketRefused: no private runtime folder) it never links, and the line says why instead
     Text {
         objectName: "linkNote"
         visible: !Settings.linked
@@ -579,7 +580,7 @@ FloatingWindow {
         y: openToml.y - height - 6
         width: side.width - root.pad - 20
         wrapMode: Text.WordWrap
-        text: "Bar not running: changes show after Apply, no live preview"
+        text: Settings.socketRefused ? "No link to the bar: the session has no private runtime folder (XDG_RUNTIME_DIR). Changes show after Apply, no live preview" : "Bar not running: changes show after Apply, no live preview"
         font.family: Theme.font
         font.pixelSize: Theme.fontSize - 2
         color: Theme.fgMuted
