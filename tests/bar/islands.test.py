@@ -6,7 +6,8 @@ the stand-in Hyprland:
   - a click on the clock opens the control centre panel, and leaving the island closes it (the panel opens on hover; a
     click only opens, never closes);
   - a side island's popup opens by its toggle while its widget is hidden (notifications, updates, privacy), and an
-    open one stays open when its widget hides (updates)."""
+    open one stays open when its widget hides (updates);
+  - a timed-out update check (exit 124) ends "checking" and is told apart from other failures."""
 import json
 import re
 import subprocess
@@ -74,6 +75,13 @@ if check(s.js(UPD)[2] == "", "updates: pacman, paru and fakeroot are there, so t
         now = s.js(UPD)
         check(hid and now[1] is True, "updates: the dropdown stays open when its button leaves the bar", json.dumps(now))
         s.call("sleepybar", "toggle", "updates")
+    # a check that gave up on a hung mirror or AUR (checkupdates.sh exits 124) ends "checking" and is told apart from
+    # other failures, so the dropdown can say it timed out (bar/checkupdates-timeout.test.sh checks the script's side)
+    checker.write_text("#!/bin/sh\nexit 124\n")
+    TMO = "(function () { const b = Popouts.byName['updates'][0].anchorItem; return [b.checking, b.timedOut, b.failed]; })()"
+    s.js("Popouts.byName['updates'][0].anchorItem.check(), 0")
+    check(s.wait(lambda: s.js(TMO) == [False, True, True], 5), "updates: a timed-out check stops checking and says so",
+          json.dumps(s.js(TMO)))
 
 env_errors = ("pipewire", "quickshell.network", "Network will not work")
 errs = [e for e in s.errors() if not any(x in e for x in env_errors)]

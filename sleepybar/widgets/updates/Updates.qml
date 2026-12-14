@@ -11,7 +11,8 @@ import qs.sleepybar.components
 // Settings.updateMinutes minutes (default 30). Click: dropdown with the list; "Update now" opens kitty with scripts/update.sh (a big
 // "UPDATER" banner so the sudo password prompt does not sit in a bare window, then paru -Syu);
 // right click: re-check. It needs pacman, paru and fakeroot (scripts/checkupdates.sh); without them
-// (services/Deps.qml) it never checks, and the dropdown says what is missing.
+// (services/Deps.qml) it never checks, and the dropdown says what is missing. The script gives up on a hung mirror or
+// AUR (exit 124); the dropdown then says the check timed out, and the last good counts stay.
 BarButton {
     id: root
     required property var bar
@@ -20,6 +21,7 @@ BarButton {
     property var packages: []
     property bool checking: false
     property bool failed: false
+    property bool timedOut: false
     readonly property int total: repo + aur
     // only on the bar while there is something to update; the right island's
     // Loader follows `shown`, and the checks keep running while it is hidden
@@ -79,6 +81,7 @@ BarButton {
         onExited: (code, status) => {
             root.checking = false;
             root.failed = code !== 0;
+            root.timedOut = code === 124;
         }
     }
 
@@ -119,7 +122,7 @@ BarButton {
 
             Text {
                 Layout.fillWidth: true
-                text: root.needsText !== "" ? root.needsText : root.checking ? "Checking…" : root.failed ? "Check failed" : root.total === 0 ? "System is up to date" : root.total + " updates  (" + root.repo + " repo, " + root.aur + " AUR)"
+                text: root.needsText !== "" ? root.needsText : root.checking ? "Checking…" : root.timedOut ? "Check timed out, try again later" : root.failed ? "Check failed" : root.total === 0 ? "System is up to date" : root.total + " updates  (" + root.repo + " repo, " + root.aur + " AUR)"
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize
                 font.bold: true
