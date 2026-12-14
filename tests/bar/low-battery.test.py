@@ -43,7 +43,7 @@ battery("unknown", 4)
 time.sleep(0.3)
 battery("discharging", 4)
 time.sleep(0.3)
-check(not calls("notify-send", "Charger connected"), 'an "unknown" state for a moment is not a plug-in')
+check(not calls("notify-send", "Charger connected"), 'an "unknown" state for a moment is not a plug-in', f"{calls('notify-send')}")
 check(s.js("lowBattery.countdown") > 0, "and the countdown runs on", f"{s.js('lowBattery.countdown')}")
 
 check(s.wait(lambda: len(suspends()) == 1, GRACE + 2), "the countdown ends in one suspend", f"{calls('systemctl')}")
@@ -59,6 +59,8 @@ check(s.wait(lambda: calls("notify-send", "Charger connected"), 3), "plugging in
 time.sleep(GRACE + 1)
 check(len(suspends()) == 1 and s.js("lowBattery.countdown") == 0, "and no second suspend", f"{calls('systemctl')}")
 
-errs = [e for e in s.errors() if "dbus" not in e.lower()]
+# the sandbox has no PipeWire, NetworkManager or power-profiles-daemon
+env_errors = ("dbus", "pipewire", "quickshell.network", "Network will not work", "powerprofiles")
+errs = [e for e in s.errors() if not any(x in e.lower() for x in (x.lower() for x in env_errors))]
 check(not errs, "no QML errors", "; ".join(errs[:3]))
 done()

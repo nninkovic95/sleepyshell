@@ -34,7 +34,8 @@ Scope {
         // "unknown" (UPower between two readings) changes nothing: it is no plug-in, and a countdown runs on
         if (!Battery.present || Battery.status === "unknown")
             return;
-        if (!Battery.discharging) {
+        // Battery.status, not Battery.discharging: `watch` can run before that binding on status has caught up
+        if (Battery.status !== "discharging") {
             // charging or full: the battery is not running down
             if (root.countdown > 0)
                 root.cancel();
