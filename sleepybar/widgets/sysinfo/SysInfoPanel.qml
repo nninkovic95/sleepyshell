@@ -5,7 +5,7 @@ import Quickshell.Io
 import qs
 
 // Body of the CPU / memory hover panel (see SysInfo): usage with a thin track bar under it, load,
-// memory, storage (the system disk, /), and the CPU, GPU
+// memory, storage (the system disk, /), the GPU's video memory (amdgpu only), and the CPU, GPU
 // and NVMe temperatures (scripts/temps.py picks the sensors). One sh run every 2 s, and only while the
 // panel is open (`active`); the CPU percentage comes from SysInfo's own sampler, which runs anyway.
 ColumnLayout {
@@ -20,6 +20,9 @@ ColumnLayout {
     property real diskTotal: 0
     property real diskUsed: 0
     property var temps: ({})
+    // bytes, as the GPU's sysfs files give them; 0 when the GPU has none (only amdgpu does)
+    property real vramUsed: 0
+    property real vramTotal: 0
     // the NVMe drive rows; the control centre leaves them out so its left column ends with the
     // audio column
     property bool drives: true
@@ -45,12 +48,15 @@ ColumnLayout {
 
     function parse(out) {
         const kb = {}, t = {};
+        let vram = [0, 0];
         for (const line of out.split("\n")) {
             let m;
             if ((m = line.match(/^(\d+\.\d+ \d+\.\d+ \d+\.\d+) /)))
                 loadAvg = m[1];
             else if ((m = line.match(/^(\w+):\s+(\d+)/)))
                 kb[m[1]] = Number(m[2]);
+            else if ((m = line.match(/^VRAM (\d+) (\d+)$/)))
+                vram = [Number(m[1]), Number(m[2])];
             else if ((m = line.match(/^TEMP (.+) (-?\d+)$/)))
                 t[m[1]] = Number(m[2]) / 1000;
         }
@@ -59,6 +65,8 @@ ColumnLayout {
         diskTotal = kb.DiskTotal ?? 0;
         diskUsed = kb.DiskUsed ?? 0;
         temps = t;
+        vramUsed = vram[0];
+        vramTotal = vram[1];
     }
 
     Process {
@@ -141,6 +149,8 @@ ColumnLayout {
 
     Meter { label: "Memory"; used: root.memUsed; total: root.memTotal }
     Meter { label: "Storage"; used: root.diskUsed; total: root.diskTotal }
+    // Meter counts kB; no VRAM files hide the row
+    Meter { label: "VRAM"; used: root.vramUsed / 1024; total: root.vramTotal / 1024 }
 
     Rectangle {
         Layout.fillWidth: true
