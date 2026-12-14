@@ -102,6 +102,33 @@ BATTERY_DEFAULTS = {
     "idleBatLock": True, "idleBatLockMin": 5,
     "idleBatSuspend": True, "idleBatSuspendMin": 15,
 }
+# the minutes' limits, the same as Settings.qml's schema (min, max): a hand-edited 0 or 0.5 never writes timeout = 0
+LIMITS = {
+    "idleDimMin": (1, 60), "idleLockMin": (1, 120), "idleSuspendMin": (5, 240),
+    "idleBatDimMin": (1, 60), "idleBatLockMin": (1, 120), "idleBatSuspendMin": (5, 240),
+}
+
+
+def value(d, k, default):
+    """d[k] in the kind its default has, as Settings.qml's coerce() and clamp() read it: a switch is a boolean or the
+    string "true"/"false", a number a number or a numeric string, clamped to LIMITS; anything else, or a missing key,
+    is the default."""
+    if k not in d:
+        return default
+    v = d[k]
+    if isinstance(default, bool):
+        if isinstance(v, bool):
+            return v
+        return v == "true" if v in ("true", "false") else default
+    if isinstance(v, str) and v.strip():
+        try:
+            v = float(v)
+        except ValueError:
+            return default
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+        return default
+    lo, hi = LIMITS.get(k, (v, v))
+    return max(lo, min(hi, v))
 
 
 def on_battery():
@@ -319,12 +346,12 @@ def conf_path():
 
 def settings(battery=False):
     d = read_settings()
-    s = {k: d.get(k, v) for k, v in DEFAULTS.items()}
+    s = {k: value(d, k, v) for k, v in DEFAULTS.items()}
     if battery:
         # the battery set takes the place of the plugged-in one
         for step in ("Dim", "Lock", "Suspend"):
-            s["idle" + step] = d.get("idleBat" + step, BATTERY_DEFAULTS["idleBat" + step])
-            s["idle" + step + "Min"] = d.get("idleBat" + step + "Min", BATTERY_DEFAULTS["idleBat" + step + "Min"])
+            s["idle" + step] = value(d, "idleBat" + step, BATTERY_DEFAULTS["idleBat" + step])
+            s["idle" + step + "Min"] = value(d, "idleBat" + step + "Min", BATTERY_DEFAULTS["idleBat" + step + "Min"])
     return s
 
 
