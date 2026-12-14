@@ -17,7 +17,7 @@ D=$RUN/$NAME
 mkdir -p "$D/bin" "$D/share/applications" "$D/home/applications" "$D/config"
 trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
-cp "$TREE/scripts/defaultapps.py" "$D/defaultapps.py"
+cp "$TREE/scripts/defaultapps.py" "$TREE/scripts/theme.py" "$TREE/scripts/xdgdirs.py" "$D/"
 
 for t in xdg-mime xdg-settings; do
     printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$t" "$D" >"$D/bin/$t"

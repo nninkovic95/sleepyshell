@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import theme  # noqa: E402  (theme.write_target: the file an atomic write replaces, through a link)
+import xdgdirs  # noqa: E402
 
 # id, label, the types a default is written to (`types` plus every cached type that starts with a
 # `prefix`), and the one type whose default and handlers are shown (`probe`)
@@ -65,16 +66,16 @@ WEBMAIL_ICON = "internet-mail"
 
 
 def env_dirs(name, default):
-    return [d for d in (os.environ.get(name) or default).split(":") if d]
+    # relative entries are ignored, as the XDG Base Directory spec says
+    return [d for d in (os.environ.get(name) or default).split(":") if os.path.isabs(d)]
 
 
 def data_dirs():
-    home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return [home] + env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+    return [str(xdgdirs.data_home())] + env_dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
 
 
 def config_home():
-    return os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return str(xdgdirs.config_home())
 
 
 def mimeapps_path():
@@ -254,7 +255,8 @@ def write_webmail(service):
     folder = os.path.join(data_dirs()[0], "applications")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, WEBMAIL_PREFIX + service + ".desktop")
-    argv = ["python3", os.path.abspath(__file__), "webmail", service]
+    # the shell folder through the config folder's link, so the handler still runs after the clone moves
+    argv = ["python3", str(xdgdirs.shell_dir(__file__) / "scripts" / os.path.basename(__file__)), "webmail", service]
     text = ("[Desktop Entry]\n"
             "# Written by Sleepysettings (Apps, Mail); choosing the service there again rewrites it.\n"
             "Type=Application\n"

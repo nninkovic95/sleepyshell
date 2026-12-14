@@ -14,7 +14,7 @@ D=$RUN/$NAME
 mkdir -p "$D/s/scripts"
 trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
-cp "$TREE/scripts/idle.py" "$TREE/scripts/hyprconf.py" "$D/s/scripts/"
+cp "$TREE/scripts/idle.py" "$TREE/scripts/hyprconf.py" "$TREE/scripts/xdgdirs.py" "$D/s/scripts/"
 
 # case NAME TOML: a settings file for one run
 case_() { printf '%s\n' "$2" >"$D/$1.toml"; }

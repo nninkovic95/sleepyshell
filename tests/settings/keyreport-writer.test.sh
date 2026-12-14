@@ -15,7 +15,7 @@ mkdir -p "$D"
 trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
 mkdir -p "$D/s/scripts" "$D/s/data"
-cp "$TREE/scripts/hyprconf.py" "$D/s/scripts/"
+cp "$TREE/scripts/hyprconf.py" "$TREE/scripts/xdgdirs.py" "$D/s/scripts/"
 cp "$TREE/data/keyreport.lua" "$D/s/data/"
 
 timeout 60 bash "$KIT/common/sandbox.sh" "$D" python3 -I - "$D" <<'KEYREPORT_WRITER_PY'

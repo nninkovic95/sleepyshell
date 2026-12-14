@@ -19,7 +19,7 @@ trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
 mkdir -p "$D/s/scripts"
 cp "$TREE/scripts/theme.py" "$TREE/scripts/appearance.py" "$TREE/scripts/defaultapps.py" "$TREE/scripts/idle.py" \
-    "$TREE/scripts/hyprconf.py" "$D/s/scripts/"
+    "$TREE/scripts/hyprconf.py" "$TREE/scripts/xdgdirs.py" "$D/s/scripts/"
 
 timeout 60 bash "$KIT/common/sandbox.sh" "$D" python3 -I - "$D" <<'LINKED_WRITES_PY'
 import os, subprocess, sys, tempfile
