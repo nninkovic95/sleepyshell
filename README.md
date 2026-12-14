@@ -68,8 +68,10 @@ padding are settings.
     it), Bluetooth (with the device list: connect, pair, forget), Do not disturb, Keep awake (an idle inhibitor
     that survives a reload), Power profile (cycles power-saver, balanced, performance) and Night light;
   - a tools grid: Keybinds (the keybinds window), Wallpapers (the picker), Calendar, Audio mixer, Shuffle
-    colours, Sleepysettings, and a Colour picker (hyprpicker) and Shuffle wallpaper (SUPER + SHIFT + W does the
-    same) that are off until you switch them on in the Centre island tab and drag them into place, plus your
+    colours, Sleepysettings, and a Colour picker (hyprpicker), Shuffle wallpaper (SUPER + SHIFT + W does the
+    same) and Keyboard (a floating tenkeyless on-screen keyboard that types into the focused window through
+    wtype, for when the real keyboard fails: drag it anywhere, pick one of three sizes, or minimise it to a small
+    round button) that are off until you switch them on in the Centre island tab and drag them into place, plus your
     own tools (an installed app, a command with or without a terminal, or a link), each with a label and a
     Material icon picked by name. A tool whose program is missing is greyed with the reason;
   - output and input audio panels (mute, slider, a list of the real devices, without virtual ones such as Easy
@@ -320,6 +322,7 @@ everything else works.
 | khal (optional) | The calendar popup and the Calendar tool (hidden without it) |
 | pciutils (optional) | GPU names in the System tab instead of PCI ids |
 | pwvucontrol, hyprpicker (optional) | The Audio mixer tool, and the Colour picker tool once switched on |
+| wtype (optional) | The on-screen keyboard (the Keyboard tool, once switched on) |
 | A terminal, file manager, editor and browser (optional) | Your own choice, set in the Apps tab (the installer offers kitty, the tab's default terminal); the file manager (a terminal one such as Yazi works) opens Show in folder for screenshots. A missing one is reported, never assumed |
 
 The test kit (`tests/`, for development) also needs sway, grim and lua, and its watch mode wayvnc and tigervnc.
@@ -391,7 +394,7 @@ hl.bind(mainMod .. " + slash", hl.dsp.event("sleepyshell:keybinds"))
 ```
 
 `sleepyshell:toggle:<name>` opens any popup: `clock`, `audio`, `network`, `privacy`, `wallpaper`, `sysinfo`,
-`updates`, `notifications`, `settings`, `session`, `calendar`. `sleepyshell:keybinds` opens and closes the
+`updates`, `notifications`, `settings`, `session`, `calendar`, `keyboard`. `sleepyshell:keybinds` opens and closes the
 Keybinds window. Lid switches send `sleepyshell:lid:closed` and `sleepyshell:lid:open`; hypridle sends
 `sleepyshell:dim` and `sleepyshell:undim`. `sleepyshell:keys` and `sleepyshell:clicks` switch the keybind overlay
 and the click circles.

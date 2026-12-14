@@ -118,10 +118,10 @@ Singleton {
             // the control centre's tiles (Wi-Fi ... Night light) are ordered and hidden like the tools
             tilesOrder: { tab: "centre", def: "wifi,bluetooth,dnd,awake,profile,night" },
             tilesHidden: { tab: "centre", def: "" },
-            toolsOrder: { tab: "centre", def: "keybinds,wallpaper,picker,calendar,mixer,palette,settings,shuffle" },
+            toolsOrder: { tab: "centre", def: "keybinds,wallpaper,picker,calendar,mixer,palette,settings,shuffle,keyboard" },
             // the colour picker and Shuffle wallpaper are off until switched on in the Centre island tab (Keybinds took
             // Shuffle wallpaper's place; SUPER + SHIFT + W still shuffles)
-            toolsHidden: { tab: "centre", def: "picker,shuffle" },
+            toolsHidden: { tab: "centre", def: "picker,shuffle,keyboard" },
             // tools the user added: [{ id, label, icon (codepoint), kind: "app"|"command"|"link", value, terminal }], ids stable;
             // and the label / icon a built-in tool is shown with instead of its own: { name: { label, icon } }
             customTools: { tab: "centre", def: [] },
@@ -452,9 +452,10 @@ Singleton {
     // table (the settings window cannot load that file), so a new tool goes in both
     // "wallpapers" is now "calendar"; a stored order or hidden list that still says wallpapers is read as calendar (`renamed`)
     // keybinds is first so a stored order from before it existed gets it at the top, where Shuffle wallpaper was
-    readonly property var toolNames: ["keybinds", "shuffle", "wallpaper", "picker", "calendar", "mixer", "palette", "settings"]
+    readonly property var toolNames: ["keybinds", "keyboard", "shuffle", "wallpaper", "picker", "calendar", "mixer", "palette", "settings"]
     readonly property var toolLabels: ({
             keybinds: "Keybinds",
+            keyboard: "Keyboard",
             shuffle: "Shuffle wallpaper",
             wallpaper: "Wallpapers",
             picker: "Colour picker",
@@ -465,6 +466,7 @@ Singleton {
         })
     readonly property var toolIcons: ({
             keybinds: 0xF030C,   // md-keyboard
+            keyboard: 0xF0313,   // md-keyboard_variant
             shuffle: 0xF049D,
             wallpaper: 0xF0E09,   // md-wallpaper
             picker: 0xF020A,
@@ -478,6 +480,7 @@ Singleton {
     // scripts/theme.py (python3, magick, matugen, awww).
     readonly property var toolRequires: ({
             keybinds: [],   // its own Quickshell instance (sleepykeys.qml), like settings
+            keyboard: ["wtype"],   // the on-screen keyboard types through it (services/Osk.qml)
             shuffle: ["python3", "magick", "matugen", "awww"],
             wallpaper: ["python3", "magick", "matugen", "awww"],
             picker: ["hyprpicker"],

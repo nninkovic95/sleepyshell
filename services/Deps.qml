@@ -21,7 +21,7 @@ Singleton {
     // copy: wl-copy; the calendar: khal, optional; the urgent notification sound: pw-play; the rest are tools of the system). `want()` adds the ones found out while running.
     readonly property var builtin: [
         "matugen", "magick", "awww", "swww", "nmcli", "paru", "yay", "pacman", "fakeroot", "lspci", "hypridle", "python3",
-        "notify-send", "gdbus", "flock", "loginctl", "systemctl", "wpctl", "hyprctl", "busctl", "systemd-inhibit", "wl-copy", "khal", "xdg-mime", "pw-play"
+        "notify-send", "gdbus", "flock", "loginctl", "systemctl", "wpctl", "hyprctl", "busctl", "systemd-inhibit", "wl-copy", "khal", "xdg-mime", "pw-play", "wtype"
     ]
     // Programs the shell only LAUNCHES (the launcher, the audio mixer, the Bluetooth manager, the colour picker, the terminal, the file manager and the editor
     // through the desktop's opener): they are the user's own apps, not dependencies. Probed so a tool can grey out, but the message is
