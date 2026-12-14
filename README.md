@@ -279,9 +279,10 @@ All in `scripts/`, standard-library Python unless noted.
 - `defaultapps.py`: default apps (`scan`, `apply`, `webmail`). `edid.py`: HDR capability from the EDID.
   `sysinfo.py`: the System tab's data. `filecheck.py`: file state for the Config tab. `gen_icons.py`: the
   Material icon index from the Nerd Font.
+- `temps.py`: the CPU, GPU and NVMe temperatures for the CPU / memory panel, from hwmon in sysfs (AMD, Intel,
+  nouveau and xe sensors, in a fixed order).
 - `checkupdates.sh` (repository and AUR updates against a private database copy) and `update.sh` (the terminal
-  updater, shell). `temps.sh`: the CPU, GPU and NVMe temperatures for the CPU / memory panel, from hwmon in sysfs
-  (AMD, Intel, nouveau and xe sensors, in a fixed order).
+  updater, shell).
 </details>
 
 ## Dependencies
