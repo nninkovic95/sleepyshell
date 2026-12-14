@@ -18,9 +18,11 @@ else
     trap 'rm -rf -- "$db"' EXIT
 fi
 [ -e "$db/local" ] || ln -s /var/lib/pacman/local "$db/local"
-# timeout's own codes: 124 when it gave up, 137 when the KILL was needed as well
-timeout -s INT -k 10 "$limit" fakeroot -- pacman -Sy --dbpath "$db" --logfile /dev/null --disable-sandbox >/dev/null 2>&1
-case $? in 0) ;; 124 | 137) exit 124 ;; *) exit 1 ;; esac
+# timeout's own codes: 124 when it gave up, 137 when the KILL was needed as well; a killed pacman could not drop its
+# lock, and in the kept copy that lock would fail every later check, so it goes (the copy is this script's alone)
+timeout -s INT -k 10 "$limit" fakeroot -- pacman -Sy --dbpath "$db" --logfile /dev/null --disable-sandbox \
+    >/dev/null 2>&1
+case $? in 0) ;; 124) exit 124 ;; 137) rm -f -- "$db/db.lck"; exit 124 ;; *) exit 1 ;; esac
 repo=$(pacman -Qu --dbpath "$db" 2>/dev/null | grep -v '\[ignored\]')
 # paru -Qua exits 1 when nothing is pending, so only a timeout counts as failure here
 aur=$(timeout -s INT -k 10 "$limit" paru -Qua 2>/dev/null)

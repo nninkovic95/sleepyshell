@@ -39,7 +39,7 @@ QtObject {
         Popouts.register(name, root);
         // the socket stays closed (Settings.socketRefused): say so once, so a window that never links is explained
         if (Settings.socketRefused)
-            console.warn("settings: no live link to the settings window: XDG_RUNTIME_DIR is unset or under /tmp, /var/tmp or /dev/shm, where other users could reach the socket");
+            console.warn("settings: no live link to the settings window: XDG_RUNTIME_DIR is unset, relative or under /tmp, /var/tmp or /dev/shm, where other users could reach the socket");
     }
     Component.onDestruction: Popouts.unregister(name, root)
 

@@ -5,7 +5,8 @@
 # scripts/checkupdates.sh runs in the sandbox against stand-ins for fakeroot, pacman and paru on PATH, never the real
 # ones, so nothing is synced and no network is used. Its limit is shortened to 2 s for the run; the tree's own value
 # must be 120 s. A hung sync and a hung AUR query each end in exit 124 with nothing printed; the sync is stopped
-# with SIGINT (pacman's own handler drops its database lock on that); a failed sync is still exit 1, not a timeout;
+# with SIGINT (pacman's own handler drops its database lock on that); one that ignores SIGINT is killed and its lock
+# removed; a failed sync is still exit 1, not a timeout;
 # a normal run still lists the updates. The Widget's message on exit 124 is checked by bar/islands.test.py.
 # Prints PASS or FAIL per check; exits 1 on any FAIL.
 set -uo pipefail
@@ -44,6 +45,7 @@ case "$1" in
 -Sy)
     case "$MODE_SYNC" in
     hang) trap 'echo INT >"{D}/sync-signal"; exit 130' INT; sleep 60 & wait; exit 0 ;;
+    stuck) trap '' INT; : >"$3/db.lck"; sleep 15 & wait; exit 0 ;;
     fail) exit 1 ;;
     *) exit 0 ;;
     esac ;;
@@ -78,6 +80,12 @@ code, out, took = run(sync="hang")
 check(code == 124 and out == "" and took < 10, "a hung sync ends in exit 124 with nothing printed",
       repr((code, out, round(took, 1))))
 check((D / "sync-signal").exists(), "the hung sync is stopped with SIGINT, so pacman drops its lock")
+
+lock = Path(os.environ["XDG_RUNTIME_DIR"]) / "sleepyshell-checkupdates/db.lck"
+code, out, took = run(sync="stuck")
+check(code == 124 and out == "" and took < 20, "a sync that ignores SIGINT is killed and still ends in exit 124",
+      repr((code, out, round(took, 1))))
+check(not lock.exists(), "the lock the killed sync left is removed, so the next check can run")
 
 code, out, took = run(aur="hang")
 check(code == 124 and out == "" and took < 10, "a hung AUR query ends in exit 124 with nothing printed",

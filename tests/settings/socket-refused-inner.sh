@@ -4,8 +4,8 @@
 # For each case, the bar's end (bar-harness.qml) and then the window's end (link-harness.qml, probe) run with that
 # XDG_RUNTIME_DIR: unset, under /tmp, under /tmp through "..", under /dev/shm through "..", and the sandbox's own
 # runtime folder with a "/." added (a private folder, which must still work). /var/tmp is left out: the sandbox shows
-# the real one read-only, qs cannot make its folder there and stops before the shell loads; it takes the same branch
-# of Settings.privateRuntimeDir as /dev/shm. Leaves bar-<case>.log, win-<case>.log and tmp.txt (what /tmp held).
+# the real one read-only, qs cannot make its folder there and stops before the shell loads; the test checks the
+# name rule for it through link-harness.qml's report instead. Leaves bar-<case>.log, win-<case>.log and tmp.txt (what /tmp held).
 set -uo pipefail
 D=$1
 export QT_QPA_PLATFORM=offscreen
