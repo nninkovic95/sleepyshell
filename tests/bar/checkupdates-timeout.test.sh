@@ -73,7 +73,8 @@ def run(sync="ok", aur="ok"):
     return r.returncode, r.stdout, time.monotonic() - t
 
 code, out, took = run()
-check(code == 0 and out == "REPO 1\nAUR 1\nPKG one 1-1 -> 1-2\nPKG aurpkg 2-1 -> 2-2\n",
+# (the stand-in pacman knows no package for -Si, so the repository package's place is "-")
+check(code == 0 and out == "REPO 1\nAUR 1\nPKG - one 1-1 -> 1-2\nPKG @aur aurpkg 2-1 -> 2-2\n",
       "a normal run lists the repo and AUR updates", repr((code, out)))
 
 code, out, took = run(sync="hang")

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Pending updates without root and without pacman-contrib: sync the repo databases into a
 # private copy (what checkupdates does), then list repo and AUR upgrades.
-# Output: one line "REPO <n>", "AUR <n>", then one "PKG <name> <old> -> <new>" line per package.
+# Output: one line "REPO <n>", "AUR <n>", then one "PKG <where> <name> <old> -> <new>" line per package.
+# <where> is "<repo>/<arch>" for a repository package ("-" when the sync database does not know it) or "@aur".
 # The copy lives in the user's own runtime folder, kept between runs so a sync only fetches what changed.
 # Without one, a private folder for this run only: a fixed name in a shared /tmp could be made by another user first.
 # A hung mirror or AUR must not keep the Updates Widget on "checking": each network step (the sync, the AUR query) gets
@@ -30,4 +31,16 @@ case $? in 124 | 137) exit 124 ;; esac
 aur=$(printf '%s\n' "$aur" | grep -v '\[ignored\]')
 echo "REPO $(printf '%s' "$repo" | grep -c .)"
 echo "AUR $(printf '%s' "$aur" | grep -c .)"
-printf '%s\n' "$repo" "$aur" | grep . | sed 's/^/PKG /'
+# where each repository package lives (name -> repo/arch), from the same database copy
+names=$(printf '%s\n' "$repo" | awk 'NF { print $1 }')
+where=
+[ -n "$names" ] && where=$(printf '%s\n' "$names" | xargs pacman -Si --dbpath "$db" -- 2>/dev/null |
+    awk -F' *: *' '$1 == "Repository" { r = $2 } $1 == "Name" { n = $2 } $1 == "Architecture" { print n, r "/" $2 }')
+{
+    # the map first, a "--" line, then the upgrades
+    { printf '%s\n' "$where" "--" "$repo"; } | awk '
+        $0 == "--" { upgrades = 1; next }
+        !upgrades { loc[$1] = $2; next }
+        NF { print "PKG", (($1 in loc) ? loc[$1] : "-"), $0 }'
+    printf '%s\n' "$aur" | awk 'NF { print "PKG @aur", $0 }'
+}

@@ -62,11 +62,20 @@ for name in ("notifications", "updates", "privacy"):
 checker = Path(sys.argv[1]) / "scripts/checkupdates.sh"
 UPD = "(function () { const d = Popouts.byName['updates'][0]; return [d.anchorItem.visible, d.open, d.anchorItem.needsText]; })()"
 if check(s.js(UPD)[2] == "", "updates: pacman, paru and fakeroot are there, so the button checks", json.dumps(s.js(UPD))):
-    checker.write_text("#!/bin/sh\nprintf 'REPO 2\\nAUR 0\\nPKG one 1-1 -> 1-2\\nPKG two 2-1 -> 2-2\\n'\n")
+    checker.write_text("#!/bin/sh\nprintf 'REPO 3\\nAUR 1\\nPKG extra/x86_64 one 1-1 -> 1-2\\nPKG cachyos-v3/x86_64 two 2-1 -> 2-2\\nPKG @aur three 3-1 -> 3-2\\nPKG - bad;name 1 -> 2\\n'\n")
     s.js("Popouts.byName['updates'][0].anchorItem.check(), 0")   # (the button is hidden: nothing to right-click yet)
     if check(s.wait(lambda: s.js(UPD)[0] is True, 5), "updates: with two updates pending the button shows"):
         s.call("sleepybar", "toggle", "updates")
         s.wait(lambda: s.js(UPD)[1] is True, 2)
+        # a package row has a "changes" link: the Arch page for an official repository package, the AUR page for an
+        # AUR package; a package of another repository and a name pacman would not accept get none
+        links = sorted(s.find(text="changes"), key=lambda e: e["y"])
+        check(len(links) == 2, "updates: two rows have a changes link, the other-repository and invalid-name rows have none", f"{len(links)}")
+        opened = lambda: [c for c in commands() if c.startswith("RUN xdg-open")]
+        for i, url in enumerate(("https://archlinux.org/packages/extra/x86_64/one/", "https://aur.archlinux.org/packages/three")):
+            if i < len(links):
+                Input.click(*s.centre(links[i]))
+                check(s.wait(lambda: any(url in c for c in opened()), 3), f"updates: the changes link of row {i + 1} opens {url}", f"{opened()}")
         checker.write_text("#!/bin/sh\nprintf 'REPO 0\\nAUR 0\\n'\n")
         btn = s.js("(function () { const b = Popouts.byName['updates'][0].anchorItem; const p = b.mapToItem(null, b.width / 2, b.height / 2); return [p.x, p.y]; })()")
         Input.click(btn[0], btn[1], "right")
