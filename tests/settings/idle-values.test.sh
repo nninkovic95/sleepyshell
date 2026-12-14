@@ -68,11 +68,16 @@ expect() {
         rc=1
     fi
 }
-# sleep_hook CASE WHAT yes|no: whether before_sleep_cmd is written
+# sleep_hook CASE WHAT yes|no: CASE exited 0, wrote its output, and before_sleep_cmd is (not) in it
 sleep_hook() {
     local has=no
     grep -q 'before_sleep_cmd' "$D/$1.out" 2>/dev/null && has=yes
-    if [ "$has" = "$3" ]; then echo "PASS $2"; else echo "FAIL $2 (before_sleep_cmd: $has)"; rc=1; fi
+    if [ "$(cat "$D/$1.rc" 2>/dev/null)" = 0 ] && [ -s "$D/$1.out" ] && [ "$has" = "$3" ]; then
+        echo "PASS $2"
+    else
+        echo "FAIL $2 (rc $(cat "$D/$1.rc" 2>/dev/null), before_sleep_cmd: $has; $(head -c 300 "$D/$1.err" 2>/dev/null))"
+        rc=1
+    fi
 }
 
 expect zero "minutes of 0 and 0.5 are raised to the schema's minimum, never timeout = 0" "dim:60 lock:60 suspend:300 "
