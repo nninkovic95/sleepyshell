@@ -6,7 +6,8 @@
       (`xdg-mime query default <type>`) and the installed applications that say they handle it.
   defaultapps.py apply <category>=<desktop file> [...]
       Sets the defaults with `xdg-mime default <desktop file> <types...>` (the web browser also with
-      `xdg-settings set default-web-browser`). Prints {"ok": bool, "errors": [...]}.
+      `xdg-settings set default-web-browser`), for the category's types the app declares (its MimeType line or
+      mimeinfo.cache); an app that declares none is refused. Prints {"ok": bool, "errors": [...]}.
   defaultapps.py webmail <service> [mailto:...]
       Opens a new message of a web mail service (WEBMAIL) for the link, or the service's start page
       without one, in the default browser through `xdg-open`.
@@ -184,6 +185,14 @@ def scan():
     return {"categories": cats, "mimeapps": mimeapps_path(), "hasSettings": shutil.which("xdg-settings") is not None}
 
 
+def declared(desktop_id, cache):
+    """The types an application says it opens: its .desktop file's MimeType line and every cache entry that lists it."""
+    p = find_desktop(desktop_id)
+    entry = dict(read_ini(p).get("Desktop Entry", [])) if p else {}
+    own = {t for t in entry.get("MimeType", "").split(";") if t}
+    return own | {t for t, apps in cache.items() if desktop_id in apps}
+
+
 def apply(pairs):
     cache = handlers()
     cats = {c["id"]: c for c in CATEGORIES}
@@ -200,7 +209,13 @@ def apply(pairs):
             except OSError as e:
                 errors.append("could not write " + desktop + ": " + str(e))
                 continue
-        cmds = [["xdg-mime", "default", desktop] + expand_types(cats[cid], cache)]
+        # only the types the app declares: an image viewer for PNG and JPEG is not made the default for RAW files
+        mine = declared(desktop, cache)
+        types = [t for t in expand_types(cats[cid], cache) if t in mine]
+        if not types:
+            errors.append(desktop + " does not say it opens any " + cats[cid]["label"].lower() + " type")
+            continue
+        cmds = [["xdg-mime", "default", desktop] + types]
         if cid == "browser":
             cmds.append(["xdg-settings", "set", "default-web-browser", desktop])
         for cmd in cmds:
