@@ -4,10 +4,11 @@
 # Tier 1 (security): an app could otherwise make the shell fetch an address of its choosing (a read receipt, the
 # user's IP address). The tree (default: the live shell) is copied into a run folder without the user's settings;
 # inside one sandbox (no network but its own loopback) a private session bus carries ten real notifications and
-# three stand-in tray items to the tree's real cards, toasts and tray, drawn offscreen. Every URL they name points
+# four stand-in tray items to the tree's real cards, toasts and tray, drawn offscreen. Every URL they name points
 # at a local request counter; a control image proves the counter sees a fetch. Also checks that the usual forms
 # (an icon name, a file path, a file: URL) still show, that an image that fails to load falls back to the app's
-# icon, and that an unknown icon shows the bell instead of Quickshell's checkerboard.
+# icon, that an unknown icon shows the bell instead of Quickshell's checkerboard, and that a tray icon named by a URL,
+# in a folder given as a URL, or missing from the theme shows the generic app glyph instead.
 # Prints PASS or FAIL per check; exits 1 on any FAIL.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/../common/env.sh"

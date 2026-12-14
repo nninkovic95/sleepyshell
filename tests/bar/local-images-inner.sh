@@ -1,7 +1,7 @@
 #!/bin/bash
 # The sandboxed half of bar/local-images.test.sh: runs inside common/sandbox.sh, never on its own.
 # local-images-inner.sh RUN_FOLDER BAR_FOLDER ICON_NAME
-# The private test desktop and its session bus, the request counter, the harness (offscreen), three stand-in tray
+# The private test desktop and its session bus, the request counter, the harness (offscreen), four stand-in tray
 # items and ten notifications sent the way an app sends them. Leaves qs.log, hits and the helpers' logs in the
 # run folder; the outer script checks them.
 set -uo pipefail
@@ -30,7 +30,7 @@ def c(t,d): return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)
 raw=b"".join(b"\0"+b"\xff\0\0\xff"*2 for _ in range(2))
 open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBBB",2,2,8,6,0,0,0))+c(b"IDAT",zlib.compress(raw))+c(b"IEND",b""))' "$D/pic.png"
 
-export T3_PORT=$PORT T3_NOTIFS=10 T3_TRAY=3 T3_NAME=$ICON T3_PIC=$D/pic.png
+export T3_PORT=$PORT T3_NOTIFS=10 T3_TRAY=4 T3_NAME=$ICON T3_PIC=$D/pic.png
 qs -p "$D/shell/images-harness.qml" >"$D/qs.log" 2>&1 &
 QS=$!
 
@@ -45,6 +45,7 @@ done
 python3 -I "$B/sni_item.py" remote-name "$U/trayA.png" "" >"$D/sni-a.log" 2>&1 &
 python3 -I "$B/sni_item.py" remote-path sleepyshell-test-no-such-icon "$U/themes" >"$D/sni-b.log" 2>&1 &
 python3 -I "$B/sni_item.py" theme-name "$ICON" "" >"$D/sni-c.log" 2>&1 &
+python3 -I "$B/sni_item.py" missing-name sleepyshell-test-no-such-icon "" >"$D/sni-d.log" 2>&1 &
 
 # notify SUMMARY APP_ICON HINTS
 notify() {

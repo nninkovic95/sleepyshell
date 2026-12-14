@@ -49,7 +49,36 @@ Scope {
         t("tray(name?path=/dir)", tray.iconSource("image://icon/sleepyshell-test-no-such-icon?path=/tmp/d/"), "file:///tmp/d/sleepyshell-test-no-such-icon");
         t("tray(theme name?path=)", tray.iconSource("image://icon/" + h.name + "?path=/tmp/d"), "image://icon/" + h.name);
         t("tray(url)", tray.iconSource(u), "");
+        t("tray(icon url)", tray.iconSource("image://icon/" + u), "");
+        t("tray(icon missing name)", tray.iconSource("image://icon/sleepyshell-test-no-such-icon"), "");
+        t("tray(icon theme name)", tray.iconSource("image://icon/" + h.name), "image://icon/" + h.name);
+        t("tray(icon path)", tray.iconSource("image://icon/" + h.pic), "file://" + h.pic);
+        t("tray(icon file url with host)", tray.iconSource("image://icon/file://127.0.0.1/x.png"), "");
         return r;
+    }
+
+    function find(obj, name) {
+        for (const c of obj.children) {
+            if (c.objectName === name)
+                return c;
+            const r = h.find(c, name);
+            if (r)
+                return r;
+        }
+        return null;
+    }
+
+    // what each tray delegate draws: its icon, or the glyph in its place
+    function trayShown() {
+        const out = {};
+        for (const c of tray.children) {
+            if (c.modelData === undefined)
+                continue;
+            const icon = h.find(c, "trayIcon");
+            const glyph = h.find(c, "trayGlyph");
+            out[c.modelData.id] = { icon: icon ? icon.visible : null, glyph: glyph ? glyph.visible : null };
+        }
+        return out;
     }
 
     function report() {
@@ -63,7 +92,9 @@ Scope {
             cards.push({ summary: c.notif?.summary ?? "", image: String(c.notif?.image ?? ""), appIcon: String(c.notif?.appIcon ?? ""),
                 sources: c.iconSources, card: c.iconSource, toast: tt ? tt.iconSource : null });
         }
-        const trays = SystemTray.items.values.map(it => ({ id: it.id, raw: String(it.icon), src: tray.iconSource(it.icon) }));
+        const shown = h.trayShown();
+        const trays = SystemTray.items.values.map(it => ({ id: it.id, raw: String(it.icon), src: tray.iconSource(it.icon),
+            icon: shown[it.id]?.icon ?? null, glyph: shown[it.id]?.glyph ?? null }));
         console.log("RESULT " + JSON.stringify({ control: control.status, units: h.units(), cards: cards, tray: trays }));
         quit.start();
     }
