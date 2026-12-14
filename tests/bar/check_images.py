@@ -61,16 +61,16 @@ for summary, sources in want.items():
           f"sources {c['sources']} (want {sources}), card {c['card']!r}, toast {c['toast']!r}, image {c['image']!r}, appIcon {c['appIcon']!r}")
 
 trays = {t["id"]: t for t in res["tray"]}
-check(set(trays) == {"remote-name", "remote-path", "theme-name"}, "the three tray items arrived", f"got {sorted(trays)}")
-t = trays.get("remote-name")
-if t:
-    check(t["raw"].startswith("image://icon/") and t["src"] == t["raw"],
-          "tray icon named by a URL stays an icon-theme lookup (local)", f"{t}")
-t = trays.get("remote-path")
-if t:
-    check(t["src"] == "", "tray icon in a folder given as a URL is not loaded", f"{t}")
+check(set(trays) == {"remote-name", "remote-path", "theme-name", "missing-name"}, "the four tray items arrived",
+      f"got {sorted(trays)}")
+for tid, what in (("remote-name", "tray icon named by a URL"), ("remote-path", "tray icon in a folder given as a URL"),
+                  ("missing-name", "tray icon missing from the theme")):
+    t = trays.get(tid)
+    if t:
+        check(t["src"] == "" and t["glyph"] is True and t["icon"] is False,
+              f"{what} is not loaded and shows the glyph (no checkerboard)", f"{t}")
 t = trays.get("theme-name")
 if t:
-    check(t["src"] == name, "tray icon from the theme still shows", f"{t}")
+    check(t["src"] == name and t["icon"] is True and t["glyph"] is False, "tray icon from the theme still shows", f"{t}")
 
 sys.exit(1 if fails else 0)
