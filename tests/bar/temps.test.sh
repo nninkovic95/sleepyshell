@@ -1,5 +1,5 @@
 #!/bin/bash
-# bar/temps.test.sh [TREE]: the CPU / memory panel's temperatures (scripts/temps.sh) find a sensor on AMD, Intel and
+# bar/temps.test.sh [TREE]: the CPU / memory panel's temperatures (scripts/temps.py) find a sensor on AMD, Intel and
 # other machines, and pick one by a fixed order.
 #
 # Tier 3 (cosmetic, with one wrong-answer risk: a row that shows a board or iGPU sensor as the CPU or GPU). Fake
@@ -17,7 +17,7 @@ D=$RUN/$NAME
 mkdir -p "$D"
 trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
-cp "$TREE/scripts/temps.sh" "$D/temps.sh"
+cp "$TREE/scripts/temps.py" "$D/temps.py"
 
 # hw CASE N NAME [LABEL=MILLIDEG | =MILLIDEG]...: hwmonN of CASE with that name; an empty label writes no _label file
 hw() {
@@ -62,7 +62,7 @@ mkdir -p "$D/empty"
 
 cases="amd intel zen acpi nolabel hybrid nouveau i915 none broken empty"
 timeout 30 bash "$KIT/common/sandbox.sh" "$D" sh -c \
-    'for c in '"$cases"'; do sh "$1/temps.sh" "$1/$c" > "$1/$c.out"; echo $? > "$1/$c.rc"; done' sh "$D"
+    'for c in '"$cases"'; do python3 -I "$1/temps.py" "$1/$c" > "$1/$c.out"; echo $? > "$1/$c.rc"; done' sh "$D"
 rc=0
 
 # expect CASE WHAT LINE...: CASE printed exactly these lines, in any order, and exited 0

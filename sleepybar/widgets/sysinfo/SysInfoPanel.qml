@@ -6,7 +6,7 @@ import qs
 
 // Body of the CPU / memory hover panel (see SysInfo): usage with a thin track bar under it, load,
 // memory, storage (the system disk, /), and the CPU, GPU
-// and NVMe temperatures (scripts/temps.sh picks the sensors). One sh run every 2 s, and only while the
+// and NVMe temperatures (scripts/temps.py picks the sensors). One sh run every 2 s, and only while the
 // panel is open (`active`); the CPU percentage comes from SysInfo's own sampler, which runs anyway.
 ColumnLayout {
     id: root
@@ -27,14 +27,14 @@ ColumnLayout {
     spacing: 6
     Layout.fillWidth: true
 
-    // The temperatures come from scripts/temps.sh (its header has the sensor order); its path is the
+    // The temperatures come from scripts/temps.py (its header has the sensor order); its path is the
     // script's $1, so a path with spaces stays one word.
     readonly property string script: [
         'exec 2>/dev/null; cat /proc/loadavg',
         'grep -E "^(MemTotal|MemAvailable):" /proc/meminfo',
         // the root filesystem in kB, printed like the meminfo lines so the same parser reads it
         'df -kP / | awk \'NR == 2 { print "DiskTotal: " $2; print "DiskUsed: " $3 }\'',
-        'sh "$1"'
+        'python3 -I "$1"'
     ].join("\n")
 
     // "" when the sensor is missing, which hides its row
@@ -63,7 +63,7 @@ ColumnLayout {
 
     Process {
         id: sampler
-        command: ["sh", "-c", root.script, "sh", Quickshell.shellPath("scripts/temps.sh")]
+        command: ["sh", "-c", root.script, "sh", Quickshell.shellPath("scripts/temps.py")]
         stdout: StdioCollector {
             onStreamFinished: root.parse(text)
         }
