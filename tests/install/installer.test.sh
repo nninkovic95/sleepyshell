@@ -26,6 +26,8 @@ trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
 copy_tree "$TREE" "$D/clone-src"
 rm -f "$D"/clone-src/sleepysettings.toml* "$D"/clone-src/settings.json*
+# a fresh clone holds no bytecode: the installer must not write any into it (#92)
+find "$D/clone-src" -name __pycache__ -type d -prune -exec rm -rf {} +
 mkdir -p "$D/clone-src/tools"
 cp "${INSTALL_SH:-$REPO/install.sh}" "$D/clone-src/install.sh"
 cp "$REPO/tools/install.py" "$D/clone-src/tools/"
