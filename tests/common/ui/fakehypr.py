@@ -5,8 +5,9 @@
 
 Requests are answered from a small state (one monitor that matches the test compositor's output, workspaces 1-5); every
 request is appended to RUNDIR/hypr-requests.log and every dispatch also to RUNDIR/commands.log as "HYPR <text>", so a
-test can check what the shell asked for. A focus-workspace dispatch changes the active workspace and sends the events
-Hyprland would; nothing else is acted on. Refuses to start without SLEEPYSHELL_SANDBOX.
+test can check what the shell asked for. A focus-workspace dispatch changes the active workspace and a toggle_special
+dispatch opens or hides that special workspace (named as given, id -98), each sending the events Hyprland would;
+nothing else is acted on. Refuses to start without SLEEPYSHELL_SANDBOX.
 """
 import json
 import os
@@ -17,6 +18,7 @@ import threading
 from pathlib import Path
 
 SIG = "sleepytest_0_0"
+SPECIAL_ID = -98  # the id Hyprland gives a named special workspace (special:magic has it on a live session)
 
 
 def default_state():
@@ -34,6 +36,7 @@ def default_state():
         "workspaces": [1, 2, 3, 4, 5],
         "occupied": [1],
         "active": 1,
+        "special": "",
         "clients": [],
     }
 
@@ -61,8 +64,13 @@ class Fake:
     def monitors(self):
         m = dict(self.st["monitor"])
         m["activeWorkspace"] = {"id": self.st["active"], "name": str(self.st["active"])}
-        m["specialWorkspace"] = {"id": 0, "name": ""}
+        sp = self.st["special"]
+        m["specialWorkspace"] = {"id": SPECIAL_ID, "name": "special:" + sp} if sp else {"id": 0, "name": ""}
         return [m]
+
+    def special_ws(self):
+        sp = self.st["special"]
+        return [dict(self.ws(SPECIAL_ID), name="special:" + sp, windows=0)] if sp else []
 
     def answer(self, req):
         flags, _, cmd = req.partition("/") if re.match(r"^[a-z]*/", req) else ("", "", req)
@@ -76,7 +84,8 @@ class Fake:
             return "ok"
         data = {
             "monitors": self.monitors,
-            "workspaces": lambda: [self.ws(i) for i in self.st["workspaces"] if i in self.st["occupied"] or i == self.st["active"]],
+            "workspaces": lambda: [self.ws(i) for i in self.st["workspaces"] if i in self.st["occupied"] or i == self.st["active"]]
+            + self.special_ws(),
             "activeworkspace": lambda: self.ws(self.st["active"]),
             "clients": lambda: self.st["clients"],
             "activewindow": lambda: {},
@@ -93,6 +102,25 @@ class Fake:
         return json.dumps(data())
 
     def apply(self, text):
+        t = re.search(r"toggle_special\(\s*\"([^\"]*)\"", text)
+        if t:
+            mon, name = self.st["monitor"]["name"], "special:" + t.group(1)
+            # Hyprland destroys an empty special workspace when it is hidden, like any other
+            if self.st["special"]:
+                old = "special:" + self.st["special"]
+                self.st["special"] = ""
+                self.broadcast(f"activespecial>>,{mon}")
+                self.broadcast(f"activespecialv2>>,,{mon}")
+                self.broadcast(f"destroyworkspace>>{old}")
+                self.broadcast(f"destroyworkspacev2>>{SPECIAL_ID},{old}")
+                if old == name:
+                    return
+            self.st["special"] = t.group(1)
+            self.broadcast(f"createworkspace>>{name}")
+            self.broadcast(f"createworkspacev2>>{SPECIAL_ID},{name}")
+            self.broadcast(f"activespecial>>{name},{mon}")
+            self.broadcast(f"activespecialv2>>{SPECIAL_ID},{name},{mon}")
+            return
         m = re.search(r"workspace\s*=\s*\"?(-?\d+)", text)
         if m and "focus" in text:
             n = int(m.group(1))
