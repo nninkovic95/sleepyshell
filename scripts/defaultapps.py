@@ -27,6 +27,10 @@ import shutil
 import subprocess
 import sys
 import urllib.parse
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import theme  # noqa: E402  (theme.write_target: the file an atomic write replaces, through a link)
 
 # id, label, the types a default is written to (`types` plus every cached type that starts with a
 # `prefix`), and the one type whose default and handlers are shown (`probe`)
@@ -246,10 +250,12 @@ def write_webmail(service):
             "Terminal=false\n"
             # a mailto: handler, not an app to start from a launcher
             "NoDisplay=true\n")
-    tmp = path + ".tmp"
+    # a link (applications kept in a dotfiles repository) stays a link: its file is replaced, the temporary file beside it
+    real = str(theme.write_target(path))
+    tmp = real + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
-    os.replace(tmp, path)
+    os.replace(tmp, real)
 
 
 def webmail(service, link):
