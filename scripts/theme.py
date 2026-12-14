@@ -42,10 +42,13 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xdgdirs  # noqa: E402
+
 SETTINGS = Path(os.environ.get("THEME_SETTINGS") or Path(__file__).resolve().parent.parent / "sleepysettings.toml")
 PRESETS = Path(__file__).resolve().parent.parent / "themes"
 MATUGEN_CONFIG = Path(os.environ.get("THEME_MATUGEN_CONFIG") or "~/.config/matugen/config.toml").expanduser()
-LAST = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "theme-last-source"
+LAST = xdgdirs.cache_home() / "theme-last-source"
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
 # a settings file that does not parse: nothing is changed (the defaults would be applied)
 EXIT_BROKEN = 9

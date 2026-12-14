@@ -50,7 +50,7 @@ TabPage {
     files: {
         const f = [Settings.tilde(Settings.path)];
         if (Settings.changed(["iconTheme", "folderColours"]) && Settings.get("folderColours"))
-            f.push("~/.local/share/icons/Sleepytheme-Folders/index.theme");
+            f.push(Settings.tilde(Xdg.dataHome + "/icons/Sleepytheme-Folders/index.theme"));
         return f;
     }
 

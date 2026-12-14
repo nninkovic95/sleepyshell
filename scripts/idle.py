@@ -38,7 +38,9 @@ or the old usual place ~/.config/hypr/hypridle.conf, means "the file hypridle re
 of the running hypridle, else of a launch in hyprland.lua or the files it requires (hyprconf.py discover, the
 same reading the keybinds use), else of hypridle.service's ExecStart, else $XDG_CONFIG_HOME/hypr/hypridle.conf,
 which hypridle reads when started without -c. A file elsewhere is read by hypridle only when it is started
-with -c and that path; the shell never changes how hypridle is started.
+with -c and that path; the shell never changes how hypridle is started. The lock command in the file names
+sleepylock.qml through $XDG_CONFIG_HOME/quickshell/<name> when that entry leads to this shell (xdgdirs.shell_dir),
+not through the clone's own path, so the file stays right when the clone moves and the link follows it.
   idle.py --battery   use the on-battery set (idleBat*); --ac the plugged-in set (idle*);
                       without either the power source is read from /sys/class/power_supply
                       (a machine with a battery that no mains supply powers: battery; a desktop: plugged in)
@@ -71,10 +73,14 @@ import time
 import tomllib
 from pathlib import Path
 
-SHELL_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xdgdirs  # noqa: E402
+
+# the lock command written into hypridle.conf names the shell folder through the config folder's link (xdgdirs.shell_dir)
+SHELL_DIR = xdgdirs.shell_dir(__file__)
 SETTINGS = Path(os.environ.get("SLEEPYSHELL_SETTINGS", SHELL_DIR / "sleepysettings.toml"))
 POWER_SUPPLY = Path(os.environ.get("SLEEPYSHELL_POWER_SUPPLY", "/sys/class/power_supply"))
-CONF = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "hypr" / "hypridle.conf"
+CONF = xdgdirs.config_home() / "hypr" / "hypridle.conf"
 # the first line of every file this script writes: how it tells its own file from one the user wrote
 HEADER = "# Written by sleepyshell's scripts/idle.py from the Idle settings; changes here are"
 EXIT_FOREIGN = 3
@@ -276,7 +282,6 @@ def running():
 
 def hyprland():
     """hypridle launches in hyprland.lua and the files it requires (hl.exec_cmd, also inside hl.on)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         import hyprconf
         d = hyprconf.discover()
@@ -425,9 +430,7 @@ def state(conf):
 def roots():
     """The folders a file may be written in, links resolved: the home folder and the config folder (an empty or
     relative XDG_CONFIG_HOME counts as unset)."""
-    xdg = os.environ.get("XDG_CONFIG_HOME") or ""
-    cfg = Path(xdg) if os.path.isabs(xdg) else Path.home() / ".config"
-    return [Path(os.path.realpath(Path.home())), Path(os.path.realpath(cfg))]
+    return [Path(os.path.realpath(Path.home())), Path(os.path.realpath(xdgdirs.config_home()))]
 
 
 def inside(real):
