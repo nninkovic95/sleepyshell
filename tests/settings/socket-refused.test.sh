@@ -4,8 +4,8 @@
 # Tier 1 (security): the code cannot check who connects to the settings socket (Quickshell exposes no peer
 # credentials), so its folder is its only protection. With XDG_RUNTIME_DIR unset the socket used to fall back to
 # /tmp, which every user shares. The bar's end (the real SettingsServer) and the window's end (the real BarLink) of
-# one copy of the tree (default: the live shell) run offscreen with XDG_RUNTIME_DIR unset, under /tmp, and under /tmp
-# through "..": neither end may open or look for a socket, the bar must log its one line, and the window must know
+# one copy of the tree (default: the live shell) run offscreen with XDG_RUNTIME_DIR unset, under /tmp, under /tmp
+# through "..", under /var/tmp and under /dev/shm through "..": neither end may open or look for a socket, the bar must log its one line, and the window must know
 # it is refused (Sleepysettings then shows why). The sandbox's own runtime folder with a "/." added must still link.
 # Prints PASS or FAIL per check; exits 1 on any FAIL.
 set -uo pipefail
@@ -38,7 +38,9 @@ def result(name):
     line = next((l for l in text(name).splitlines() if "RESULT {" in l), None)
     return json.loads(line[line.index("RESULT {") + 7:]) if line else None
 for case, what in (("unset", "XDG_RUNTIME_DIR unset"), ("tmp", "XDG_RUNTIME_DIR under /tmp"),
-                   ("dotdot", "XDG_RUNTIME_DIR reaching /tmp through \"..\"")):
+                   ("dotdot", "XDG_RUNTIME_DIR reaching /tmp through \"..\""),
+                   ("vartmp", "XDG_RUNTIME_DIR under /var/tmp"),
+                   ("shm", "XDG_RUNTIME_DIR reaching /dev/shm through \"..\"")):
     bar, win = text(f"bar-{case}.log"), result(f"win-{case}.log")
     check("SOCK " not in bar and "no live link to the settings window" in bar,
           f"{what}: the bar opens no socket and logs why", bar.strip()[-300:])

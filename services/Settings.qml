@@ -49,7 +49,7 @@ Singleton {
         // unset, or relative: it would land in whatever folder the process started in, which may be shared
         if (!dir.startsWith("/"))
             return "";
-        // resolve "//", "." and ".." by the name alone, so "/./tmp" or "/run/../tmp" cannot slip past the check below
+        // resolve "//", "." and ".." by the name alone, so "/./tmp" or "/run/../var/tmp" cannot slip past the check below
         const parts = [];
         for (const p of dir.split("/")) {
             if (p === "" || p === ".")
@@ -59,9 +59,10 @@ Singleton {
             else
                 parts.push(p);
         }
-        // /tmp is shared by every user (this was the old fallback): another user could create the name first
-        // and receive the window's settings, or connect to the bar's socket if its mode allows
-        if (parts.length > 0 && parts[0] === "tmp")
+        // /tmp, /var/tmp and /dev/shm are shared by every user (/tmp was the old fallback): another user could
+        // create the name first and receive the window's settings, or connect to the bar's socket if its mode allows
+        const top = parts.slice(0, 2).join("/");
+        if (parts[0] === "tmp" || top === "var/tmp" || top === "dev/shm")
             return "";
         return "/" + parts.join("/");
     }

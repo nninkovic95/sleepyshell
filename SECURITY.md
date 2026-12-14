@@ -123,7 +123,7 @@ battery command, which runs on that event, never on receipt. Every `preview` and
 settings schema before anything is applied: an unknown key or a value of the wrong kind refuses the whole
 message, and numbers are clamped to their range. Any process that can open the socket can change the shell's
 settings, which is why it must stay in the private runtime directory: if `XDG_RUNTIME_DIR` is unset, relative
-or under `/tmp`, neither end opens the socket; the bar logs one line, Sleepysettings says it has no link to the
+or under `/tmp`, `/var/tmp` or `/dev/shm`, neither end opens the socket; the bar logs one line, Sleepysettings says it has no link to the
 bar and saves the file itself on Apply, without a live preview. The
 lock's flock file has no such fallback: it is used only inside a runtime directory the user owns, and without
 one the lock starts without it rather than not at all.
