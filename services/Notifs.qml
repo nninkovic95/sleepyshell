@@ -311,12 +311,10 @@ Singleton {
         return p !== "" && ((n?.appName ?? "").toLowerCase() === "hyprshot" || p.includes("/Screenshots/")) ? p : "";
     }
 
-    // the image itself onto the clipboard, typed by its extension; the path is an argument, never
-    // part of the script
+    // the image itself onto the clipboard; the script checks the file's first bytes, so a name that only
+    // ends in .png copies nothing, and the path is an argument, never part of a script
     function copyImage(p) {
-        const ext = p.slice(p.lastIndexOf(".") + 1).toLowerCase();
-        const type = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : ext === "gif" ? "image/gif" : "image/png";
-        Quickshell.execDetached(["sh", "-c", 'wl-copy --type "$2" < "$1"', "sh", p, type]);
+        Quickshell.execDetached(["sh", Quickshell.shellPath("scripts/copyimage.sh"), p]);
     }
 
     // the folder holding a file, in the default file manager
