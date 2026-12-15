@@ -3,7 +3,7 @@ name: Kit
 
 on:
   push:
-    branches: [dev]
+    branches: [dev, kit-hosted] # TRIAL: kit-hosted goes before this is merged
   pull_request:
     types: [labeled]
   workflow_dispatch:
@@ -11,15 +11,15 @@ on:
 permissions: {}
 
 jobs:
-  # Runs unmerged code with a real user manager: an isolated, disposable Arch runner, never a personal desktop.
+  # Runs unmerged code on a GitHub machine that is deleted after the job, in Arch Linux with a real user manager.
   # Only branches of this repository, never a fork's.
   full-kit:
     if: >-
       github.event_name == 'pull_request'
       && github.event.label.name == 'run-kit'
       && github.event.pull_request.head.repo.full_name == github.repository
-      || github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
-    runs-on: [self-hosted, linux, sleepyshell-kit]
+      || github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/kit-hosted')
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -32,17 +32,20 @@ jobs:
         with:
           ref: ${{ env.KIT_SHA }}
           persist-credentials: false
-      - name: Check the runner session
-        run: |
-          test "$(id -u)" != 0
-          test "${XDG_RUNTIME_DIR:-}" = "/run/user/$(id -u)"
-          test -w "$XDG_RUNTIME_DIR"
-          systemctl --user list-units --no-legend >/dev/null
-          qs --version
-          sway --version
+      - name: Start the Arch machine
+        run: bash .github/scripts/kit-machine.sh start
       - name: Compile the checked-out commit
-        run: bash tests/common/compile.sh .
+        run: bash .github/scripts/kit-machine.sh run bash tests/common/compile.sh .
       - name: Run the kit
         env:
           KIT_TOKEN: ${{ github.token }}
-        run: exec python3 -I -B .github/scripts/kit-check.py bash tests/run.sh --tree .
+        run: >-
+          exec python3 -I -B .github/scripts/kit-check.py
+          bash .github/scripts/kit-machine.sh run bash tests/run.sh --tree .
+      - name: Keep the images of failed visual checks
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-visual-checks
+          path: tests/jobs/failed/
+          if-no-files-found: ignore
