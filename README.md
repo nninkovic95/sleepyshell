@@ -579,7 +579,7 @@ When Actions is enabled, pull requests and pushes to `dev` and `main` run portab
 Run them locally with `bash .github/scripts/test-kit.sh`.
 
 Pushes to `dev` and manual runs on `dev` also compile the QML and run the full [kit](tests/README.md).
-To run it on a pull request, add the label `run-kit`. After new commits, remove the label and add it again.
+It also runs on every pull request into `dev`, and again after each new push to it.
 Only branches of this repository can run it, never forks. The check **Kit** shows the progress on the
 pull request, for example `21/69, 0 failed, 0:48`, and at the end a table of the tests.
 
