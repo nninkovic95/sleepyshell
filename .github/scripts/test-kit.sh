@@ -10,6 +10,7 @@ for name in sys.stdin.buffer.read().split(b"\0"):
         path = pathlib.Path(os.fsdecode(name))
         compile(path.read_bytes(), str(path), "exec")
 '
+python3 -I -B .github/scripts/check-waits.py
 bash tests/settings/palette-roles.test.sh .
 python3 -I -B .github/scripts/test-guard.py
 python3 -I -B .github/scripts/test-order.py
