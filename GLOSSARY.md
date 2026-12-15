@@ -164,6 +164,14 @@ The unstable version: every feature lands here first and all of it later reaches
 **Dev** only.
 _Also said_: unstable
 
+**Kit**:
+All the tests of sleepyshell together with the sandbox they run in, so they never touch the user's own desktop.
+_Also said_: test kit
+_Avoid_: test suite
+
+**Hosted kit**:
+The **Kit** running on GitHub's machines instead of the user's computer, for every change on its way to **Dev**.
+
 **Smart zone**:
 The first 150k tokens of an agent's context, where it still works well. Every issue is cut to fit in one
 **Smart zone**; one that does not is split.
