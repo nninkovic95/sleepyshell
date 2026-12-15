@@ -47,7 +47,7 @@ for a in "${args[@]}"; do
     if [ -f "$KIT/$a" ]; then
         tests+=("$a")
     elif [ -d "$KIT/$a" ]; then
-        while IFS= read -r t; do tests+=("${t#"$KIT"/}"); done < <(find "$KIT/$a" -maxdepth 1 -name '*.test.sh' -o -maxdepth 1 -name '*.test.py' | sort)
+        while IFS= read -r t; do tests+=("${t#"$KIT"/}"); done < <(find "$KIT/$a" -maxdepth 1 \( -name '*.test.sh' -o -name '*.test.py' \) | sort)
     else
         echo "run: no test or area $a"
         exit 2
