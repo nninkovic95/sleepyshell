@@ -1,0 +1,8 @@
+# The fixed waits the kit still has (.github/scripts/check-waits.py). This list only gets shorter: never add a line.
+tests/bar/centre-cards.test.py: s.after(700)  # sample inside the 3 s peek so restarting it on close is distinguishable
+tests/bar/idle-frames.test.py: s.after(SECS * 1000)
+tests/common/env.sh: for _ in $(seq 50); do pid=$(live_shell_pid); [ -n "$pid" ] && break; sleep 0.1; done
+tests/common/env.sh: for _ in $(seq 50); do pid=$(pgrep -f "^qs -p $1 -d$" | head -1); [ -n "$pid" ] && break; sleep 0.1; done
+tests/common/env.sh: sleep 0.2
+tests/common/env.sh: sleep 1.5
+tests/deploy.sh: sleep 1

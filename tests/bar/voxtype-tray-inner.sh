@@ -30,55 +30,54 @@ export SLEEPYSHELL_APPS_LOG=$D/apps.log
 qs -p "$D/shell/voxtype-tray-harness.qml" >"$D/qs.log" 2>&1 &
 QS=$!
 
-for _ in $(seq 150); do
-    names=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-        --method org.freedesktop.DBus.ListNames 2>/dev/null)
-    case "$names" in *StatusNotifierWatcher*) break ;; esac
-    sleep 0.1
-done
+WAIT=$KIT/common/wait_for.py
+# reach STATE COMMAND...: run the command, then wait until the harness says that the tray has reached the state
+reach() {
+    local state=$1 seen
+    shift
+    seen=$(grep -c "$state;" "$D/qs.log")
+    "$@"
+    python3 -I "$WAIT" --timeout 15 --while "$QS" line "$D/qs.log" "$state;" "$((seen + 1))" ||
+        echo "inner: the tray did not reach $state" >>"$D/inner.log"
+}
 
-# start_item ID LOG: a stand-in tray item; waits until it has registered
+# start_item ID LOG: a stand-in tray item; it registers as soon as the harness's tray is on the bus
 start_item() {
     python3 -I "$B/sni_item.py" "$1" sleepyshell-test-no-such-icon "" >"$2" 2>&1 &
     ITEM_PID=$!
-    for _ in $(seq 100); do grep -q "registered as" "$2" 2>/dev/null && return 0; sleep 0.1; done
-    return 1
 }
-start_item voxtype "$D/sni-voxtype-1.log"
-VOX=$ITEM_PID
-start_item other-app "$D/sni-other.log"
+stop_item() {
+    kill "$1"
+    wait "$1" 2>/dev/null
+}
 
 # phase N: tell the harness, wait for its answer
 phase() {
     echo "$1" >"$D/phase"
-    for _ in $(seq 150); do grep -q "SNAP $1 " "$D/qs.log" 2>/dev/null && return 0; sleep 0.1; done
-    echo "inner: no answer for phase $1" >>"$D/inner.log"
+    python3 -I "$WAIT" --timeout 15 --while "$QS" line "$D/qs.log" "SNAP $1 " ||
+        echo "inner: no answer for phase $1" >>"$D/inner.log"
 }
 
+both() { start_item voxtype "$D/sni-voxtype-1.log"; VOX=$ITEM_PID; start_item other-app "$D/sni-other.log"; }
+reach "STATE items=other-app,voxtype lang=sr script=true" both
 phase 0 # both switches off, as shipped: the file says sr and nothing shows
 phase 1 # the badge switched on: SR
-config en
-sleep 1
+reach "STATE items=other-app,voxtype lang=en script=true" config en
 phase 2 # the file rewritten: EN
 # Voxtype restarts after `voxtype config set`: its item goes and a new one registers, the file says sr again
-kill "$VOX"
-wait "$VOX" 2>/dev/null
-sleep 0.5
-config sr
-start_item voxtype "$D/sni-voxtype-2.log"
-sleep 1
+reach "STATE items=other-app lang=en script=false" stop_item "$VOX"
+reach "STATE items=other-app lang=sr script=false" config sr
+reach "STATE items=other-app,voxtype lang=sr script=true" start_item voxtype "$D/sni-voxtype-2.log"
 phase 3 # the item registered again keeps its badge: SR
 phase 4 # the tint switched on
 phase 5 # both off again
 phase 6 # picking the language already set runs nothing, the other one runs the switch script once
-rm "$HOME/.config/voxtype/ptt.py"
-sleep 1
+reach "SCRIPT removed" rm "$HOME/.config/voxtype/ptt.py"
 phase 7 # the switch script gone: no language rows
-echo "# stand-in" >"$HOME/.config/voxtype/ptt.py"
-sleep 1
+script_back() { echo "# stand-in" >"$HOME/.config/voxtype/ptt.py"; }
+reach "SCRIPT restored" script_back
 phase 8 # the script back: the rows are back
-config_nolang
-sleep 1
+reach "STATE items=other-app,voxtype lang= script=true" config_nolang
 phase 9 # the language cannot be read: no rows
 echo 99 >"$D/phase"
 wait "$QS"

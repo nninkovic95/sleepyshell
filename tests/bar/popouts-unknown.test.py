@@ -3,11 +3,10 @@ cleanly. Names Object already has ("constructor", "__proto__", "hasOwnProperty")
 a plain unknown name did nothing and said nothing. Now each call gives one plain log line, throws nothing and opens or
 closes nothing, and a real name still works afterwards."""
 import sys
-import time
 from ui import Shell, check, done, hypr_event
 
 s = Shell.launch(sys.argv[1], "shell.qml", name="bar")
-time.sleep(1)
+s.still()
 
 REFUSED = "popouts: no popup named"
 STATE = ("({current: Popouts.current === null ? null : String(Popouts.current),"
@@ -30,20 +29,25 @@ errors_before = len(s.errors())
 bad = ["nosuch", "constructor", "toString", "__proto__", "hasOwnProperty"]
 for n, name in enumerate(bad, 1):
     s.call("sleepybar", "toggle", name)
-    check(s.wait(lambda: len(refusals()) >= n, 4), f"IPC toggle {name!r} is refused with a log line", f"{refusals()[-2:]}")
+    check(s.file_event(s.log, lambda: len(refusals()) >= n, 4), f"IPC toggle {name!r} is refused with a log line", f"{refusals()[-2:]}")
 hypr_event("custom>>sleepyshell:toggle:constructor")
-check(s.wait(lambda: len(refusals()) >= len(bad) + 1, 4), "the same name from a Hyprland bind is refused too")
-time.sleep(0.5)
+check(s.file_event(s.log, lambda: len(refusals()) >= len(bad) + 1, 4), "the same name from a Hyprland bind is refused too")
+# one more by each way: a second line for an earlier call would come before theirs
+s.call("sleepybar", "toggle", "lastcall")
+s.file_event(s.log, lambda: any('"lastcall"' in l for l in refusals()), 4)
+hypr_event("custom>>sleepyshell:toggle:lastevent")
+s.file_event(s.log, lambda: any('"lastevent"' in l for l in refusals()), 4)
 
 lines = refusals()
-check(len(lines) == len(bad) + 1, "one line per refused call, no more", f"{len(lines)}: {lines[-3:]}")
-check(all(f'"{name}"' in l for name, l in zip(bad + ["constructor"], lines)), "each line names what was asked", f"{lines}")
+asked = bad + ["constructor", "lastcall", "lastevent"]
+check(len(lines) == len(asked), "one line per refused call, no more", f"{len(lines)}: {lines[-3:]}")
+check(all(f'"{name}"' in l for name, l in zip(asked, lines)), "each line names what was asked", f"{lines}")
 check(state() == before, "nothing opened, closed or changed", f"{before} -> {state()}")
 env_errors = ("pipewire", "quickshell.network", "Network will not work")
 errs = [e for e in s.errors()[errors_before:] if not any(x in e for x in env_errors)]
 check(not errs, "no exception or QML error from the refused calls", "; ".join(errs[:3]))
 
 s.call("sleepybar", "toggle", "session")
-check(s.wait(lambda: s.visible(text="Shut down")), "a real popup still opens afterwards")
+check(s.wait_visible(text="Shut down"), "a real popup still opens afterwards")
 check(len(refusals()) == len(lines), "a real name is not refused")
 done()

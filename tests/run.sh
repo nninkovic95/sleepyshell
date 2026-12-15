@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh [--jobs N] [--twice] [--watch] [--update-refs] [--no-selftest] [AREA|TEST...]: run the suite, or some areas or tests.
+# run.sh [--jobs N] [--part K/N] [--twice] [--watch] [--update-refs] [--no-selftest] [AREA|TEST...]: run the suite, or some areas or tests.
 #
 #   bash tests/run.sh                       selftest, then every test of every area
 #   bash tests/run.sh settings              one area (a folder: settings, keys, bar, lock, kit, install)
@@ -10,6 +10,8 @@
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
 #   --jobs N, -j N run N tests at a time (default: processor threads less two, 2 to 10); each keeps its own sandbox
 #                  and run folder, and prints as one block when it ends. --twice and --watch ignore it: one at a time
+#   --part K/N     run only the K-th of N parts of the selected tests (CI gives each part a machine of its own); the N
+#                  parts together hold every test once, and the "kit: alone" tests are shared out evenly too
 #   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
 #                  copying a candidate to tests/refs/ is a separate step, done by hand
@@ -18,27 +20,30 @@
 # (a whole-window test run through common/ui/run-ui.sh). Every other file in an area folder is a helper. Prints each
 # test's PASS/FAIL lines under a header with its place in the run ("== [n/N] area/name"), a progress bar in a terminal or
 # one progress line with a bar per test in logs and CI, then one summary line per test in selection order and the
-# totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end.
+# totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end, and a test with the
+# line "# kit: alone" (it measures time or drawn frames) runs after all others, with nothing beside it.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/common/env.sh"
 AREAS=(settings keys bar lock kit install)
 started=$SECONDS
-TWICE=0 SELFTEST=1 TREE= JOBS=
+TWICE=0 SELFTEST=1 TREE= JOBS= PART=
 args=()
 next=
 for a in "$@"; do
     case "$next" in
         tree) TREE=$(readlink -f "$a"); next=; continue ;;
         jobs) JOBS=${a:-0}; next=; continue ;;
+        part) PART=${a:-0}; next=; continue ;;
     esac
     case "$a" in
         --tree) next=tree ;;
         --jobs|-j) next=jobs ;;
+        --part) next=part ;;
         --twice) TWICE=1 ;;
         --watch) export SLEEPYSHELL_WATCH=1 ;;
         --update-refs) export SLEEPYSHELL_UPDATE_REFS=1 ;;
         --no-selftest) SELFTEST=0 ;;
-        -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) args+=("$a") ;;
     esac
 done
@@ -76,9 +81,30 @@ for a in "${args[@]}"; do
     fi
 done
 
-# Preflight. Ratchet (retro 2026-12-14): next session, check that a sandboxed run stops here with these two lines,
-# not with a FAIL for every test. The kit needs a writable run folder and user namespaces for bwrap; an agent's
-# sandbox gives neither.
+if [ -n "$PART" ]; then
+    if ! [[ $PART =~ ^([1-9][0-9]?)/([1-9][0-9]?)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+        echo "run: --part needs K/N, with K from 1 to N"
+        exit 2
+    fi
+    part_k=${BASH_REMATCH[1]} part_n=${BASH_REMATCH[2]}
+    # dealt out like cards, the marked tests and the others each on their own
+    mine=() dealt_alone=0 dealt=0
+    for t in "${tests[@]}"; do
+        if grep -qx '# kit: alone' "$KIT/$t"; then
+            ((dealt_alone++ % part_n + 1 == part_k)) && mine+=("$t")
+        else
+            ((dealt++ % part_n + 1 == part_k)) && mine+=("$t")
+        fi
+    done
+    if [ "${#mine[@]}" = 0 ]; then
+        echo "run: part $PART holds no test"
+        exit 2
+    fi
+    tests=("${mine[@]}")
+fi
+
+# Preflight: a sandboxed run stops here with these two lines, not with a FAIL for every test. The kit needs a writable
+# run folder and user namespaces for bwrap; an agent's sandbox gives neither.
 if ! mkdir -p "$RUN" 2>/dev/null || [ ! -w "$RUN" ] || ! bwrap --unshare-user --ro-bind / / true 2>/dev/null; then
     echo "run: the kit cannot run here: no writable $RUN, or no user namespaces for bwrap"
     echo "run: an agent's sandbox blocks both; run the kit in a normal terminal"
@@ -225,7 +251,13 @@ stop_run() {
     trap '' INT TERM
     clear_progress
     local _
-    for _ in 1 2; do kill -TERM $(descendants $$) 2>/dev/null; sleep 0.2; done
+    local all
+    for _ in 1 2; do   # twice: a test may start a process while the first TERM goes round
+        all=$(descendants $$)
+        [ -n "$all" ] || break
+        kill -TERM $all 2>/dev/null
+        python3 -I "$KIT/common/wait_for.py" --timeout 0.2 exit $all
+    done
     wait
     exit 130
 }
@@ -252,17 +284,27 @@ else
         report "${running[$pid]}"
         unset "running[$pid]"
     }
-    # Longest first by the last run's times, then tests without a time, one from each area in turn (common/order.py).
+    # Look tests first, then longest first by the last run's times, then tests without a time, one from each area in turn (common/order.py).
     # Only numeric indices enter the queue. Names and summary order stay in tests[].
     read -r -a order < <(printf '%s\n' "${tests[@]}" | python3 -I "$KIT/common/order.py" order "$TIMES")
     [ "${#order[@]}" = "${#tests[@]}" ] || { echo "run: could not order the tests" >&2; exit 1; }
+    # A test with the line "# kit: alone" measures time or drawn frames, so load from other tests would fail it: those
+    # run after all others, one at a time.
+    together=() alone=()
     for index in "${order[@]}"; do
-        i=$((index + 1))
-        t=${tests[index]}
-        while [ "${#running[@]}" -ge "$JOBS" ]; do reap; done
-        run_test "$i" "$t" &
-        running[$!]=$i
+        if grep -qx '# kit: alone' "$KIT/${tests[index]}"; then alone+=("$index"); else together+=("$index"); fi
     done
+    start_tests() {   # start_tests N INDEX...: start each test once fewer than N are running
+        local most=$1 index
+        shift
+        for index in "$@"; do
+            while [ "${#running[@]}" -ge "$most" ]; do reap; done
+            run_test "$((index + 1))" "${tests[index]}" &
+            running[$!]=$((index + 1))
+        done
+    }
+    start_tests "$JOBS" "${together[@]}"
+    start_tests 1 "${alone[@]}"
     while [ "${#running[@]}" -gt 0 ]; do reap; done
 fi
 # for the next run's order; a run that cannot keep them is no worse off

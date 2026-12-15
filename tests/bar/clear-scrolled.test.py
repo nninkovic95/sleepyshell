@@ -3,11 +3,11 @@
   - every card that was in view slides out to the right, one after another from the top, while it is in view;
   - nothing waits for the fallback (about 2.5 s without a card taking its turn) and then vanishes unseen;
   - once the list is empty the bell hides and closes the dropdown.
-A recorder inside the shell samples every card's place each 15 ms, so the check sees the motion, not only the result."""
+A recorder inside the shell notes every card's place whenever a card moves sideways, and each 15 ms, so the check sees
+the motion, not only the result, also when a busy machine draws a whole slide in one step."""
 import json
 import subprocess
 import sys
-import time
 from ui import Shell, Input, check, done
 
 N = 14
@@ -32,7 +32,7 @@ RECORDER = r"""
     // an Item child of the list, so later calls find it again by its objectName
     const rec = Qt.createQmlObject('import QtQuick; Item { objectName: "sleepytestRecorder"; property var view; property var log: []; property real t0: Date.now(); property alias timer: tm; Timer { id: tm; interval: 15; repeat: true } }', view);
     rec.view = view;
-    rec.timer.triggered.connect(() => {
+    const sample = () => {
         const v = rec.view, kids = v.contentItem.children, row = { t: Date.now() - rec.t0, count: Notifs.count, cy: Math.round(v.contentY), cards: [] };
         for (let i = 0; i < kids.length; i++) {
             const c = kids[i];
@@ -43,23 +43,35 @@ RECORDER = r"""
         }
         // assigned, not pushed: a var property can hand back a copy
         rec.log = rec.log.concat([row]);
-    });
+    };
+    rec.timer.triggered.connect(sample);
+    // each card, also one the list makes later, tells its own sideways moves
+    const heard = [], hear = () => {
+        for (const c of Array.from(view.contentItem.children)) {
+            if (!isCard(c) || heard.includes(c))
+                continue;
+            heard.push(c);
+            c.xChanged.connect(() => { if (rec.timer.running) sample(); });
+        }
+    };
+    hear();
+    view.contentItem.childrenChanged.connect(hear);
     return "ok";
 })()
 """
 
 s = Shell.launch(sys.argv[1], "shell.qml", name="bar")
-check(s.wait(lambda: notify("Card 01", "body")), "the bar answers on the notification bus")
+check(notify('Card 01', 'body'), "the bar answers on the notification bus")
 for i in range(2, N + 1):
     notify(f"Card {i:02d}", "body")
-check(s.wait(lambda: s.js("Notifs.count") == N), f"{N} notifications wait in the list")
-time.sleep(1)
+check(s.equals("Notifs.count", N), f"{N} notifications wait in the list")
+s.still()
 
-bell = s.wait(lambda: s.find(text=str(N)))
+bell = s.wait_visible(text=str(N))
 check(bool(bell), "the bell shows the count")
 Input.click(*s.centre(bell[0]))
-check(s.wait(lambda: s.visible(text="Clear all")), "the dropdown opens")
-time.sleep(0.5)
+check(s.wait_visible(text="Clear all"), "the dropdown opens")
+s.still()
 
 # down until about two cards are out of view above
 CONTENT_Y = ('Math.round(sleepytestDriver.scan().items.map(e => e.obj)'
@@ -70,16 +82,16 @@ for _ in range(40):
     if s.js(CONTENT_Y) >= 200:
         break
     Input.send("scroll", 3)
-    time.sleep(0.1)
-time.sleep(0.8)
+    s.still(CONTENT_Y, frames=4)
+s.still()
 
 REC = 'sleepytestDriver.scan().items.map(e => e.obj).find(o => o.objectName === "sleepytestRecorder")'
 check(s.js(RECORDER) == "ok", "the recorder starts")
 s.js(f"{REC}.timer.start(), 0")
-time.sleep(0.2)
+s.until(f"{REC}.log.length > 0")
 s.click(text="Clear all", top=True)
-check(s.wait(lambda: s.js("Notifs.count") == 0, timeout=10), "Clear all removes every notification")
-time.sleep(0.2)
+check(s.until("Notifs.count === 0"), "Clear all removes every notification")
+s.until(f"{REC}.log[{REC}.log.length - 1].count === 0")   # the recorder has seen the empty list
 log = s.js(f"{REC}.log")
 s.js(f"{REC}.timer.stop(), 0")
 
@@ -128,7 +140,7 @@ for a, b in zip(log, log[1:]):
 check(stall < 1000, "the sweep never stalls", f"longest wait between cards {stall} ms")
 
 # once the list is empty the bell leaves the bar and closes its dropdown itself (Notifications.qml)
-time.sleep(0.8)
+s.until("(d => d && !d.open && !d.anchorItem.visible)((Popouts.byName['notifications'] || [])[0])", 3)
 after = s.js("(function () { const d = (Popouts.byName['notifications'] || [])[0]; return d ? [d.open, d.anchorItem.visible] : null; })()")
 check(after == [False, False], "Clear all closes the dropdown once the list is empty, with the bell hidden", json.dumps(after))
 

@@ -2,7 +2,7 @@
 code that reads the island's outline and content, the settings rows, and the launch with the stand-in Caps Lock LED
 that flashes the volume peek. Not a test itself (the runner takes only *.test.py / *.test.sh)."""
 import json
-import time
+from pathlib import Path
 
 from ui import Shell, Input, check, recording_gaps, RUN
 
@@ -172,6 +172,14 @@ CARD = """(function () {
 TOML = RUN / "s/sleepysettings.toml"
 
 
+def save_toml(text):
+    """Write the settings file in one step, as the shell does. write_text empties the file first: a shell that reads it
+    then takes the defaults for a moment, which a frame recording sees as one change too many."""
+    new = TOML.with_name(TOML.name + ".new")
+    new.write_text(text)
+    new.replace(TOML)
+
+
 def toml(row):
     """The run copy's settings file for a row {section: {key: value}}, over the tests' defaults (the islands' clock
     at 800 ms, the peek held 3 s)."""
@@ -192,11 +200,41 @@ LED = RUN / "leds/input3::capslock/brightness"
 
 def launch(tree):
     """The shell on the test screen with the stand-in Caps Lock LED, past the 2 s the peek is held back after start."""
+    # Only the sandbox copy exposes the animation behind Behavior on progress.
+    island = Path(tree) / "sleepybar/components/GrowingIsland.qml"
+    source = island.read_text()
+    marker = "Behavior on progress {\n        NumberAnimation {"
+    if source.count(marker) != 1:
+        raise RuntimeError("cannot locate the Centre island's progress animation")
+    island.write_text(source.replace(marker, "readonly property alias testMotion: sleepytestMotion\n    "
+                                    + marker + "\n            id: sleepytestMotion"))
     LED.parent.mkdir(parents=True)
     LED.write_text("0\n")
     s = Shell.launch(tree, "shell.qml", env={"SLEEPYSHELL_TEST_LEDS": str(RUN / "leds")})
-    time.sleep(2.5)
+    check(s.until("OsdState.armed && CapsLock.primed", 15), "the peek is armed and the LED was read once")
     return s
+
+
+def standing(s, timeout=5.0):
+    """Pause until the centre island and all in it stand still: every item, and the outline's own geometry."""
+    return s.still(f"[layout(), {CLOCKPART}]", timeout=timeout)
+
+
+def card_is(name, open_):
+    """The state (JS) "the card NAME is open" or "no card NAME is open"."""
+    return f"(Popouts.byName['{name}'] || []).some(d => d.open) === {'true' if open_ else 'false'}"
+
+
+def toggle_card(s, name, open_):
+    """`toggle NAME`, then pause until the card is open (or closed) and the island stands still."""
+    s.call("sleepybar", "toggle", name)
+    got = s.until(card_is(name, open_), 3)
+    standing(s)
+    return got
+
+
+OPENED = "Popouts.byName['clock'][0].open && Popouts.byName['clock'][0].progress === 1"
+CLOSED = "!Popouts.byName['clock'][0].open && Popouts.byName['clock'][0].progress === 0"
 
 
 def press_key():
@@ -215,18 +253,52 @@ def centre_x(s):
     })()""")
 
 
+ISLAND = "Popouts.byName['clock'][0]"
+MOTION = ISLAND + ".testMotion"
+WINDOW = ISLAND + ".contentItem.Window.window"
+
+
+def animate(s, opening, action, timeout=5):
+    """Arm the start signal before input. Finish on the stop signal at the intended endpoint."""
+    started = s.told(MOTION, "runningChanged", f"[{MOTION}.running, {ISLAND}.open]", action, timeout)
+    endpoint = OPENED if opening else CLOSED
+    stopped = s.until(f"!{MOTION}.running && ({endpoint})", timeout)
+    return started == [True, opening] and stopped is True
+
+
+def stays_closed(s, point):
+    """A negative check has no animation end. Count starts through the next rendered frame."""
+    s.record_start("null", MOTION, "running")
+    try:
+        Input.move(*point)
+        return s.told(WINDOW, "frameSwapped", f"recChanges === 0 && ({CLOSED})",
+                      lambda: s.js(WINDOW + ".update()"), 3) is True
+    finally:
+        s.record_stop()
+
+
 def closed_at_rest(s):
     Input.move(200, 1300)
-    s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 0, 4)
-    time.sleep(0.4)
+    s.until(f"!{MOTION}.running && ({CLOSED})", 4)
+    standing(s)
 
 
 def record(s, label, moves):
-    """Record the clock part on every frame while the pointer makes `moves` [(x, y, seconds after)]."""
+    """Record the clock part on every frame while the pointer makes `moves` [(x, y, state)]: after each move, pause
+    until `state` (JS) is true. Ends once the island stands still."""
     s.record_start(CLOCKPART, "Popouts.byName['clock'][0]", "progress")
-    for x, y, wait in moves:
-        Input.move(x, y)
-        time.sleep(wait)
+    for x, y, state in moves:
+        if state == OPENED:
+            reached = animate(s, True, lambda: Input.move(x, y))
+        elif state == CLOSED:
+            # Reversing a running animation need not produce another start.
+            turned = s.told(ISLAND, "openChanged", f"!{ISLAND}.open", lambda: Input.move(x, y))
+            reached = turned and s.until(f"!{MOTION}.running && ({CLOSED})", 5)
+        else:
+            started = s.told(MOTION, "runningChanged", MOTION + ".running", lambda: Input.move(x, y))
+            reached = started and s.until(state, 5)
+        check(reached, f"{label}: the animation reaches {state}")
+    standing(s)
     rows = s.record_stop()
     gaps = recording_gaps(rows)
     check(not gaps, f"{label}: the recording has every frame and every change", "; ".join(gaps[:4]))

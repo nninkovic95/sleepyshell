@@ -23,7 +23,7 @@ default = s.stored("showDate")
 
 # leaving a tab with a draft
 s.toggle("showDate")
-s.wait(lambda: "showDate" in s.staged())
+s.until("('showDate' in Settings.pending)")
 s.tab("Sleepybar", expect=False)
 check(s.wait_visible(contains="Centre island changes not applied"), "leaving a tab with unapplied changes asks first")
 check(s.js("win.tab") == "centre", "the tab stays open while it asks")
@@ -33,19 +33,19 @@ check(s.wait_gone(contains="Centre island changes not applied") and s.js("win.ta
 s.tab("Sleepybar", expect=False)
 s.wait_visible(contains="Centre island changes not applied")
 s.dialog_button("Discard")
-check(s.wait(lambda: s.js("win.tab") == "bar"), "Discard moves on to the clicked tab")
+check(s.until("win.tab === 'bar'"), "Discard moves on to the clicked tab")
 check("showDate" not in s.staged() and written("showDate") is None, "Discard drops the draft and writes nothing", f"{s.staged()}")
 
 # Ctrl+S applies the open tab
 s.tab("Centre island")
 s.toggle("showDate")
-s.wait(lambda: "showDate" in s.staged())
+s.until("('showDate' in Settings.pending)")
 Input.key("ctrl", "s")
-check(s.wait(lambda: written("showDate") == (not default)), "Ctrl+S applies the open tab", f"file has {written('showDate')!r}")
+check(s.file_event(TOML, lambda: written("showDate") == (not default)), "Ctrl+S applies the open tab", f"file has {written('showDate')!r}")
 
 # Escape: first the question, then the window
 s.toggle("showDate")
-s.wait(lambda: "showDate" in s.staged())
+s.until("('showDate' in Settings.pending)")
 Input.key("escape")
 check(s.wait_visible(contains="Centre island changes not applied"), "Escape with unapplied changes asks before closing")
 Input.key("escape")
@@ -53,8 +53,8 @@ check(s.wait_gone(contains="Centre island changes not applied") and s.js("win.vi
 Input.key("escape")
 s.wait_visible(contains="Centre island changes not applied")
 s.dialog_button("Apply")
-check(s.wait(lambda: written("showDate") == default), "Apply in the closing question writes the draft", f"file has {written('showDate')!r}")
-check(s.wait(lambda: s.proc.poll() is not None, 10) and s.proc.returncode == 0, "the window closes and its process ends cleanly",
+check(s.file_event(TOML, lambda: written("showDate") == default), "Apply in the closing question writes the draft", f"file has {written('showDate')!r}")
+check(s.exited(10) and s.proc.returncode == 0, "the window closes and its process ends cleanly",
       f"exit {s.proc.poll()}")
 check(not s.errors(), "no QML errors", "; ".join(s.errors()[:3]))
 done()

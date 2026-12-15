@@ -1,4 +1,5 @@
 #!/bin/bash
+# kit: alone
 # kit/run-jobs.test.sh [TREE]: run.sh --jobs N runs N tests at a time and keeps each test's lines together; a cleanup
 # stops only its own run (#112).
 #
@@ -48,6 +49,31 @@ mkdir "$P/default"
 out=$(JOBS_PROBE=$P/default bash "$KIT/run.sh" --no-selftest --tree "$TREE" "$A" "$B" 2>&1)
 check "the default overlaps independent tests" test -n "$(lines '^2 tests, 0 failed$')"
 
+# tests with the line "# kit: alone" run after all others, with nothing beside them, even when named first
+mkdir "$P/alone"
+J=fixtures/jobs
+out=$(JOBS_PROBE=$P/alone bash "$KIT/run.sh" --no-selftest --jobs 4 --tree "$TREE" \
+    $J/alone-a.test.sh $J/span-a.test.sh $J/alone-b.test.sh $J/span-b.test.sh 2>&1)
+spans=$(cut -d' ' -f1 "$P/alone/spans" 2>/dev/null | tr '\n' ' ')
+last=$(tail -n 4 "$P/alone/spans" 2>/dev/null | grep -c ' alone-[ab]$')
+check "a test marked alone: all four stand-ins pass" test -n "$(lines '^4 tests, 0 failed$')"
+check "a test marked alone: the others overlap, then the marked ones run one after another" \
+    test "$spans" = "start start end end start end start end " -a "$last" = 4
+
+# the parts of a run: every test in exactly one of them, the marked ones shared out too
+all="$J/alone-a.test.sh $J/span-a.test.sh $J/alone-b.test.sh $J/span-b.test.sh"
+mkdir "$P/parts"
+parts=$(for k in 1 2; do
+    JOBS_PROBE=$P/parts bash "$KIT/run.sh" --no-selftest --jobs 2 --part $k/2 --tree "$TREE" $all 2>&1 |
+        sed -nE "s/^ok +([^ ]+) .*/$k \1/p"
+done)
+check "--part: two parts hold each test once, one marked test in each" test "$parts" = "1 $J/alone-a.test.sh
+1 $J/span-a.test.sh
+2 $J/alone-b.test.sh
+2 $J/span-b.test.sh"
+bash "$KIT/run.sh" --no-selftest --part 3/2 $all >/dev/null 2>&1
+check "--part 3/2 is refused (exit 2)" test "$?" = 2
+
 # one at a time: the stand-ins do not meet, so the check above means something
 mkdir "$P/one"
 out=$(JOBS_PROBE=$P/one bash "$KIT/run.sh" --no-selftest -j 1 --tree "$TREE" "$A" "$B" 2>&1)
@@ -70,13 +96,14 @@ for j in 1 2; do
     mkdir "$P/stop$j"
     JOBS_PROBE=$P/stop$j bash "$KIT/run.sh" --no-selftest --jobs "$j" "$A" >/dev/null 2>&1 &
     p=$!
-    sleep 1
+    python3 -I "$KIT/common/wait_for.py" file "$P/stop$j/a"   # the test runs: fixtures/jobs/overlap-a.test.sh marks itself
+    of=$(pgrep -f "$KIT/$A")
     t0=$SECONDS
     kill -TERM "$p"
     wait "$p"
     r=$?
     took=$((SECONDS - t0))
-    sleep 0.3
+    python3 -I "$KIT/common/wait_for.py" --timeout 2 exit $of
     check "--jobs $j: TERM ends the run within 2 s with exit 130" test "$r" = 130 -a "$took" -le 2
     check "--jobs $j: after TERM no test of the run is left running" test -z "$(pgrep -f "$KIT/$A")"
 done
@@ -98,11 +125,12 @@ done
 D1=$RUN/jobsprobe-$$-1
 D2=$RUN/jobsprobe-$$-12
 mkdir -p "$D1" "$D2"
-bash -c 'exec -a "$0/stand-in" sleep 30' "$D1" &
+hang='import pathlib, signal, sys; pathlib.Path(sys.argv[1]).with_name("up").touch(); signal.pause()'
+python3 -I -c "$hang" "$D1/stand-in" &
 p1=$!
-bash -c 'exec -a "$0/stand-in" sleep 30' "$D2" &
+python3 -I -c "$hang" "$D2/stand-in" &
 p2=$!
-sleep 0.3
+python3 -I "$KIT/common/wait_for.py" file "$D1/up" "$D2/up"
 bash "$KIT/common/cleanup.sh" "$D1" >/dev/null
 wait "$p1" 2>/dev/null
 check "cleanup of one run stops that run's process" bash -c '! kill -0 "$1" 2>/dev/null' _ "$p1"

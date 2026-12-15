@@ -26,40 +26,39 @@ def scripts():
     return out
 
 
-def starts(secs):
-    """how many watched helpers started in `secs` seconds, by name (polled every 10 ms; each run takes far longer)"""
-    seen = {}
-    end = time.time() + secs
-    while time.time() < end:
-        seen.update(scripts())
-        time.sleep(0.01)
+def quiet(frames=90, timeout=15):
+    """Pause until no watched helper ran on `frames` frames in a row of the window's own clock (each run lasts several
+    frames). Returns the helpers seen, by name, and whether it came to rest: a loop, which starts each script many times a
+    second, never does."""
+    seen, left, end = {}, frames, time.monotonic() + timeout
+    while left and time.monotonic() < end:
+        now = scripts()
+        seen.update(now)
+        left = frames if now else left - 1
+        s.frames(1)
     counts = {}
     for n in seen.values():
         counts[n] = counts.get(n, 0) + 1
-    return counts
+    return left == 0, counts
 
 
 s = Shell.launch(sys.argv[1], "sleepysettings.qml")
-s.wait(lambda: s.js("win.pages.length") > 0)
+s.until("win.pages.length > 0")
 Input.move(5, 1400)
 # the first answers come in, then nothing should run
-check(s.wait(lambda: s.js("FileChecks.ready") is True and s.js("FileChecks.idleFound !== null") is True
-             and s.js("FileChecks.keyreport !== null") is True, 15), "the file checks get their first answers",
+check(s.until("FileChecks.ready && FileChecks.idleFound !== null && FileChecks.keyreport !== null", 15), "the file checks get their first answers",
       f"ready={s.js('FileChecks.ready')} idleFound={s.js('JSON.stringify(FileChecks.idleFound)')}")
-time.sleep(2)
-c = starts(5)
-# a loop starts each script many times a second; a stray single run (a refresh someone asked for) is allowed
-check(sum(c.values()) <= 3, "the untouched window starts no helper scripts in a loop", c)
+rest, c = quiet()
+check(rest, "the untouched window starts no helper scripts in a loop", c)
 
 for p in s.js("win.pages.map(p => ({ key: p.key, label: p.label }))") or []:
     entry = [e for e in s.find(text=p["label"]) if e["x"] < 200]
     if entry:
         Input.click(*s.centre(entry[0]))
-        s.wait(lambda: s.js("win.tab") == p["key"], 5)
+        s.equals("win.tab", p["key"], 5)
 Input.move(5, 1400)
-time.sleep(3)
-c = starts(5)
-check(sum(c.values()) <= 3, "nor after every tab has been shown", c)
+rest, c = quiet()
+check(rest, "nor after every tab has been shown", c)
 errs = s.errors()
 check(not errs, "no QML errors", "; ".join(errs[:3]))
 done()

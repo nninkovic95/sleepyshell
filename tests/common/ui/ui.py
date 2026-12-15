@@ -3,22 +3,35 @@
     from ui import Shell, check, done
     s = Shell.launch(tree, "sleepysettings.qml")      # a run copy's entry file, with the driver added
     s.click(text="Keybinds")                           # through the virtual pointer, at the item's place on screen
-    s.wait(lambda: s.js("win.tab") == "keybinds")
+    s.until("win.tab === 'keybinds'")
     check(s.visible(text="Export…"), "the Export button shows")
     done()                                             # exit 1 if any check failed
 
 Clicks and keys go through the test compositor's virtual devices (wlinput.py), so a hidden, covered or disabled
 control does not answer, as for a user. The driver (driver.qml) reports where items are and runs read-only
 expressions in the root's context.
+
+No test sleeps for a guessed time; it pauses until the shell signals:
+    s.until("Osk.open")        a state is true (a JS expression; the shell looks, the test is told)
+    s.still()                  nothing on screen moves any more; s.still("expression") for one value
+    s.seen(state, action)      a state was true on a drawn frame, however short
+    s.changed(...)             a property changed so many times
+    s.after(ms)                "and nothing happens": all the shell had due within ms has run, by the shell's own timers
+    s.file_event(path, check)        a state outside the shell (a fake's log, a file)
 """
 import json
 import os
+import select
+import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 import zlib
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import wait_for
 
 RUN = Path(os.environ.get("UI_RUN") or os.environ["SLEEPYSHELL_SANDBOX"])
 KIT = Path(os.environ["KIT"])
@@ -54,20 +67,6 @@ def recording_gaps(rows):
     return gaps
 
 
-def wait_until(fn, timeout=10.0, step=0.1):
-    end = time.monotonic() + timeout
-    while True:
-        try:
-            v = fn()
-        except Exception:  # not there yet (an instance still loading, a file not written)
-            v = None
-        if v:
-            return v
-        if time.monotonic() > end:
-            return v
-        time.sleep(step)
-
-
 def commands():
     """The calls the fakes and the stand-in Hyprland logged, one string per line."""
     p = RUN / "commands.log"
@@ -99,18 +98,27 @@ def pam_stack(password):
 class Input:
     @staticmethod
     def send(*words):
-        r = subprocess.run([sys.executable, "-I", str(KIT / "common/ui/wlinput.py"), "send", os.environ["UI_INPUT"], *map(str, words)],
-                           capture_output=True, text=True, timeout=30)
-        if r.stdout.strip() != "ok":
-            raise RuntimeError(f"input {words}: {r.stdout.strip()} {r.stderr.strip()}")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+            c.settimeout(30)
+            c.connect(os.environ["UI_INPUT"])
+            c.sendall((" ".join(map(str, words)) + "\n").encode())
+            answer = c.makefile().readline().strip()
+        if answer != "ok":
+            raise RuntimeError(f"input {words}: {answer}")
 
     @classmethod
     def click(cls, x, y, button="left"):
-        cls.send("click", round(x), round(y), button)
+        """Each command returns after its Wayland round trip."""
+        cls.move(x, y)
+        cls.send("press", button)
+        cls.send("release", button)
+
+    at = (0, 0)   # where the pointer is
 
     @classmethod
     def move(cls, x, y):
-        cls.send("move", round(x), round(y))
+        cls.at = round(x), round(y)
+        cls.send("move", *cls.at)
 
     @classmethod
     def type(cls, text):
@@ -139,9 +147,13 @@ def floating_rects(pid):
 
 class Shell:
     """One Quickshell instance of a run copy's entry file, with the driver."""
+    live = []  # the launched instances, the newest last
 
-    def __init__(self, entry, proc, log):
-        self.entry, self.proc, self.log = entry, proc, log
+    def __init__(self, entry, proc, log, server):
+        self.entry, self.proc, self.log, self.server = entry, proc, log, server
+        self.conn, self.buf, self.asked = None, b"", 0
+        self.lock = threading.Lock()
+        Shell.live.append(self)
 
     @classmethod
     def launch(cls, tree, entry_name, env=None, name=None, timeout=30, pam=None):
@@ -153,15 +165,20 @@ class Shell:
         subprocess.run([sys.executable, "-I", str(KIT / "common/ui/prepare.py"), str(tree)] + (["--pam", str(pam)] if pam else []), check=True)
         subprocess.run([sys.executable, "-I", str(KIT / "common/ui/inject.py"), str(tree / entry_name), str(entry)], check=True)
         log = RUN / f"{name or Path(entry_name).stem}.log"
+        sock = RUN / f"driver-{len(cls.live)}.sock"
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(str(sock))
+        server.listen(4)
         e = dict(os.environ)
         e.update(env or {})
+        e["SLEEPYTEST_SOCK"] = str(sock)
         proc = subprocess.Popen(["qs", "-p", str(entry)], stdout=open(log, "w"), stderr=subprocess.STDOUT, env=e)
-        s = cls(entry, proc, log)
-        ok = wait_until(lambda: s.loaded() is not None, timeout)
+        s = cls(entry, proc, log, server)
+        ok = wait_for.until(lambda: s.loaded() is not None, [log], timeout, proc.pid)
         if not ok or not s.loaded():
             s.stop()
             raise RuntimeError(f"{entry_name} did not load:\n" + "\n".join(s.errors()[:20]))
-        if not wait_until(lambda: s.ipc("ping") == "pong", timeout):
+        if s.until("true", timeout) is not True:
             raise RuntimeError(f"{entry_name}: the driver does not answer")
         return s
 
@@ -173,51 +190,184 @@ class Shell:
             return False
         return None
 
-    def ipc(self, fn, *args):
-        r = subprocess.run(["qs", "-p", str(self.entry), "ipc", "call", "sleepytest", fn, *map(str, args)],
-                           capture_output=True, text=True, timeout=20)
-        if r.returncode != 0:
-            raise RuntimeError(f"driver call {fn} failed: {(r.stdout + r.stderr).strip()[:400]}")
-        return r.stdout.strip()
+    def connect(self, timeout):
+        """The driver's newest connection: a reloaded shell has a new driver, which connects again."""
+        while select.select([self.server], [], [], 0)[0]:
+            self.drop()
+            self.conn = self.server.accept()[0]
+        if self.conn and select.select([self.conn], [], [], 0)[0] and not self.read():
+            self.drop()
+        if not self.conn:
+            if not select.select([self.server], [], [], timeout)[0]:
+                raise RuntimeError("the driver does not connect")
+            self.conn = self.server.accept()[0]
+
+    def drop(self):
+        if self.conn:
+            self.conn.close()
+        self.conn, self.buf = None, b""
+
+    def read(self):
+        chunk = self.conn.recv(1 << 20)
+        self.buf += chunk
+        return chunk
+
+    def ask(self, op, *args, timeout=20.0):
+        """One question to the driver; pauses until its answer comes."""
+        with self.lock:
+            self.connect(timeout)
+            self.asked += 1
+            try:
+                self.conn.sendall((json.dumps({"id": self.asked, "op": op, "args": args}) + "\n").encode())
+                end = time.monotonic() + timeout
+                while True:
+                    while b"\n" in self.buf:
+                        line, self.buf = self.buf.split(b"\n", 1)
+                        got = json.loads(line)
+                        if got["id"] == self.asked:
+                            return got["value"]
+                    if not select.select([self.conn], [], [], max(0, end - time.monotonic()))[0]:
+                        raise RuntimeError(f"the driver does not answer: {op} {str(args)[:200]}")
+                    if not self.read():
+                        raise ConnectionResetError
+            except OSError:
+                self.drop()
+                raise RuntimeError(f"the shell closed or reloaded during: {op} {str(args)[:200]}") from None
+
+    def signal(self, op, *args, timeout):
+        """ask, for a question that is answered later; asked again if the shell reloads meanwhile."""
+        end = time.monotonic() + timeout + 20
+        while True:
+            try:
+                got = self.ask(op, *args, timeout=max(1.0, end - time.monotonic()))
+            except RuntimeError:
+                if self.conn or self.proc.poll() is not None or time.monotonic() > end:
+                    raise
+                continue
+            if isinstance(got, dict) and set(got) == {"error"}:
+                raise RuntimeError(f"driver: {op} {args}: {got['error']}")
+            return got
+
+    def until(self, state, timeout=10.0):
+        """Pause until `state` (a JS expression, the driver's find() is in scope) is true in the shell. Returns its value,
+        None if it never was."""
+        return self.signal("until", state, round(timeout * 1000), timeout=timeout)
+
+    def still(self, value="", frames=6, timeout=3.0):
+        """Pause until nothing moved for `frames` frames: the value of a JS expression, by default every visible item's
+        place, size and opacity. Returns whether it came to rest."""
+        return self.signal("still", value, frames, round(timeout * 1000), timeout=timeout) is True
+
+    def frames(self, n, timeout=20.0):
+        """Pause until the shell's animation clock ticked n times."""
+        return self.signal("frames", n, timeout=timeout)
+
+    def told(self, target, signal, value, action, timeout=10.0):
+        """Do `action`, then pause until `signal` of `target` (a JS expression) fires. Returns what the shell then says: the
+        `value` expression once every handler of that event has run. Also the way to check that something did NOT happen:
+        the shell has handled the event, so its answer is final. None if the signal never came."""
+        got = self.ask("listen", target, signal, value)
+        if got is not True:
+            raise RuntimeError(f"driver: cannot listen to {target}.{signal}: {got}")
+        action()
+        return self.signal("heard", round(timeout * 1000), timeout=timeout)
+
+    def key_down(self, name, button="left"):
+        """Press a virtual key through its MouseArea. The driver arms the signal before input."""
+        key = "osk-key-" + name
+        item = self.one(objectName=key)
+        Input.move(*self.centre(item))
+        area = (f"Array.from(scan().items.find(e => e.obj.objectName === {json.dumps(key)} && e.obj.visible)"
+                ".obj.data).find(o => o.pressedButtons !== undefined)")
+        if not self.told(area, "pressedChanged", "true", lambda: Input.send("press", button), 3):
+            Input.send("release", button)
+            raise RuntimeError(f"{key} did not receive the press")
+        return area
+
+    def key_up(self, area, button="left"):
+        """MouseArea emits released before clicked. Read the result after the handlers finish."""
+        if not self.told(area, "released", "true", lambda: Input.send("release", button), 3):
+            raise RuntimeError("the virtual key did not receive the release")
+
+    def tap_key(self, name, button="left"):
+        self.key_up(self.key_down(name, button), button)
+
+    def received(self, timeout=5.0):
+        """Pause until the shell has received all the pointer did so far: the pointer moves one pixel and back, and the
+        window under it confirms it. The compositor sends input in order, so an earlier click or hover has been handled
+        too: the signal for "a click here changes nothing". Returns whether the confirmation came."""
+        x, y = Input.at
+        self.js("sleepytestDriver.pointerStart()")
+        try:
+            Input.move(x + 1, y)
+            Input.move(x, y)
+            return self.until("sleepytestDriver.pointerCame()", timeout) is True
+        finally:
+            self.js("sleepytestDriver.pointerStop()")
+
+    def after(self, ms):
+        """Pause until a timer of ms ended in the shell itself. Timers end in the order they are due, so all the shell had
+        due within ms has run: a check that something did NOT happen holds on a slow machine too."""
+        return self.signal("after", round(ms), timeout=ms / 1000)
 
     def call(self, target, fn, *args):
         """A function of the instance's own IPC target (as a script would call it), e.g. call("sleepysettings", "stage", k, v)."""
         r = subprocess.run(["qs", "-p", str(self.entry), "ipc", "call", target, fn, *map(str, args)], capture_output=True, text=True, timeout=20)
         return r.stdout.strip()
 
-    def json_call(self, fn, *args):
-        out = self.ipc(fn, *args)
-        try:
-            return json.loads(out or "null")
-        except ValueError:
-            raise RuntimeError(f"driver call {fn} answered {out[:300]!r}") from None
-
     def js(self, code):
-        return self.json_call("js", code)
+        return self.ask("js", code)
 
     def record_start(self, probe, target, prop):
         """Start the driver's frame recorder: `probe` (a JS expression) is kept every frame, with the frame number and
         the count of `prop` changes on `target` (a JS expression). The probe is wrapped in parentheses so it never
         starts with a bracket on the command line."""
-        r = self.ipc("recordStart", f"({probe})", target, prop)
+        r = self.ask("recordStart", f"({probe})", target, prop)
         if r != "ok":
             raise RuntimeError(f"frame recorder did not start: {r}")
 
     def record_stop(self):
         """Stop the recorder; its rows, each [frame, changes so far, probe value]."""
-        return self.json_call("recordStop") or []
+        return self.ask("recordStop") or []
+
+    def seen(self, state, action, timeout=10.0):
+        """Do `action`, then pause until the shell has drawn a frame on which `state` (a JS expression; the driver's
+        find() is in scope) is true. Returns the seconds from the action to that frame, None if it never came. The shell
+        looks on every frame and notes the time itself, so a slow test neither misses a short state nor adds its own
+        time to the answer."""
+        self.record_start(f"[Date.now(), !!({state})]", "sleepytestDriver", "recFrames")
+        try:
+            t0 = time.time()
+            action()
+            self.until("recLog.some(r => r[2][1] === true || !Array.isArray(r[2]))", timeout)
+        finally:
+            rows = self.record_stop()
+        broken = [v for _, _, v in rows if not isinstance(v, list)]
+        if broken:
+            raise RuntimeError(f"seen({state!r}): {broken[0]}")
+        return next((v[0] / 1000 - t0 for _, _, v in rows if v[1] and v[0] / 1000 >= t0), None)
+
+    def changed(self, target, prop, times, action, timeout=10.0):
+        """Do `action`, then pause until `prop` of `target` (a JS expression) has changed `times` times. The shell counts
+        its own change signals, so no change is missed, however short. Returns whether they came."""
+        self.record_start("null", target, prop)
+        try:
+            action()
+            return self.until(f"recChanges >= {times}", timeout) is True
+        finally:
+            self.record_stop()
 
     def windows(self):
-        return self.json_call("windows") or []
+        return self.ask("windows") or []
 
     def find(self, **spec):
-        return self.json_call("find", json.dumps(spec)) or []
+        return self.ask("find", spec) or []
 
     def visible(self, **spec):
         return bool(self.find(**spec))
 
     def texts(self, win):
-        return self.json_call("texts", win) or []
+        return self.ask("texts", win) or []
 
     def one(self, top=False, **spec):
         """The one visible item that matches; with top=True the topmost of several (a page with two alike fields)."""
@@ -256,7 +406,7 @@ class Shell:
             for header in self.find(type="CollapseHeader", props={"open": False}):
                 if header["winTitle"] == hidden[0]["winTitle"]:
                     Input.click(*self.centre(header))
-                    time.sleep(0.4)
+                    self.still()
         for _ in range(tries):
             seen = self.find(**spec)
             if seen:
@@ -271,30 +421,32 @@ class Shell:
             ox, oy = self.origin(h)
             Input.move(ox + win["width"] * 0.6, oy + win["height"] / 2)
             Input.send("scroll", 3 if h["y"] > win["height"] / 2 else -3)
-            time.sleep(0.12)
+            self.still(f"find({json.dumps(dict(spec, all=True))}).map(e => e.y)", frames=4)
         return None
 
     def settled(self, top=False, timeout=3.0, **spec):
-        """The item once it has stopped moving (a bar or dialog that slides in): two looks 150 ms apart agree."""
-        end = time.monotonic() + timeout
-        last = None
-        while True:
-            item = self.one(top=top, **spec)
-            pos = lambda e: (e["x"], e["y"], e.get("winX"), e.get("winY"))
-            if last and pos(item) == pos(last):
-                return item
-            if time.monotonic() > end:
-                return item
-            last = item
-            time.sleep(0.15)
+        """The item once it has stopped moving (a bar or dialog that slides in): its place is the same on 4 frames."""
+        self.still(f"find({json.dumps(spec)}).map(e => [e.x, e.y, e.winX, e.winY])", frames=4, timeout=timeout)
+        return self.one(top=top, **spec)
 
-    def click(self, button="left", settle=0.25, top=False, **spec):
+    def click(self, button="left", top=False, rest=True, **spec):
+        """Click an item, then pause until all it started to move stands still (rest=False: go on at once)."""
         if not self.find(**spec):
             self.reveal(**spec)
         item = self.settled(top=top, **spec)
         Input.click(*self.centre(item), button)
-        time.sleep(settle)
+        if rest:
+            self.rest()
         return item
+
+    def rest(self, timeout=1.5):
+        """still(), for after an action that may also close the shell."""
+        try:
+            return self.still(timeout=timeout)
+        except RuntimeError:
+            if self.proc.poll() is None:
+                raise
+            return True
 
     # --- settings window helpers -------------------------------------------------------------------------------
     def row(self, key):
@@ -319,17 +471,18 @@ class Shell:
     def tab(self, label, expect=True):
         """Open a tab from its sidebar entry (the entry once it stopped moving; the sidebar re-sorts after a search).
         expect=False: one click only, for a test that expects a question instead of the tab."""
+        self.until(f"find({{ text: {json.dumps(label)} }}).some(e => e.x < 200)", 5)  # a cleared search brings the entries back
         for _ in range(2 if expect else 1):
             entry = [e for e in self.find(text=label) if e["x"] < 200]
             if not entry:
                 raise LookupError(f"no sidebar entry {label!r}")
-            time.sleep(0.3)  # the sidebar slides back after a search; read the entry again once it stands
+            self.still()  # the sidebar slides back after a search; read the entry again once it stands
             entry = [e for e in self.find(text=label) if e["x"] < 200] or entry
             Input.click(*self.centre(entry[0]))
             if not expect:
-                time.sleep(0.3)
+                self.still()
                 return True
-            if self.wait(lambda: self.js("win.current.label") == label, 3):
+            if self.until(f"win.current.label === {json.dumps(label)}", 3):
                 return True
         return False
 
@@ -371,14 +524,35 @@ class Shell:
     def hover(self, **spec):
         Input.move(*self.centre(self.one(**spec)))
 
-    def wait(self, fn, timeout=10.0):
-        return wait_until(fn, timeout)
+    def equals(self, expression, expected, timeout=10.0):
+        """One IPC request, including when the expected value is false or an array."""
+        return self.until(f"JSON.stringify({expression}) === JSON.stringify({json.dumps(expected)})", timeout)
+
+    def exited(self, timeout=10.0):
+        try:
+            self.proc.wait(timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
+    @staticmethod
+    def file_event(path, check, timeout=10.0):
+        """Check the initial state and subsequent inotify events, including atomic replacement."""
+        def changed():
+            try:
+                return check()
+            except FileNotFoundError:
+                return False
+        return wait_for.until(changed, [path], timeout)
+
+    def command_event(self, check, timeout=10.0):
+        return self.file_event(RUN / "commands.log", check, timeout)
 
     def wait_visible(self, timeout=10.0, **spec):
-        return wait_until(lambda: self.find(**spec), timeout)
+        return self.until(f"(function () {{ const f = find({json.dumps(spec)}); return f.length ? f : null; }})()", timeout) or []
 
     def wait_gone(self, timeout=10.0, **spec):
-        return wait_until(lambda: not self.find(**spec), timeout)
+        return self.until(f"find({json.dumps(spec)}).length === 0", timeout) is True
 
     def errors(self):
         """QML errors and script exceptions in this instance's log."""

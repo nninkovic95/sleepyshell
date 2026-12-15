@@ -106,6 +106,5 @@ start_shell() {
 # stop_pid PID: SIGTERM, wait until it is gone (4 s), then SIGKILL
 stop_pid() {
     kill "$1" 2>/dev/null || return 0
-    for _ in $(seq 40); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; done
-    kill -9 "$1" 2>/dev/null
+    python3 -I "$KIT/common/wait_for.py" --timeout 4 exit "$1" || kill -9 "$1" 2>/dev/null
 }

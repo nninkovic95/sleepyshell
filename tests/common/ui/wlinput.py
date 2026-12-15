@@ -4,7 +4,7 @@
                                 create one virtual pointer and one virtual keyboard, take commands on SOCKET
     wlinput.py send SOCKET CMD  send one command, print the answer; exit 1 unless it is "ok"
 
-Commands: move X Y | click X Y [left|right|middle] | press [button] | release [button] | scroll DY |
+Commands: move X Y | press [button] | release [button] | scroll DY |
           key NAME [NAME...] (one chord, e.g. "key ctrl s") | type TEXT
 The Wayland wire protocol is spoken directly (stdlib only): zwlr_virtual_pointer_v1 and zwp_virtual_keyboard_v1.
 It refuses to start without SLEEPYSHELL_SANDBOX, so it can only ever reach a compositor inside a test sandbox.
@@ -168,15 +168,6 @@ def run_command(wl, words):
     cmd, args = words[0], words[1:]
     if cmd == "move":
         wl.move(float(args[0]), float(args[1]))
-    elif cmd == "click":
-        b = BUTTONS[args[2] if len(args) > 2 else "left"]
-        wl.move(float(args[0]), float(args[1]))
-        wl.flush()
-        time.sleep(0.05)
-        wl.button(b, True)
-        wl.flush()
-        time.sleep(0.05)
-        wl.button(b, False)
     elif cmd in ("press", "release"):
         wl.button(BUTTONS[args[0] if args else "left"], cmd == "press")
     elif cmd == "scroll":
@@ -198,7 +189,6 @@ def run_command(wl, words):
             if shift:
                 wl.key(KEYS["shift"], False)
             wl.flush()
-            time.sleep(0.01)
     else:
         raise ValueError(f"unknown command {cmd}")
     wl.flush()

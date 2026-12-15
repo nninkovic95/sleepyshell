@@ -18,10 +18,13 @@ Scope {
         Keybinds.exportTo(h.dir + "/new.lua", false);
     }
 
-    Timer {
-        running: true
-        interval: 1500
-        onTriggered: h.go()
+    readonly property bool ready: HyprConfig.ready
+    onReadyChanged: if (ready) Qt.callLater(begin)
+    Component.onCompleted: if (ready) Qt.callLater(begin)
+    function begin() {
+        if (h.step !== 0)
+            return;
+        h.go()
     }
 
     Connections {
@@ -45,7 +48,7 @@ Scope {
 
     function finish() {
         console.log("RESULT " + JSON.stringify(h.r));
-        quit.start();
+        Qt.callLater(() => Qt.exit(0));
     }
 
     // never hang: report what there is
@@ -53,11 +56,5 @@ Scope {
         running: true
         interval: 20000
         onTriggered: h.finish()
-    }
-
-    Timer {
-        id: quit
-        interval: 500
-        onTriggered: Qt.exit(0)
     }
 }

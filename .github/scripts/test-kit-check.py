@@ -14,7 +14,7 @@ SCRIPT = Path(__file__).with_name("kit-check.py")
 RUN = """
 echo "token:${KIT_TOKEN:-}${GITHUB_TOKEN:-}."
 echo "-- [##########          ]  50%  1 of 2 done: 1 ok, 0 failed, 0:03"
-sleep 0.5
+read -r release
 echo "-- [####################] 100%  2 of 2 done: 1 ok, 1 failed, 0:05"
 echo "== summary"
 echo "ok      bar/a.test.sh (3 checks, 2s)"
@@ -27,6 +27,7 @@ exit 1
 class KitCheckTest(unittest.TestCase):
     def setUp(self):
         self.calls = calls = []
+        self.progress = threading.Event()
         self.status = 201
         case = self
 
@@ -34,6 +35,8 @@ class KitCheckTest(unittest.TestCase):
             def answer(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 calls.append((self.command, self.path, body))
+                if body["output"]["title"] == "1/2, 0 failed, 0:03":
+                    case.progress.set()
                 self.send_response(case.status)
                 self.end_headers()
                 self.wfile.write(b'{"id": 7}')
@@ -57,11 +60,13 @@ class KitCheckTest(unittest.TestCase):
 
     def start(self, script):
         return subprocess.Popen([sys.executable, "-I", "-B", SCRIPT, "bash", "-c", script], env=self.env, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def test_progress_result_and_table(self):
         proc = self.start(RUN)
-        out, _ = proc.communicate(timeout=20)
+        reported = self.progress.wait(10)
+        out, _ = proc.communicate("continue\n", timeout=20)
+        self.assertTrue(reported)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("token:.", out)
         method, path, first = self.calls[0]
@@ -90,7 +95,13 @@ class KitCheckTest(unittest.TestCase):
             self.assertNotIn("secret", err)
 
     def test_a_stop_ends_the_run_and_the_check(self):
-        proc = self.start("trap 'echo stopped; exit 130' TERM; echo up; while :; do sleep 0.1; done")
+        proc = self.start("""exec python3 -I -c 'import signal
+def stop(*_):
+    print("stopped")
+    raise SystemExit(130)
+signal.signal(signal.SIGTERM, stop)
+print("up", flush=True)
+signal.pause()'""")
         self.assertEqual(proc.stdout.readline(), "up\n")
         proc.send_signal(signal.SIGINT)
         out, _ = proc.communicate(timeout=20)

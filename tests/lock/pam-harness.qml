@@ -6,8 +6,10 @@
 //   permit   pam_permit: a check that succeeds
 //   record   pam_exec expose_authtok saves the password PAM got; the field is emptied right after the check
 //            starts, as Escape does, and the check must still get "secret1"
-//   hang     pam_exec runs a script that sleeps: the check must be given up and say so
+//   hang     pam_exec blocks until signalled: the check must be given up and say so
 //   retry    pam_permit again: the lock must accept a new check after the one given up
+//   freeze   the first start never asks for the password (as a fork of Quickshell that froze): the lock must start the
+//            check again by itself and PAM must get the password; runs with the lock's own check timeout
 // Prints one line "RESULT <json>" and quits.
 import QtQuick
 import Quickshell
@@ -53,63 +55,53 @@ Scope {
         ignoreUnknownSignals: true
     }
 
-    // the steps, one after another
-    Timer {
-        id: steps
-        interval: 500
-        running: true
-        property int n: 0
-        onTriggered: {
-            n++;
-            if (n === 1) {
-                // aliases the test adds to its copy of the lock (a Scope's children cannot be reached from QML)
-                h.pam = lock.testPam ?? null;
-                h.timeout = lock.testTimeout ?? null;
-                if (!h.pam) {
-                    console.log("RESULT " + JSON.stringify({ error: "no PamContext found" }));
-                    quitTimer.start();
-                    return;
-                }
-                h.pam.configDirectory = h.pamDir;
-                if (h.timeout) {
-                    h.timeoutWas = h.timeout.interval;
-                    h.timeout.interval = 3000;
-                }
-                h.start("permit", "x");
-                restart(2000);
-            } else if (n === 2) {
-                h.results.permit = h.state();
-                h.start("record", "secret1");
-                // Escape in the field: SleepylockSurface empties currentText
-                lock.currentText = "";
-                restart(3000);
-            } else if (n === 3) {
-                h.results.record = h.state();
-                h.start("hang", "y");
-                restart(1500);
-            } else if (n === 4) {
-                h.results.hangEarly = h.state();
-                restart(3500);
-            } else if (n === 5) {
-                h.results.hang = h.state();
-                h.start("permit", "z");
-                restart(2000);
-            } else if (n === 6) {
-                h.results.retry = h.state();
-                h.results.timeoutWas = h.timeoutWas;
-                console.log("RESULT " + JSON.stringify(h.results));
-                quitTimer.start();
-            }
-        }
-        function restart(ms) {
-            interval = ms;
-            start();
+    Component.onCompleted: Qt.callLater(begin)
+    function begin() {
+        h.pam = lock.testPam;
+        h.timeout = lock.testTimeout;
+        h.pam.configDirectory = h.pamDir;
+        h.timeoutWas = h.timeout.interval;
+        h.timeout.interval = 3000;
+        h.step = "permit";
+        h.start("permit", "x");
+    }
+
+    // Read the result after both the lock and PAM have finished handling the event.
+    Connections {
+        target: lock
+        function onUnlockInProgressChanged() {
+            if (!lock.unlockInProgress)
+                Qt.callLater(h.advance);
         }
     }
 
-    Timer {
-        id: quitTimer
-        interval: 300
-        onTriggered: Qt.exit(0)
+    function advance() {
+        h.results[h.step] = h.state();
+        switch (h.step) {
+        case "permit":
+            h.step = "record";
+            h.start("record", "secret1");
+            lock.currentText = ""; // Escape while the check is in progress
+            break;
+        case "record":
+            h.step = "hang";
+            h.start("hang", "y");
+            h.results.hangEarly = h.state();
+            break;
+        case "hang":
+            h.step = "retry";
+            h.start("permit", "z");
+            break;
+        case "retry":
+            h.step = "freeze";
+            h.timeout.interval = h.timeoutWas;
+            h.start("freeze", "secret2");
+            break;
+        case "freeze":
+            h.results.timeoutWas = h.timeoutWas;
+            console.log("RESULT " + JSON.stringify(h.results));
+            Qt.callLater(() => Qt.exit(0));
+            break;
+        }
     }
 }

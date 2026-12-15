@@ -42,7 +42,7 @@ for case, what in (("unset", "XDG_RUNTIME_DIR unset"), ("tmp", "XDG_RUNTIME_DIR 
                    ("dotdot", "XDG_RUNTIME_DIR reaching /tmp through \"..\""),
                    ("shm", "XDG_RUNTIME_DIR reaching /dev/shm through \"..\"")):
     bar, win = text(f"bar-{case}.log"), result(f"win-{case}.log")
-    check("SOCK " not in bar and "no live link to the settings window" in bar,
+    check("SOCK " not in bar and "NOSOCK" in bar and "no live link to the settings window" in bar,
           f"{what}: the bar opens no socket and logs why", bar.strip()[-300:])
     check(win is not None and win["sock"] == "" and win["refused"] and not win["linked"],
           f"{what}: the window looks for no socket and knows it is refused", str(win))

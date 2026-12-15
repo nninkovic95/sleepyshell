@@ -579,15 +579,14 @@ When Actions is enabled, pull requests and pushes to `dev` and `main` run portab
 Run them locally with `bash .github/scripts/test-kit.sh`.
 
 Pushes to `dev` and manual runs on `dev` also compile the QML and run the full [kit](tests/README.md).
-To run it on a pull request, add the label `run-kit`. After new commits, remove the label and add it again.
+It also runs on every pull request into `dev`, and again after each new push to it.
 Only branches of this repository can run it, never forks. The check **Kit** shows the progress on the
 pull request, for example `21/69, 0 failed, 0:48`, and at the end a table of the tests.
 
-This job needs a dedicated, disposable Arch Linux runner labelled `sleepyshell-kit` with the kit
-dependencies, headless Sway and a non-root user systemd session. It runs code
-that is not merged yet: keep personal data and credentials off it, and never use your desktop. Before you
-connect it, set Actions to require approval for workflow runs from all outside contributors.
-Without a matching runner the full job stays queued.
+The job runs on a GitHub-hosted machine that is deleted afterwards, in a CachyOS container with systemd and a
+normal user's session. It installs the newest packages and stops when Quickshell, sway or Qt has another version
+than `.github/scripts/kit-machine.sh` names. It runs code that is not merged yet: set Actions to require approval for
+workflow runs from all outside contributors.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
 the repository's **Security** tab (**Report a vulnerability**), as described in [SECURITY.md](SECURITY.md).

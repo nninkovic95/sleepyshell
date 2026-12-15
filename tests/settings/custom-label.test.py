@@ -27,7 +27,7 @@ check(isinstance(got, list) and "Custom" not in got, "Custom is not an entry of 
 
 # a value of "custom" is shown as the label
 s.js("Settings.stage('wallpaperEvery', 'custom')")
-check(s.wait(lambda: "Custom" in [e["text"] for e in s.find(type="QQuickText", inside={"props": {"key": "wallpaperEvery"}})]),
+check(s.until("find({type:'QQuickText', text:'Custom', inside:{props:{key:'wallpaperEvery'}}}).length > 0"),
       "a value of custom reads Custom in the closed field")
 
 # typing minutes makes it Custom

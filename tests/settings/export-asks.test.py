@@ -6,7 +6,6 @@ Drives the real Sleepysettings on the private test screen: Keybinds tab, Exportâ
 Select. Checks that the dialog opens and names the file, that Cancel leaves the file as it was with no backup, that
 Replace writes it after one backup of the old text, and that a new name is written with no question."""
 import sys
-import time
 from ui import Shell, check, done, RUN
 
 HOME = RUN / "home"
@@ -16,7 +15,7 @@ backups = lambda name: sorted(p.name for p in HOME.iterdir() if p.name.startswit
 
 s = Shell.launch(sys.argv[1], "sleepysettings.qml")
 s.click(text="Keybinds")
-check(s.wait(lambda: s.js("win.tab") == "keybinds"), "the Keybinds tab opens from the sidebar")
+check(s.until("win.tab === 'keybinds'"), "the Keybinds tab opens from the sidebar")
 
 
 def export_to_default_name():
@@ -39,14 +38,15 @@ check(target.read_text() == "mine\n", "nothing is written while the question is 
 
 s.click(type="BarButton", text="Cancel")
 check(s.wait_gone(contains="Replace my-keybinds.lua?"), "Cancel closes the question")
-time.sleep(1)
+
+asked_again = export_to_default_name() and s.wait_visible(contains="Replace my-keybinds.lua?")
+# the window has gone through a whole second export since: a write after Cancel would be done
 check(target.read_text() == "mine\n" and not backups("my-keybinds.lua"), "after Cancel the file is unchanged and no backup exists",
       f"{target.read_text()!r}, {backups('my-keybinds.lua')}")
 
-export_to_default_name()
-check(s.wait_visible(contains="Replace my-keybinds.lua?"), "a second export asks again")
+check(asked_again, "a second export asks again")
 s.click(type="BarButton", text="Replace")
-written = s.wait(lambda: target.read_text() != "mine\n")
+written = s.file_event(target, lambda: target.read_text() != "mine\n")
 b = backups("my-keybinds.lua")
 check(written and "hl.bind" in target.read_text() or (written and target.read_text().startswith("--")),
       "Replace writes the keybinds into the file", target.read_text()[:120])
@@ -61,10 +61,10 @@ s.click(objectName="browserFileName")
 from ui import Input
 Input.key("ctrl", "a")
 Input.type("fresh.lua")
-s.wait(lambda: s.one(objectName="browserFileName").get("text") == "fresh.lua", 3)
+s.until("find({objectName:'browserFileName', text:'fresh.lua'}).length > 0", 3)
 s.click(objectName="browserPick")
 fresh = HOME / "fresh.lua"
-check(s.wait(lambda: fresh.exists()), "a new name is written", str(fresh))
+check(s.file_event(fresh, lambda: fresh.exists()), "a new name is written", str(fresh))
 check(not s.visible(contains="Replace fresh.lua?") and not backups("fresh.lua"), "a new name gets no question and no backup")
 
 check(not s.errors(), "no QML errors", "; ".join(s.errors()[:3]))

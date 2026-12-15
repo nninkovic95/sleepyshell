@@ -3,7 +3,8 @@
   order.py order TIMES    test names on stdin, one per line; prints their places (from 0) in the order to start them
   order.py record TIMES   "SECONDS NAME" lines on stdin; keeps them in TIMES for the next run
 
-Longest first by the last recorded time, so a long test does not start last and keep one worker busy while the others
+The look tests (screenshots against references) start first: they are short, and a machine that draws differently shows
+at once. Then longest first by the last recorded time, so a long test does not start last and keep one worker busy while the others
 have nothing left. Tests with no time yet follow, one from each area in turn. TIMES is per machine (tests/jobs/ is
 git-ignored); without it, or with a damaged one, only the areas take turns. Python standard library only.
 """
@@ -35,7 +36,7 @@ def order(names, times):
         seen[area] = seen.get(area, 0) + 1
     places = [i for _, i in sorted(turns)]
     # the sort is stable: tests without a time keep their turns
-    return sorted(places, key=lambda i: -times.get(names[i], -1))
+    return sorted(places, key=lambda i: (not names[i].endswith("look.test.py"), -times.get(names[i], -1)))
 
 
 def record(path, lines):

@@ -1,30 +1,41 @@
-# The full kit: on every push to dev, and on a pull request when it gets the label run-kit.
+# The full kit: on every pull request into dev, and on every push to dev. The branch rule of dev asks for the check
+# "Kit", so a Two-way door PR with auto-merge on is merged by GitHub once all four parts passed.
 name: Kit
 
 on:
   push:
     branches: [dev]
   pull_request:
-    types: [labeled]
+    branches: [dev]
   workflow_dispatch:
 
 permissions: {}
 
+# a new push to a pull request replaces the run of the push before it
+concurrency:
+  group: kit-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  # Runs unmerged code with a real user manager: an isolated, disposable Arch runner, never a personal desktop.
+  # Runs unmerged code on a GitHub machine that is deleted after the job, in CachyOS with a real user manager.
   # Only branches of this repository, never a fork's.
   full-kit:
     if: >-
       github.event_name == 'pull_request'
-      && github.event.label.name == 'run-kit'
       && github.event.pull_request.head.repo.full_name == github.repository
       || github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
-    runs-on: [self-hosted, linux, sleepyshell-kit]
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Each part of the kit has a machine of its own; every part runs to its end, so one run shows every failure.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     permissions:
       contents: read
-      checks: write # the check "Kit" with the live progress
+      checks: write # the checks "Kit 1/4" to "Kit 4/4" with the live progress
     env:
+      KIT_PART: ${{ matrix.part }}/4
       # The branch's newest commit, not GitHub's trial merge: the check belongs to the commit that was tested.
       KIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -32,17 +43,34 @@ jobs:
         with:
           ref: ${{ env.KIT_SHA }}
           persist-credentials: false
-      - name: Check the runner session
-        run: |
-          test "$(id -u)" != 0
-          test "${XDG_RUNTIME_DIR:-}" = "/run/user/$(id -u)"
-          test -w "$XDG_RUNTIME_DIR"
-          systemctl --user list-units --no-legend >/dev/null
-          qs --version
-          sway --version
+      - name: Start the CachyOS machine
+        run: bash .github/scripts/kit-machine.sh start
       - name: Compile the checked-out commit
-        run: bash tests/common/compile.sh .
+        run: bash .github/scripts/kit-machine.sh run bash tests/common/compile.sh .
+      # The kit runs timing and frame checks alone after the parallel tests.
       - name: Run the kit
         env:
           KIT_TOKEN: ${{ github.token }}
-        run: exec python3 -I -B .github/scripts/kit-check.py bash tests/run.sh --tree .
+        run: >-
+          exec python3 -I -B .github/scripts/kit-check.py
+          bash .github/scripts/kit-machine.sh run bash tests/run.sh --jobs 20 --part "$KIT_PART" --tree .
+      - name: Keep the images of failed visual checks
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-visual-checks-${{ matrix.part }}
+          path: tests/jobs/failed/
+          if-no-files-found: ignore
+
+  # One result for the whole kit: green only when all four parts passed.
+  kit:
+    name: Kit
+    needs: full-kit
+    if: always() && needs.full-kit.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All parts passed
+        env:
+          RESULT: ${{ needs.full-kit.result }}
+        run: test "$RESULT" = success

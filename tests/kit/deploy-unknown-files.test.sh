@@ -57,8 +57,9 @@ check "apply: every unknown file is still there" \
 # deploy 2: C.qml was deployed but never committed; a candidate without it removes it (the manifest knows it)
 C2=$D/cand2
 tree "$C2"; qml "$C2/sleepybar/A.qml"
-sleep 1   # (backups are named by the second)
-out=$(bash "$KIT/deploy.sh" apply "$C2" 2>&1)
+# backups are named by the second: this deploy's clock is a second on
+later() { (date() { command date -d '+1 second' "$@"; }; export -f date; "$@"); }
+out=$(later bash "$KIT/deploy.sh" apply "$C2" 2>&1)
 check "a file an earlier deploy put in place is removed when the candidate drops it" \
     bash -c 'grep -q "^deploy: done" <<<"$1" && test ! -e "$2"' _ "$out" "$L/sleepybar/C.qml"
 check "the unknown files survive a second deploy" test -f "$L/notes.txt" -a -f "$L/sleepybar/Scratch.qml"

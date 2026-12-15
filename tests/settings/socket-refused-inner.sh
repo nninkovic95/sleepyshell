@@ -19,8 +19,8 @@ run_case() {
     shift
     env "$@" qs -p "$D/tree/bar-harness.qml" >"$D/bar-$name.log" 2>&1 &
     bar=$!
-    # past the server's 600 ms delay (SettingsServer.openLater), so a socket it would open is open
-    sleep 2
+    # the bar says which socket it opened, or that it opens none (bar-harness.qml)
+    python3 -I "$KIT/common/wait_for.py" line "$D/bar-$name.log" SOCK
     env "$@" T3_ACTION=probe T3_WAIT=3000 qs -p "$D/tree/link-harness.qml" >"$D/win-$name.log" 2>&1
     kill "$bar" 2>/dev/null
     wait "$bar" 2>/dev/null

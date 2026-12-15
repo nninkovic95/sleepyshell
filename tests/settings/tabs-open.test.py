@@ -6,12 +6,11 @@ With SLEEPYTEST_DUMP=1 it also keeps, per tab, the visible text, the buttons and
 import json
 import os
 import sys
-import time
 from ui import Shell, Input, check, done, shot, RUN
 
 dump = os.environ.get("SLEEPYTEST_DUMP") == "1"
 s = Shell.launch(sys.argv[1], "sleepysettings.qml")
-s.wait(lambda: s.js("win.pages.length") > 0)
+s.until("win.pages.length > 0")
 pages = s.js("win.pages.map(p => ({ key: p.key, label: p.label }))") or []
 check(len(pages) >= 10, "the window lists its tabs", f"{pages}")
 
@@ -22,12 +21,12 @@ for p in pages:
         print(f"note: {p['label']} is not in the sidebar here (a tab that needs something this machine lacks)")
         continue
     Input.click(*s.centre(entry[0]))
-    opened = s.wait(lambda: s.js("win.tab") == p["key"], 5)
+    opened = s.equals("win.tab", p["key"], 5)
     check(opened, f"a click on {p['label']} opens its tab", s.js("win.tab"))
     if dump:
         d = RUN / "failed"
         d.mkdir(exist_ok=True)
-        time.sleep(0.6)
+        s.still()
         shot(d / f"tab-{p['key']}.png")
         win = entry[0]["win"]
         info = {"texts": s.texts(win), "buttons": [b["text"] or b["objectName"] for b in s.find(type="BarButton", win=win)],
@@ -36,7 +35,7 @@ for p in pages:
 
 before = s.js("win.tab")
 Input.key("ctrl", "tab")
-check(s.wait(lambda: s.js("win.tab") != before, 3), "Ctrl+Tab moves to the next tab", f"{before} -> {s.js('win.tab')}")
+check(s.until("win.tab !== " + json.dumps(before), 3), "Ctrl+Tab moves to the next tab", f"{before} -> {s.js('win.tab')}")
 errs = s.errors()
 check(not errs, "no QML errors while every tab opened", "; ".join(errs[:3]))
 done()

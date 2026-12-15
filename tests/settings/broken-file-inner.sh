@@ -52,4 +52,4 @@ mv "$S/scripts/idle.py" "$S/scripts/idle.py.real"
 printf '#!/bin/sh\necho "idle.py $*" >> "%s"\n' "$D/calls-bar.log" >"$S/scripts/idle.py"
 chmod +x "$S/scripts/idle.py"
 T3_CALLS=$D/calls-bar.log QT_QPA_PLATFORM=offscreen timeout 30 qs -p "$S/broken-harness.qml" >"$D/bar.log" 2>&1
-touch "$D/calls-bar.log"
+python3 -I "$KIT/common/wait_for.py" line "$D/calls-bar.log" notify-send 2

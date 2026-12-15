@@ -12,13 +12,9 @@ Scope {
     readonly property bool broken: Settings.broken
     property bool done: false
 
-    onBrokenChanged: if (broken) check.start()
+    onBrokenChanged: if (broken) Qt.callLater(h.run)
+    Component.onCompleted: if (broken) Qt.callLater(h.run)
 
-    Timer {
-        id: check
-        interval: 300
-        onTriggered: h.run()
-    }
     // the file never counted as broken: report that
     Timer {
         running: true
@@ -40,12 +36,6 @@ Scope {
         };
         PowerActions.runIdle("battery");
         console.log("RESULT " + JSON.stringify(r));
-        quit.start();
-    }
-
-    Timer {
-        id: quit
-        interval: 1500
-        onTriggered: Qt.exit(0)
+        Qt.callLater(() => Qt.exit(0));
     }
 }

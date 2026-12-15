@@ -6,7 +6,6 @@
   key (Super+Shift+K, Super+Shift+L); Set key and Apply write exactly the bind that sends the shell's event; a key
   already bound is refused."""
 import sys
-import time
 from ui import Shell, Input, check, done, RUN
 
 HYPR = RUN / "home/.config/hypr"
@@ -37,37 +36,39 @@ check(not binds_file.exists(), "a suggestion writes nothing")
 # a key already in use is refused (the fixture binds SUPER + Q)
 field = row_item("Click circles", type="KeyCapture")
 Input.click(*s.centre(field))
+check(s.wait_visible(type="KeyCapture", props={"listening": True}), "the shortcut field is listening")
 Input.key("super", "q")
-time.sleep(0.3)
+check(s.wait_visible(type="KeyCapture", props={"combo": "SUPER + Q"}), "the field captured Super+Q")
 Input.click(*s.centre(row_item("Click circles", type="BarButton", text="Set key")))
-check(s.wait(lambda: s.visible(contains="already bound")), "a key that is already bound is refused")
+check(s.wait_visible(contains="already bound"), "a key that is already bound is refused")
 
 # the suggestion, set and applied
 Input.click(*s.centre(row_item("Keybind overlay", type="BarButton", text="Set key")))
 s.apply()
 want = 'hl.bind("SUPER + SHIFT + K", hl.dsp.event("sleepyshell:keys"))'
-check(s.wait(lambda: binds_file.exists() and want in binds_file.read_text()), "Set key and Apply write the bind that sends the overlay's event",
+check(s.file_event(binds_file, lambda: binds_file.exists() and want in binds_file.read_text()), "Set key and Apply write the bind that sends the overlay's event",
       binds_file.read_text() if binds_file.exists() else "no file")
 
 # the reporter's line
-check(s.wait(lambda: s.visible(contains="doesn't load the key reporter")), "the notice says Hyprland does not load the key reporter")
+check(s.wait_visible(contains="doesn't load the key reporter"), "the notice says Hyprland does not load the key reporter")
 s.click(type="BarButton", text="Set up", inside={"objectName": "keyreportNotice"})
 check(s.wait_visible(contains="Add this line to hyprland.lua?"), "Set up asks first")
 d = s.dialog()
 check(d and d["lines"] == [expected_line], "the question shows the exact line", d and d["lines"])
 s.dialog_button("Cancel")
-time.sleep(0.6)
-check(main.read_text() == before and not backups(main), "Cancel leaves hyprland.lua as it was")
+s.wait_gone(contains="Add this line to hyprland.lua?")
 s.click(type="BarButton", text="Set up", inside={"objectName": "keyreportNotice"})
 s.wait_visible(contains="Add this line to hyprland.lua?")
+# the window has asked a second time since: a write after Cancel would be done
+check(main.read_text() == before and not backups(main), "Cancel leaves hyprland.lua as it was")
 s.dialog_button("Add line")
-check(s.wait(lambda: expected_line in main.read_text()), "the yes adds the line")
+check(s.file_event(main, lambda: expected_line in main.read_text()), "the yes adds the line")
 lines = main.read_text().splitlines()
 first_code = next(i for i, l in enumerate(before.splitlines()) if l.strip() and not l.strip().startswith("--"))
 check(lines[first_code] == expected_line and "\n".join(lines[:first_code] + lines[first_code + 1:]) == before.rstrip("\n"),
       "exactly that line, above the first statement, and nothing else changed", "\n".join(lines[:4]))
 b = backups(main)
 check(len(b) == 1 and (main.parent / b[0]).read_text() == before, "one backup of hyprland.lua", f"{b}")
-check(s.wait(lambda: not s.visible(contains="doesn't load the key reporter"), 8), "the notice goes once the line is there")
+check(s.wait_gone(contains="doesn't load the key reporter", timeout=8), "the notice goes once the line is there")
 check(not s.errors(), "no QML errors", "; ".join(s.errors()[:3]))
 done()

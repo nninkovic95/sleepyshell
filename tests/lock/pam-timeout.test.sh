@@ -34,9 +34,13 @@ if "id: checkTimeout" in s:
 s = s.replace("    id: root\n", "    id: root\n" + extra, 1)
 open(p, "w").write(s)
 ADD_TEST_ALIASES_PY
-printf '#!/bin/sh\nexec sleep 120\n' >"$D/hang.sh"
+printf '#!/bin/sh\nexec python3 -I -c "import signal; signal.pause()"\n' >"$D/hang.sh"
 printf '#!/bin/sh\ntr -d "\\000" > "%s/got"\nexit 1\n' "$D" >"$D/record.sh"
-chmod +x "$D/hang.sh" "$D/record.sh"
+# the first run hangs before PAM asks for anything, every later run lets PAM go on
+printf '#!/bin/sh\necho start >>"%s/starts"\n[ "$(wc -l <"%s/starts")" -gt 1 ] || exec "%s/hang.sh"\n' "$D" "$D" "$D" >"$D/freeze.sh"
+printf '#!/bin/sh\ntr -d "\\000" > "%s/got2"\n' "$D" >"$D/accept.sh"
+chmod +x "$D/hang.sh" "$D/record.sh" "$D/freeze.sh" "$D/accept.sh"
+printf 'auth required pam_exec.so %s/freeze.sh\nauth required pam_exec.so expose_authtok %s/accept.sh\naccount required pam_permit.so\n' "$D" "$D" >"$D/pam/freeze"
 printf 'auth required pam_permit.so\naccount required pam_permit.so\n' >"$D/pam/permit"
 printf 'auth required pam_exec.so expose_authtok %s/record.sh\naccount required pam_permit.so\n' "$D" >"$D/pam/record"
 printf 'auth required pam_exec.so %s/hang.sh\naccount required pam_permit.so\n' "$D" >"$D/pam/hang"
@@ -74,6 +78,11 @@ check(not hg["inProgress"] and hg["failure"] and hg["failureText"] == "Took too 
       "a hanging check is given up, the face says it took too long, the conversation is ended", f"{hg}")
 rt = r["retry"]
 check(rt["completions"] == ["success"] and not rt["inProgress"], "a new check works after one was given up", f"{rt}")
+fz = r["freeze"]
+starts = len((D / "starts").read_text().splitlines()) if (D / "starts").exists() else 0
+got2 = (D / "got2").read_text() if (D / "got2").exists() else None
+check(fz["completions"] == ["success"] and not fz["inProgress"] and not fz["failure"] and starts == 2 and got2 == "secret2",
+      "a check that freezes before PAM asks is started again by the lock and succeeds", f"{fz}, {starts} starts, PAM got {got2!r}")
 check(r.get("timeoutWas") == 30000, "the lock's own timeout is 30 s", f"{r.get('timeoutWas')}")
 sys.exit(1 if fails else 0)
 CHECK_PAM_TIMEOUT_PY

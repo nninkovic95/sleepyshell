@@ -5,32 +5,67 @@ never asked; ui.pam_stack, prepare.py --pam).
   - Enter and Escape on an empty field never reach PAM, and the lock stays;
   - a wrong test password is refused with "Wrong password", the lock stays;
   - the right test password unlocks, and the lock's process ends with 0."""
+import json
 import sys
-import time
+from pathlib import Path
 from ui import Shell, Input, check, done, pam_stack
 
 pam = pam_stack("sleepytest-pass")
 calls = lambda: len((pam / "calls").read_text().splitlines()) if (pam / "calls").exists() else 0
 s = Shell.launch(sys.argv[1], "sleepylock.qml", name="lock", pam=pam)
-surface = s.wait(lambda: [w for w in s.windows() if w["kind"] == "lock" and w["visible"]])
-check(surface and surface[0]["width"] == 2560 and surface[0]["height"] == 1440, "the lock takes the session and covers the screen",
-      f"{surface}")
+surface = s.until("scan().wins.some(w => w.info.kind === 'lock' && w.info.visible"
+                  " && w.info.width === 2560 && w.info.height === 1440)")
+check(surface, "the lock takes the session and covers the screen", str(s.windows()))
+
+
+def stuck():
+    """Where a lock that did not open stands: what it says itself, and its child processes (Quickshell runs each password
+    check in one) with their state, what the kernel has them waiting for, and their threads."""
+    said = s.js(f"({{checking: {LOCK}.unlockInProgress, failed: {LOCK}.showFailure, typed: {FIELD}.text.length,"
+                f" starts: {LOCK}.checkStarts, pamSpoke: {LOCK}.pamSpoke}})")
+    rows = []
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            name, rest = (d / "stat").read_text().split("(", 1)[1].rsplit(")", 1)
+            state, parent = rest.split()[:2]
+            if int(parent) == s.proc.pid:
+                rows.append(f"{name} {state} waits in {(d / 'wchan').read_text() or '?'}, {len(list((d / 'task').iterdir()))} thread(s)")
+        except (OSError, ValueError, IndexError):
+            continue
+    return f"{json.dumps(said)}, children: {rows}"
+
+
+# the password field on the lock's screen, read in the shell
+FIELD = "scan().items.map(i => i.obj).find(o => String(o).startsWith('QQuickTextInput'))"
+LOCK = "scan().items.map(i => i.obj).find(o => o.context && o.context.unlockInProgress !== undefined).context"
+check(s.until(f"{FIELD}.activeFocus"), "the password field has the keyboard focus",
+      f"{s.js(f'(o => [o.focus, o.activeFocus, o.Window.active])({FIELD})')}")
 
 Input.key("enter")
 Input.key("escape")
-time.sleep(1.5)
+# keys arrive in order: when the x is in the field, the Enter and the Escape before it were handled
+Input.type("x")
+check(s.until(f"{FIELD}.text === 'x'"), "typed text arrives in the field")
+Input.key("escape")
+check(s.until(f"{FIELD}.text === ''"), "Escape empties the field")
 check(calls() == 0, "Enter and Escape on an empty field never reach PAM", f"{calls()} checks")
 check(s.proc.poll() is None, "the lock stays")
 
 Input.type("not-the-password")
-Input.key("enter")
-check(s.wait(lambda: s.visible(text="Wrong password")), "a wrong password is refused with a message")
+check(s.until(f"{FIELD}.text === 'not-the-password'"), "the wrong test password reaches the field")
+refused = s.told(LOCK, "showFailureChanged", f"{LOCK}.showFailure && !{LOCK}.unlockInProgress",
+                 lambda: Input.key("enter"))
+check(refused, "the lock reports a failed check",
+      s.js(f"'still checking: ' + {LOCK}.unlockInProgress + ', typed in the field: ' + {FIELD}.text.length") + f", PAM ran {calls()} times")
+check(s.wait_visible(text="Wrong password"), "a wrong password is refused with a message")
 check(calls() == 1 and s.proc.poll() is None, "one check, and the lock stays", f"{calls()} checks")
 
+check(s.until(f"{FIELD}.activeFocus && !{FIELD}.readOnly && {FIELD}.text === ''"), "the field is ready for another attempt")
 Input.type("sleepytest-pass")
+check(s.until(f"{FIELD}.text === 'sleepytest-pass'"), "the correct test password reaches the field")
 Input.key("enter")
-check(s.wait(lambda: s.proc.poll() is not None, 10) and s.proc.returncode == 0, "the right password unlocks and the lock ends with 0",
-      f"exit {s.proc.poll()}")
+check(s.exited(10) and s.proc.returncode == 0, "the right password unlocks and the lock ends with 0",
+      f"exit {s.proc.poll()}" + ("" if s.proc.poll() is not None else f", {stuck()}"))
 check(calls() == 2, "exactly one more check", f"{calls()} checks")
 errs = [e for e in s.errors() if "dbus" not in e.lower()]
 check(not errs, "no QML errors", "; ".join(errs[:3]))

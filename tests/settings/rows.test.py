@@ -8,8 +8,8 @@ stage the default.
   choice (ChoiceRow, corners)       another segment
   combo  (ComboRow, clockFormat)    the dropdown, another entry
   text   (FieldRow, wallpaperDir)   type into the field, Enter"""
+import json
 import sys
-import time
 import tomllib
 from ui import Shell, Input, check, done, RUN
 
@@ -34,20 +34,20 @@ def sections():
 
 
 def apply_and_check(section, key, want, what):
-    check(s.visible(type="BarButton", text="Apply"), f"{what}: the Apply bar shows")
+    check(s.wait_visible(type="BarButton", text="Apply", timeout=3), f"{what}: the Apply bar shows")
     s.apply()
-    check(s.wait(lambda: written(section, key) == want), f"{what}: Apply writes {key} = {want!r}",
+    check(s.file_event(TOML, lambda: written(section, key) == want), f"{what}: Apply writes {key} = {want!r}",
           f"file has {written(section, key)!r}; tab busy={s.js('win.current.busy')} running={s.js('win.current.running')} "
           f"error={s.js('win.current.error')!r}")
-    check(s.wait(lambda: key not in s.staged()), f"{what}: nothing is left unapplied", f"{s.staged()}")
+    check(s.until("!(" + json.dumps(key) + " in Settings.pending)"), f"{what}: nothing is left unapplied", f"{s.staged()}")
 
 
 # switch
 s.tab("Centre island")
 before = s.stored("showDate")
 s.toggle("showDate")
-check(s.wait(lambda: s.staged().get("showDate") == (not before)), "switch: a click stages the other value", f"{s.staged()}")
-check(s.wait(lambda: s.row("showDate") and s.js("win.current.changes") == 1), "switch: the tab counts one unapplied change",
+check(s.equals("Settings.pending.showDate", not before), "switch: a click stages the other value", f"{s.staged()}")
+check(s.until("find({props:{key:'showDate'}}).length && win.current.changes === 1"), "switch: the tab counts one unapplied change",
       s.js("win.current.changes"))
 apply_and_check("centre", "showDate", not before, "switch")
 
@@ -60,17 +60,17 @@ def plus():
     s.reveal(props={"key": "clockSize"})
     steps = s.find(type="StepButton", inside={"props": {"key": "clockSize"}})
     Input.click(*s.centre(max(steps, key=lambda e: e["x"])))
-    time.sleep(0.25)
+    s.still()
 
 
 start = s.stored("clockSize")
 plus()
-check(s.wait(lambda: s.staged().get("clockSize") == start + 1), "number: + stages one more", f"{s.staged()}")
+check(s.equals("Settings.pending.clockSize", start + 1), "number: + stages one more", f"{s.staged()}")
 s.button("Discard")
-check(s.wait(lambda: "clockSize" not in s.staged()), "number: Discard drops the draft")
+check(s.until("!('clockSize' in Settings.pending)"), "number: Discard drops the draft")
 check(s.stored("clockSize") == start and written("centre", "clockSize") in (None, start), "number: Discard writes nothing")
 plus()
-s.wait(lambda: s.staged().get("clockSize") == start + 1)
+s.equals("Settings.pending.clockSize", start + 1)
 apply_and_check("centre", "clockSize", start + 1, "number")
 
 # choice
@@ -86,12 +86,12 @@ other = next((e for e in segs if e["text"].lower() != str(cur).lower()), None)
 check(len(segs) >= 2, "choice: the row shows its options", f"{labels}")
 if other:
     Input.click(*s.centre(other))
-    check(s.wait(lambda: s.staged().get("corners") not in (None, cur)), f"choice: a click on {other['text']!r} stages it", f"{s.staged()}")
+    check(s.until("Settings.pending.corners != null && Settings.pending.corners !== " + json.dumps(cur)), f"choice: a click on {other['text']!r} stages it", f"{s.staged()}")
     want = s.staged().get("corners")
     apply_and_check("bar", "corners", want, "choice")
     # the reset arrow stages the default again
     s.click(type="BarButton", inside={"props": {"key": "corners"}}, props={"glyph": 0xF054C})
-    check(s.wait(lambda: s.staged().get("corners") == "default"), "reset arrow: stages the default", f"{s.staged()}")
+    check(s.equals("Settings.pending.corners", "default"), "reset arrow: stages the default", f"{s.staged()}")
     apply_and_check("bar", "corners", "default", "reset arrow")
 
 # combo
@@ -101,14 +101,14 @@ s.reveal(props={"key": "clockFormat"})
 # the label the closed dropdown shows for the current value (the list shows labels, not the stored value)
 shown_now = [e["text"] for e in s.find(type="QQuickText", inside={"type": "Combo"}) if e["text"]]
 s.click(type="Combo", inside={"props": {"key": "clockFormat"}})
-opened = s.wait(lambda: s.find(type="QQuickText", inside={"type": "Picker"}))
+opened = s.wait_visible(type='QQuickText', inside={'type': 'Picker'})
 check(opened, "combo: a click opens the dropdown")
 if opened:
     opts = [e for e in s.find(type="QQuickText", inside={"type": "Picker"}) if e["text"] and e["text"] not in shown_now and len(e["text"]) > 1]
     pick = opts[0] if opts else None
     if pick:
         Input.click(*s.centre(pick))
-        check(s.wait(lambda: s.staged().get("clockFormat") not in (None, cur)), f"combo: picking {pick['text']!r} stages it", f"{s.staged()}")
+        check(s.until("Settings.pending.clockFormat != null && Settings.pending.clockFormat !== " + json.dumps(cur)), f"combo: picking {pick['text']!r} stages it", f"{s.staged()}")
         apply_and_check("centre", "clockFormat", s.staged().get("clockFormat"), "combo")
 
 # text field
@@ -118,7 +118,7 @@ Input.click(*s.centre(box))
 Input.key("ctrl", "a")
 Input.type("~/Pictures/Sleepytest")
 Input.key("enter")
-check(s.wait(lambda: s.staged().get("wallpaperDir") == "~/Pictures/Sleepytest"), "text: typing and Enter stage the text", f"{s.staged()}")
+check(s.equals("Settings.pending.wallpaperDir", "~/Pictures/Sleepytest"), "text: typing and Enter stage the text", f"{s.staged()}")
 apply_and_check("theme", "wallpaperDir", "~/Pictures/Sleepytest", "text")
 
 check(not s.errors(), "no QML errors", "; ".join(s.errors()[:3]))

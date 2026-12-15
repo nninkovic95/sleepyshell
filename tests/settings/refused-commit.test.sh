@@ -77,7 +77,8 @@ check(unknown is not None and unknown.get("why") == "unknown" and sorted(unknown
 kind = next((a for a in refused if a.get("key") == "barHeight"), None)
 check(kind is not None and kind.get("why") == "kind" and kind.get("keys") == ["barHeight"],
       "bar: the value of the wrong kind is named", f"refused {refused}")
-check(not any(a.get("type") == "committed" for a in answers), "bar: nothing is reported saved", f"answers {answers}")
+check([a.get("keys") for a in answers if a.get("type") == "committed"] == [["barFontSize"]],
+      "bar: only the good commit sent after them is reported saved", f"answers {answers}")
 check(value("d", "barHeight") in (None, "30"), "bar: neither commit reached the file", f"file has barHeight {value('d', 'barHeight')}")
 sys.exit(1 if fails else 0)
 CHECK_REFUSED_COMMIT_PY
