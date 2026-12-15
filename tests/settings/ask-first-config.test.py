@@ -9,7 +9,6 @@ window, with the exact lines, change nothing on Cancel, and keep a backup when t
      the whole block; Add adds exactly that block after a backup."""
 import os
 import sys
-import time
 from ui import Shell, check, done, RUN, KIT
 
 HOME = RUN / "home"
@@ -35,7 +34,7 @@ def answer(title_part, button, timeout=10):
     d = s.dialog() or {"lines": [], "texts": []}
     s.dialog_button(button)
     s.wait_gone(contains=title_part, timeout=5)
-    time.sleep(0.5)
+    s.still()
     return d
 
 
@@ -46,7 +45,7 @@ s.tab("Keybinds")
 check(s.wait_visible(text="Set up in Config"), "the Keybinds tab says Hyprland does not load the keybinds file")
 s.button("Set up in Config", top=True)  # Your keybinds and Shell shortcuts both use the file
 check(s.until("win.tab === 'files'"), "Set up in Config opens the Config tab")
-time.sleep(0.5)
+s.still()
 s.button("Set up", top=True)
 d = answer("Add this line to hyprland.lua?", "Cancel")
 check(d is not None, "Set up asks before changing hyprland.lua")
@@ -54,7 +53,7 @@ check(d and d["lines"] == ['require("modules.sleepybinds")'], "the question show
 check(main.read_text() == before and not backups(main), "Cancel leaves hyprland.lua as it was")
 s.button("Set up", top=True)
 answer("Add this line to hyprland.lua?", "Add line")
-check(s.wait(lambda: 'require("modules.sleepybinds")' in main.read_text()), "Add line adds the line")
+check(s.file_event(main, lambda: 'require("modules.sleepybinds")' in main.read_text()), "Add line adds the line")
 check(main.read_text().replace('require("modules.sleepybinds")\n', "") == before, "nothing else in hyprland.lua changes",
       main.read_text())
 b = backups(main)
@@ -87,7 +86,7 @@ if shown:
     check(matugen.read_text() == "[config]\n" and not backups(matugen), "Cancel leaves the matugen config as it was")
     s.click(objectName="folderSetupButton")
     answer("Add the folder icons to the matugen config?", "Add")
-    check(s.wait(lambda: block and block.strip() in matugen.read_text()), "Add writes exactly the block shown")
+    check(s.file_event(matugen, lambda: block and block.strip() in matugen.read_text()), "Add writes exactly the block shown")
     b = backups(matugen)
     check(len(b) == 1 and (matugen.parent / b[0]).read_text() == "[config]\n", "one backup of the matugen config", f"{b}")
 

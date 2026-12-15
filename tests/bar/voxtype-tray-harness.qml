@@ -1,8 +1,10 @@
 // Harness of tests/bar/voxtype-tray.test.sh, copied into the root of the tree under test and run there with `qs -p` on
 // the offscreen platform. It holds the tree's real tray. The test's shell script plays the outside world (a config file
 // rewritten, a tray item that registers again) and writes a phase number into the file named by T5_PHASE; the harness
-// does what the settings window would do for that phase (previews a staged switch), waits for the bar to settle and prints one
-// line "SNAP <phase> <json>" with what each tray item shows. Phase 99 quits.
+// does what the settings window would do for that phase (previews a staged switch), then prints one line
+// "SNAP <phase> <json>" with what each tray item shows. Phase 99 quits. Each time the outside world reached the tray (an
+// item came or went, the config or the switch script was read again) it prints "STATE items=<ids> lang=<code> script=<bool>;",
+// so the script never guesses when the bar has noticed.
 // Environment: T5_PHASE (the phase file), SLEEPYSHELL_APPS_LOG (where DefaultApps writes what it would have started).
 import QtQuick
 import Quickshell
@@ -14,6 +16,9 @@ import qs.sleepybar.widgets.tray
 Scope {
     id: h
     property int phase: -1
+    readonly property string state: "items=" + SystemTray.items.values.map(i => i.id).sort().join(",")
+        + " lang=" + VoxtypeLang.language + " script=" + VoxtypeLang.hasScript + ";"
+    onStateChanged: console.log("STATE " + h.state)
 
     // the switches each phase stages (undefined: leave them)
     readonly property var staging: ({
@@ -68,13 +73,8 @@ Scope {
             for (const k in s)
                 Settings.stage(k, s[k]);
         }
-        settle.restart();
-    }
-
-    Timer {
-        id: settle
-        interval: 1500
-        onTriggered: h.snap()
+        // after everything the staged values set off in this turn
+        Qt.callLater(h.snap);
     }
 
     FileView {

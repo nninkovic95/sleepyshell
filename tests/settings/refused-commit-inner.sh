@@ -12,8 +12,7 @@ export QT_QPA_PLATFORM=offscreen
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 
 wait_sock() {
-    for _ in $(seq 100); do grep -q 'SOCK ' "$1" 2>/dev/null && return 0; sleep 0.1; done
-    return 1
+    python3 -I "$KIT/common/wait_for.py" line "$1" 'SOCK '
 }
 
 # window: the window first, so the fake bar listens where this tree's window looks
@@ -30,24 +29,21 @@ wait "$WC"
 qs -p "$D/d/bar-harness.qml" >"$D/bar-d.log" 2>&1 &
 BD=$!
 wait_sock "$D/bar-d.log" || echo "inner: bar d named no socket"
-# the server opens 600 ms after start (SettingsServer.openLater)
-sleep 1
 python3 -I - "$(grep -o 'SOCK .*' "$D/bar-d.log" | tail -1 | cut -c6-)" "$D/bar-answers.log" <<'REFUSED_CLIENT_PY'
-import json, socket, sys, time
+import json, socket, sys
 path, log = sys.argv[1], sys.argv[2]
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(path)
-for values in ({"noSuchSetting": 1, "barHeight": 33}, {"barHeight": "tall"}):
+# the good commit comes last: the bar answers in order, so once it is answered the bad ones are handled too
+for values in ({"noSuchSetting": 1, "barHeight": 33}, {"barHeight": "tall"}, {"barFontSize": 15}):
     s.sendall((json.dumps({"type": "commit", "values": values}) + "\n").encode())
-# every line the bar sends in 4 s
-s.settimeout(0.2)
+s.settimeout(10)
 buf = b""
-end = time.time() + 4
-while time.time() < end:
+while not any(json.loads(l).get("type") == "committed" for l in buf.split(b"\n")[:-1]):
     try:
         data = s.recv(65536)
     except socket.timeout:
-        continue
+        break
     if not data:
         break
     buf += data

@@ -6,7 +6,6 @@ Every window's frames are counted through its backing Qt Quick window's frameSwa
 seconds may draw once a second, so up to two frames a second per window are allowed; a running animation draws
 about sixty."""
 import sys
-import time
 from ui import Shell, Input, check, done
 
 SECS = 5
@@ -30,7 +29,7 @@ COUNT = """(function () {
 def frames(label):
     """frames each visible window draws in SECS seconds, then a check that none of them keeps drawing"""
     s.js("(function () { const c = sleepytestDriver.recProbe(); for (const k in c) c[k].n = 0; })()")
-    time.sleep(SECS)
+    s.after(SECS * 1000)
     c = s.js("sleepytestDriver.recProbe()") or {}
     shown = {k: v for k, v in c.items() if v["visible"]}
     busy = {k: v for k, v in shown.items() if v["n"] > PER_SEC * SECS}
@@ -42,7 +41,8 @@ def frames(label):
 
 s = Shell.launch(sys.argv[1], "shell.qml")
 Input.move(5, 700)
-time.sleep(3)
+s.until("OsdState.armed", 10)   # the last of the start's own timers (2 s)
+s.still()
 n = s.js(COUNT)
 check(isinstance(n, int) and n > 0, "the bar's windows are found", n)
 # a hidden window may have no Qt Quick window yet; every shown one must be counted, or its zero means nothing
@@ -55,10 +55,10 @@ frames("after start")
 for w in s.windows():
     if w["kind"] == "panel" and w["visible"] and "x" in w:
         Input.move(int(w["x"] + w["width"] / 2), int(w["y"] + min(w["height"] / 2, 10)))
-        time.sleep(1.2)
+        s.still()
         Input.move(5, 700)
-        time.sleep(1.2)
-time.sleep(2)
+        s.until("Popouts.current === null", 5)
+        s.still()
 frames("after each island was hovered and left")
 
 env_errors = ("pipewire", "quickshell.network", "Network will not work")

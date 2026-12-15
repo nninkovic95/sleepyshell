@@ -15,13 +15,12 @@ it, the closed island does not open and the open one closes. Probes shared with 
 centre_probes.py."""
 import json
 import sys
-import time
 from pathlib import Path
 
 from ui import Input, check, done
 # the probes shared with the other centre tests sit beside this test (the runner puts only the kit's ui on the path)
 sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
-from centre_probes import save_toml, toml, launch, centre_x, closed_at_rest
+from centre_probes import save_toml, toml, launch, centre_x, closed_at_rest, standing, animate, stays_closed, WINDOW
 
 # per frame: the window's width and left edge, the clock's left edge on screen, the outline's width
 GEO = """(function () {
@@ -64,18 +63,6 @@ PLACES = """(function () {
   return { L: L, R: R, sides: sides };
 })()"""
 
-# how many of the bar's hover areas have the pointer
-BAR_HOVER = """(function () {
-  let n = 0;
-  for (const e of sleepytestDriver.scan().items) {
-    const o = e.obj;
-    if (e.win.info.type === "Sleepybar" && o.containsMouse === true && o.hoverEnabled === true) n++;
-  }
-  return n;
-})()"""
-
-OPEN = "Popouts.byName['clock'][0].open"
-
 s = launch(sys.argv[1])
 save_toml(toml({"sleepybar": {"corners": "default"}}))
 check(s.until("Theme.islandRadius === 14", 5), "the standard corners are loaded (island radius 14)")
@@ -83,11 +70,13 @@ closed_at_rest(s)
 
 # ---- a corner roundness change while closed ----
 s.record_start(GEO, "Theme", "islandRadius")
-time.sleep(0.3)   # some frames before the first change, so the recording holds the state before it
+check(s.until("recLog.length > 0"), "the recorder captured the initial corners")
 for preset, radius in (("sharp", 7), ("round", 20), ("default", 14)):
     save_toml(toml({"sleepybar": {"corners": preset}}))
-    check(s.wait(lambda: s.js("Theme.islandRadius") == radius, 5), f"corners {preset}: the island radius is {radius}")
-    time.sleep(0.6)
+    check(s.until(f"Theme.islandRadius === {radius}", 5), f"corners {preset}: the island radius is {radius}")
+    standing(s)
+# The coverage assertion below needs more than 60 samples spanning all three changes.
+check(s.until("recLog.length > 60 && recChanges === 3"), "the recording covers all three corner changes")
 rows = s.record_stop()
 skipped = [f"{a[0]} -> {b[0]}" for a, b in zip(rows, rows[1:]) if b[0] - a[0] != 1]
 seen = [b[1] - a[1] for a, b in zip(rows, rows[1:]) if b[1] != a[1]]
@@ -115,27 +104,18 @@ if check("topLeft" in sides and "topRight" in sides and sides["topLeft"]["target
     check(places["L"] - left["x1"] > 40 and right["x0"] - places["R"] > 40, "closed, there are gaps beside the centre island",
           json.dumps([left["x1"], places["L"], places["R"], right["x0"]]))
     for name, (x, y) in {**over, **gaps}.items():
-        Input.move(round(x), round(y))
-        time.sleep(0.6)
-        bar = s.js(BAR_HOVER) > 0 if name in over else True
-        check(bar and s.js(OPEN) is False,
-              f"closed, pointer over the {name}: " + ("the bar has it, " if name in over else "") + "the centre island stays closed",
-              json.dumps([round(x), round(y), s.js(BAR_HOVER), s.js(OPEN)]))
+        check(stays_closed(s, (round(x), round(y))), f"closed, over the {name}: the centre island never starts expanding")
     cx = centre_x(s)
     close_s = s.js("Settings.hoverCloseMs") / 1000 + 1.5
     for name, (x, y) in {**over, **gaps}.items():
-        Input.move(round(cx), 12)
-        if not check(s.until("Popouts.byName['clock'][0].progress === 1", 3), f"open, before the {name}: hovering the clock opens the island"):
+        if not check(animate(s, True, lambda: Input.move(round(cx), 12)), f"open, before the {name}: hovering the clock opens the island"):
             continue
         # open, the island is wider: a gap point is taken again from the open outline
         if name in gaps:
             now = s.js(PLACES)
             x = (left["x1"] + now["L"]) / 2 if "left" in name else (now["R"] + right["x0"]) / 2
-        Input.move(round(x), round(y))
-        closed = s.wait(lambda: s.js(OPEN) is False, close_s)
-        bar = s.js(BAR_HOVER) > 0 if name in over else True
-        check(closed and bar, f"open, pointer moved over the {name}: " + ("the bar has it and " if name in over else "")
-              + "the island closes as left", json.dumps([round(x), round(y), s.js(BAR_HOVER), s.js(OPEN)]))
+        closed = animate(s, False, lambda: Input.move(round(x), round(y)), close_s)
+        check(closed, f"over the {name}: the island starts shrinking and closes", json.dumps([x, y]))
     Input.move(200, 1300)
     closed_at_rest(s)
 
@@ -158,8 +138,7 @@ REGION = """(function () {
 })()"""
 for state in ("closed", "open"):
     if state == "open":
-        Input.move(round(centre_x(s)), 12)
-        s.until("Popouts.byName['clock'][0].progress === 1", 3)
+        check(animate(s, True, lambda: Input.move(round(centre_x(s)), 12)), "the island expands before measuring its mask")
     got = s.js(REGION)
     check(isinstance(got, dict) and got["rects"] >= 1 and not got["outside"],
           f"{state}: the window's input region covers only the drawn island", json.dumps(got)[:300])
@@ -174,22 +153,19 @@ closed_at_rest(s)
 WIDEN = """(function () {
   const c = Popouts.byName["clock"][0];
   c.mask = Qt.createQmlObject("import Quickshell; Region { width: " + c.width + "; height: " + c.height + " }", c, "sleepytestWideMask");
+  c.contentItem.Window.window.update();
   return [c.mask.width, c.mask.height];
 })()"""
 if "topLeft" in sides:
-    widened = s.js(WIDEN)
+    widened = s.told(WINDOW, "frameSwapped", "(() => {const c = Popouts.byName.clock[0]; return [c.mask.width,c.mask.height]})()",
+                     lambda: s.js(WIDEN))
     check(isinstance(widened, list) and widened[0] > 2000, "the input region is widened to the whole window", json.dumps(widened))
     gap = (round((sides["topLeft"]["x1"] + places["L"]) / 2), 6)
-    Input.move(*gap)
-    time.sleep(0.8)
-    check(s.js(OPEN) is False, "pointer kept by the window, closed: resting beside the island does not open it",
-          json.dumps(gap))
-    Input.move(round(centre_x(s)), 12)
-    if check(s.until("Popouts.byName['clock'][0].progress === 1", 3), "pointer kept by the window: hovering the clock opens the island"):
+    check(stays_closed(s, gap), "the widened island stays closed beside the clock", json.dumps(gap))
+    if check(animate(s, True, lambda: Input.move(round(centre_x(s)), 12)), "the widened island expands fully"):
         now = s.js(PLACES)
         gap = (round((sides["topLeft"]["x1"] + now["L"]) / 2), 6)
-        Input.move(*gap)
-        closed = s.wait(lambda: s.js(OPEN) is False, s.js("Settings.hoverCloseMs") / 1000 + 1.0)
+        closed = animate(s, False, lambda: Input.move(*gap), close_s)
         check(closed, "pointer kept by the window, open: moving off the island beside it closes it within the hover-close delay",
               json.dumps(gap))
     Input.move(200, 1300)

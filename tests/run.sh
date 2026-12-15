@@ -226,7 +226,13 @@ stop_run() {
     trap '' INT TERM
     clear_progress
     local _
-    for _ in 1 2; do kill -TERM $(descendants $$) 2>/dev/null; sleep 0.2; done
+    local all
+    for _ in 1 2; do   # twice: a test may start a process while the first TERM goes round
+        all=$(descendants $$)
+        [ -n "$all" ] || break
+        kill -TERM $all 2>/dev/null
+        python3 -I "$KIT/common/wait_for.py" --timeout 0.2 exit $all
+    done
     wait
     exit 130
 }

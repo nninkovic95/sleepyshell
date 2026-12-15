@@ -1,11 +1,12 @@
 // Harness of tests/settings/*.sh, copied into the root of the tree under test: the settings window's end of the
 // socket (the tree's real sleepysettings/BarLink.qml and services/Settings.qml) without the window, run offscreen.
 // Logs "SOCK <path>" once the socket's path is known. T3_ACTION:
-//   probe   wait T3_WAIT ms, then report
+//   probe   report once the first try to link has its answer: linked, no bar there, or the socket refused
 //   apply   once linked, in one go: save barFontSize = 15 at once (Settings.setNow), stage barHeight = 33 and Apply
-//           it (Settings.commit, as a tab's Apply does); report T3_WAIT ms later
+//           it (Settings.commit, as a tab's Apply does); report once both keys are answered (`committed` or `unsaved`)
 //   twice   once linked, in one go: Apply barHeight = 33, Apply barHeight = 34, then stage barHeight = 35 without
-//           applying it; report T3_WAIT ms later
+//           applying it; report once both Applies are answered
+// T3_WAIT ms is the longest wait for an answer; the report then says what there is.
 // The report is one line "RESULT <json>": the socket path, whether it is refused (Settings.socketRefused), what
 // Settings.privateRuntimeDir makes of a few folder names, whether linked, the staged values, the stored values of
 // both keys, the keys of every `committed` and `unsaved` signal, and the reason of each `unsaved`. Then it quits.
@@ -44,12 +45,22 @@ Scope {
         target: Settings
         function onCommitted(keys) {
             h.committedKeys = h.committedKeys.concat(keys);
+            h.answered();
         }
         function onUnsaved(keys, why) {
             h.unsavedKeys = h.unsavedKeys.concat(keys);
             h.unsavedWhy = h.unsavedWhy.concat([why ?? ""]);
+            h.answered();
         }
         ignoreUnknownSignals: true
+    }
+
+    // after every handler of the answer has run
+    function answered() {
+        const got = h.committedKeys.concat(h.unsavedKeys);
+        const all = h.action === "twice" ? got.filter(k => k === "barHeight").length >= 2 : got.includes("barHeight") && got.includes("barFontSize");
+        if (h.applied && all)
+            Qt.callLater(h.report);
     }
 
     function report() {
@@ -70,27 +81,38 @@ Scope {
             unsaved: h.unsavedKeys,
             unsavedWhy: h.unsavedWhy
         }));
-        quit.start();
+        Qt.callLater(() => Qt.exit(0));
     }
 
-    Timer {
-        running: Settings.socketPath !== ""
-        interval: 50
-        onTriggered: console.log("SOCK " + Settings.socketPath)
-    }
+    readonly property string path: Settings.socketPath
+    onPathChanged: if (path !== "")
+        console.log("SOCK " + path)
+    Component.onCompleted: if (h.action === "probe" && Settings.socketRefused)
+        Qt.callLater(h.report)
 
-    // probe: report after the wait
+    // probe: the answer to the first try
+    Connections {
+        target: link.sock
+        enabled: h.action === "probe"
+        function onConnectionStateChanged() {
+            Qt.callLater(h.report);
+        }
+        function onError(e) {
+            Qt.callLater(h.report);
+        }
+    }
     Timer {
         running: h.action === "probe"
         interval: h.wait
         onTriggered: h.report()
     }
 
-    // apply: once linked, both kinds of save in one go, then the report after the wait
-    Timer {
-        running: (h.action === "apply" || h.action === "twice") && link.connected && !h.applied
-        interval: 300
-        onTriggered: {
+    // apply: once linked, both kinds of save in one go, then the report once they are answered
+    readonly property bool go: (h.action === "apply" || h.action === "twice") && link.connected && !h.applied
+    onGoChanged: if (go)
+        Qt.callLater(h.act)
+    function act() {
+        if (!h.applied) {
             h.applied = true;
             if (h.action === "twice") {
                 Settings.stage("barHeight", 33);
@@ -119,11 +141,5 @@ Scope {
         running: h.action === "apply" || h.action === "twice"
         interval: 20000
         onTriggered: h.report()
-    }
-
-    Timer {
-        id: quit
-        interval: 200
-        onTriggered: Qt.exit(0)
     }
 }

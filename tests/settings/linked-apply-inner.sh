@@ -11,8 +11,7 @@ export QT_QPA_PLATFORM=offscreen
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 
 wait_sock() {
-    for _ in $(seq 100); do grep -q 'SOCK ' "$1" 2>/dev/null && return 0; sleep 0.1; done
-    return 1
+    python3 -I "$KIT/common/wait_for.py" line "$1" 'SOCK '
 }
 
 # dies: the window first, so the fake bar listens where this tree's window looks
@@ -39,7 +38,6 @@ wait "$WE"
 qs -p "$D/d/bar-harness.qml" >"$D/bar-d.log" 2>&1 &
 BD=$!
 wait_sock "$D/bar-d.log" || echo "inner: bar d named no socket"
-sleep 1
 T3_ACTION=apply T3_WAIT=3000 qs -p "$D/d/link-harness.qml" >"$D/win-d.log" 2>&1
 kill "$BD" 2>/dev/null
 wait 2>/dev/null

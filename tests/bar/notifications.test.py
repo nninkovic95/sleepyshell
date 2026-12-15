@@ -7,7 +7,6 @@ sandbox's private session bus.
   - under do not disturb a normal notification shows no popup, a critical one still does."""
 import subprocess
 import sys
-import time
 from ui import Shell, Input, check, done
 
 
@@ -20,7 +19,7 @@ def notify(summary, body, critical=False, app="Sleepytest"):
 
 
 s = Shell.launch(sys.argv[1], "shell.qml", name="bar")
-check(s.wait(lambda: notify("Hello from a test", "First body")), "the bar answers on the notification bus")
+check(notify('Hello from a test', 'First body'), "the bar answers on the notification bus")
 check(s.wait_visible(text="Hello from a test"), "the notification shows as a popup")
 check(s.visible(contains="First body"), "with its body")
 check(s.visible(contains="Sleepytest"), "and the name of the app that sent it")
@@ -35,13 +34,18 @@ check(s.wait_visible(text="Do not disturb"), "the control centre opens with its 
 s.click(text="Do not disturb", top=True)
 check(s.until("Settings.stored('dnd')"), "the tile turns do not disturb on and saves it")
 Input.move(1280, 1000)
-time.sleep(1.5)
+s.until("Popouts.current === null", 5)
+s.still()
+before = s.js("Notifs.count")
 
-check(notify("Quiet one", "Should not pop up"), "the quiet notification reaches the bar")
-time.sleep(1.5)
-check(not s.visible(text="Quiet one"), "under do not disturb a normal notification shows no popup")
+sent = []
+got = s.told("Notifs", "countChanged", "({ count: Notifs.count, popup: Notifs.popups.some(n => n.summary === 'Quiet one') })",
+             lambda: sent.append(notify("Quiet one", "Should not pop up"))) or {}
+check(sent[0] and got.get("count", 0) > before, "the quiet notification reaches the bar", str(got))
+check(got.get("popup") is False, "under do not disturb a normal notification shows no popup", str(got))
 notify("Urgent one", "Critical still shows", critical=True)
 check(s.wait_visible(text="Urgent one"), "a critical notification still pops up")
+check(not s.visible(text="Quiet one"), "and the quiet one is not on screen beside it")
 
 env_errors = ("pipewire", "quickshell.network", "Network will not work")
 errs = [e for e in s.errors() if not any(x in e for x in env_errors)]

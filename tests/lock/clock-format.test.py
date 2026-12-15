@@ -2,7 +2,7 @@
 (#89), against the test PAM stack (ui.pam_stack).
   - with the default settings the clock shows hours and minutes, as before;
   - with clockFormat = "HH:mm:ss" it shows seconds too."""
-import re
+import json
 import sys
 from ui import Shell, Input, check, done, pam_stack, RUN
 
@@ -10,18 +10,12 @@ pam = pam_stack("sleepytest-pass")
 TOML = RUN / "s/sleepysettings.toml"
 
 
-def clock_texts(s, pattern):
-    """The visible texts of the lock windows that are a time in the given form."""
-    wins = [i for i, w in enumerate(s.windows()) if w["kind"] == "lock" and w["visible"]]
-    return [t for i in wins for t in s.texts(i) if re.fullmatch(pattern, t)]
-
-
 def lock_and_read(name, pattern):
     s = Shell.launch(sys.argv[1], "sleepylock.qml", name=name, pam=pam)
-    found = s.wait(lambda: clock_texts(s, pattern))
+    found = s.until("scan().wins.some(w => w.info.kind === 'lock' && w.info.visible && texts(w.info.index).some(t => new RegExp('^' + " + json.dumps(pattern) + " + '$').test(t)))")
     Input.type("sleepytest-pass")
     Input.key("enter")
-    ended = s.wait(lambda: s.proc.poll() is not None, 10)
+    ended = s.exited(10)
     errs = [e for e in s.errors() if "dbus" not in e.lower()]
     if not ended:
         s.stop()

@@ -9,14 +9,13 @@ file, which the shell reloads; the probes are shared with centre-one-shape.test.
 # kit: alone
 import json
 import sys
-import time
 from pathlib import Path
 
 from ui import Input, check, done, recording_gaps
 # the probes shared with centre-one-shape.test.py sit beside this test (the runner puts only the kit's ui on the path)
 sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
-from centre_probes import (PROBE, CLOCKPART, CARD, save_toml, toml, launch, press_key, centre_x, closed_at_rest, record,
-                           shrinks, steps)
+from centre_probes import (PROBE, CLOCKPART, CARD, OPENED, save_toml, toml, launch, press_key, centre_x, closed_at_rest,
+                           record, shrinks, steps, standing, card_is, toggle_card, animate)
 
 ENV_ERRORS = ("pipewire", "quickshell.network", "Network will not work")   # the sandbox has neither service
 s = launch(sys.argv[1])
@@ -26,7 +25,7 @@ cx = centre_x(s)
 save_toml(toml({}))
 s.until("Settings.islandAnimMs === 800", 5)
 closed_at_rest(s)
-plain = record(s, "a plain opening", [(cx, 12, 1.4)])
+plain = record(s, "a plain opening", [(cx, 12, OPENED)])
 closed_at_rest(s)
 
 # Cards: `toggle audio` / `toggle sysinfo` open the card of whichever slot holds that widget, under that slot, drawn by
@@ -35,7 +34,7 @@ closed_at_rest(s)
 for layout, left in (("CPU/memory left", "sysinfo"), ("audio left", "audio")):
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": left}}))
     # (code for the driver never starts with "[": `qs ipc call` splits such an argument; wrapped in a function)
-    loaded = s.wait(lambda: s.js("(function () { return [Settings.islandAnimMs, Settings.centreLeft]; })()") == [260, left], 5)
+    loaded = s.equals("[Settings.islandAnimMs, Settings.centreLeft]", [260, left], 5)
     check(loaded, f"[cards, {layout}] the settings row is loaded")
     closed_at_rest(s)
     for name in ("audio", "sysinfo"):
@@ -43,8 +42,7 @@ for layout, left in (("CPU/memory left", "sysinfo"), ("audio left", "audio")):
         # (the island's progress does not move for a card, so this recording is read frame by frame, not checked for
         # one change per frame)
         s.record_start(CLOCKPART, "Popouts.byName['clock'][0]", "progress")
-        s.call("sleepybar", "toggle", name)
-        time.sleep(0.9)
+        toggle_card(s, name, True)
         rows = s.record_stop()
         got = s.js(CARD.replace("NAME", name))
         if not check(isinstance(got, dict) and "error" not in got and got["open"] and got["current"],
@@ -60,10 +58,7 @@ for layout, left in (("CPU/memory left", "sysinfo"), ("audio left", "audio")):
         moved = len({tuple(round(v, 1) for v in r[2]) for r in rows})
         bad = shrinks(rows) if moved > 1 else ["the outline did not move"]
         check(not bad, f"[{tag}] the outline grows to take the card, and only grows ({len(rows)} frames)", "; ".join(bad[:3]))
-        s.call("sleepybar", "toggle", name)
-        closed = s.until(f"(Popouts.byName['{name}'] || []).every(d => !d.open)", 2)
-        check(closed, f"[{tag}] a second toggle closes it")
-        time.sleep(0.6)
+        check(toggle_card(s, name, False), f"[{tag}] a second toggle closes it")
 
 # Handover: with a card open, a click on the clock opens the control centre and the card closes; the outline goes
 # from the card's shape to the panel's in one morph, without a jump. A card deeper than the panel's side column
@@ -84,8 +79,7 @@ save_toml(toml({"sleepybar": {"islandAnimMs": 800}}))
 s.until("Settings.islandAnimMs === 800", 5)
 for name in ("audio", "sysinfo"):
     closed_at_rest(s)
-    s.call("sleepybar", "toggle", name)
-    time.sleep(1.2)
+    toggle_card(s, name, True)
     at = s.js(f"""(function () {{ const c = Popouts.byName["clock"][0];
       const d = (Popouts.byName["{name}"] || []).find(x => x.open) || null; if (!d) return null;
       let clock = null;
@@ -96,8 +90,8 @@ for name in ("audio", "sysinfo"):
     if not check(at is not None, f"[handover {name}] the card is open before the click"):
         continue
     s.record_start(HANDOVER.replace("XPOS", str(at[0])), "Popouts.byName['clock'][0]", "progress")
-    Input.click(round(at[1]), round(at[2]))
-    time.sleep(1.4)
+    check(animate(s, True, lambda: Input.click(round(at[1]), round(at[2]))), f"[handover {name}] the island expands fully")
+    standing(s)
     rows = s.record_stop()
     gaps = recording_gaps(rows)
     check(not gaps, f"[handover {name}] the recording has every frame and every change", "; ".join(gaps[:3]))
@@ -124,7 +118,8 @@ for name, key in (("audio", "centreAudio"), ("sysinfo", "centreSysinfo")):
     before_box = s.js(CLOCKPART)
     lines_before = len(s.log.read_text(errors="replace").splitlines())
     s.call("sleepybar", "toggle", name)
-    time.sleep(0.8)
+    # the toggle opens or refuses before it answers, and the refusal's line is its answer
+    s.file_event(s.log, lambda: len(s.log.read_text(errors="replace").splitlines()) > lines_before, 3)
     opened = s.js(f"(function () {{ return [(Popouts.byName['{name}'] || []).some(d => d.open), Popouts.current !== null]; }})()")
     check(opened == [False, False], f"[hidden {name}] the toggle opens nothing", json.dumps(opened))
     after_box = s.js(CLOCKPART)
@@ -139,36 +134,36 @@ for name, key in (("audio", "centreAudio"), ("sysinfo", "centreSysinfo")):
 # the rest of its time: it ends when it would have ended, not a full time after the card closed. (Caps Lock's peek is
 # held back by neither card, so it serves for both.)
 save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
-s.wait(lambda: s.js("(function () { return [Settings.islandAnimMs, Settings.centreSysinfo, Settings.centreAudio]; })()") == [260, True, True], 5)
+s.equals("[Settings.islandAnimMs, Settings.centreSysinfo, Settings.centreAudio]", [260, True, True], 5)
 # [a peek is within its time, the peek row is drawn (its effective visibility: the row's slot hides it)]
 PEEK = "(function () { return [OsdState.shown, Popouts.byName['clock'][0].peek.visible]; })()"
 for name in ("sysinfo", "audio"):
     tag = f"peek with the {name} card"
     closed_at_rest(s)
     s.until("OsdState.shown === false", 5)
-    s.call("sleepybar", "toggle", name)
-    time.sleep(0.5)
+    toggle_card(s, name, True)
     box = s.js(CLOCKPART)
     press_key()
-    pressed = time.monotonic()
-    time.sleep(0.6)
-    if not check(s.js(PEEK)[0] is True, f"[{tag}] a key press starts a peek"):
+    pressed = s.until("OsdState.shown && Date.now()", 3)   # the shell's own clock: when the peek began
+    if not check(pressed, f"[{tag}] a key press starts a peek"):
         continue
+    # the row and the outline follow OsdState.shown at once; a row that fades in or an outline that grows would show by now
+    s.after(700)  # sample inside the 3 s peek so restarting it on close is distinguishable
     check(s.js(PEEK)[1] is False, f"[{tag}] no peek row while the card is open")
     now = s.js(CLOCKPART)
     check(all(abs(a - b) < 0.06 for a, b in zip(box, now)), f"[{tag}] the outline does not move", json.dumps([box, now]))
     got = s.js(CARD.replace("NAME", name))
     check(got.get("open") is True and not got.get("outside"), f"[{tag}] the card's content still lies inside the outline",
           json.dumps(got)[:300])
-    time.sleep(max(0, pressed + 1.5 - time.monotonic()))
     s.call("sleepybar", "toggle", name)
-    closed = time.monotonic()
-    check(s.wait(lambda: s.js(PEEK)[1] is True, 1), f"[{tag}] closing the card shows the peek still within its time")
-    s.wait(lambda: s.js(PEEK)[1] is False, 6)
-    ended = time.monotonic()
-    # the LED is read every 150 ms: a peek ends 3.0-3.2 s after the press, plus the polling here
-    check(2.9 < ended - pressed < 3.6, f"[{tag}] the peek ends when its own time is up",
-          f"{ended - pressed:.2f} s after the key press (peekMs 3 s), {ended - closed:.2f} s after the card closed")
+    closed = s.js("Date.now()")
+    check(s.until(f"{PEEK}[1]", 1), f"[{tag}] closing the card shows the peek still within its time")
+    ended = s.until(f"!{PEEK}[1] && Date.now()", 6) or s.js("Date.now()")
+    # the row fades out (120 ms) after the peek's 3 s
+    lasted, after_card = (ended - pressed) / 1000, (ended - closed) / 1000
+    # a peek started again by the closing would last its full 3 s after it
+    check(2.9 < lasted < 3.6 and after_card < 2.7, f"[{tag}] the peek ends when its own time is up",
+          f"{lasted:.2f} s after it began (peekMs 3 s), {after_card:.2f} s after the card closed")
 
 # The flat outline (centreStep off) deepens as a whole for the peek. A card opened while the peek shows makes the peek
 # row give way and hangs where the island ends without it, its content inside the outline.
@@ -177,17 +172,15 @@ s.until("Settings.centreStep === false", 5)
 closed_at_rest(s)
 s.until("OsdState.shown === false", 5)
 press_key()
-if check(s.wait(lambda: s.js(PEEK)[1] is True, 2), "[flat, card during the peek] a key press shows the peek row"):
-    time.sleep(0.4)   # the outline grows for the peek
-    s.call("sleepybar", "toggle", "sysinfo")
-    time.sleep(0.6)
+if check(s.until(f"{PEEK}[1]", 2), "[flat, card during the peek] a key press shows the peek row"):
+    standing(s)   # the outline grows for the peek
+    toggle_card(s, "sysinfo", True)
     got = s.js(CARD.replace("NAME", "sysinfo"))
     check(got.get("open") is True and s.js(PEEK)[1] is False, "[flat, card during the peek] the card opens and the peek row gives way",
           json.dumps(got)[:200])
     check(got.get("open") is True and not got.get("outside"), "[flat, card during the peek] its content lies inside the outline",
           json.dumps(got.get("outside"))[:300])
-    s.call("sleepybar", "toggle", "sysinfo")
-    s.until("(Popouts.byName['sysinfo'] || []).every(d => !d.open)", 2)
+    toggle_card(s, "sysinfo", False)
 s.until("OsdState.shown === false", 5)
 
 # A card whose widget goes away while it is open (swapping centreLeft makes both slots' widgets anew) leaves nothing
@@ -212,16 +205,16 @@ def new_errors(since):
 for gone, keep in (("sysinfo", "audio"), ("audio", "sysinfo")):
     tag = f"{gone} card, its widget made anew"
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": gone}}))
-    s.wait(lambda: s.js("(function () { return [Settings.centreLeft, Settings.centreStep]; })()") == [gone, True], 5)
+    s.equals("[Settings.centreLeft, Settings.centreStep]", [gone, True], 5)
     closed_at_rest(s)
-    s.call("sleepybar", "toggle", gone)
-    time.sleep(0.6)
+    toggle_card(s, gone, True)
     if not check(s.js(CARD.replace("NAME", gone)).get("open") is True, f"[{tag}] the card is open before the swap"):
         continue
     errs_before = len(s.errors())
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": keep}}))
-    s.wait(lambda: s.js("Settings.centreLeft") == keep, 5)
-    time.sleep(0.6)
+    s.until(f"Settings.centreLeft === '{keep}'", 5)
+    s.until("Popouts.current === null", 2)
+    standing(s)
     got = nothing_left()
     check(left_nothing(got), f"[{tag}] nothing is left of the card", json.dumps(got))
     bad = new_errors(errs_before)
@@ -237,33 +230,28 @@ for name, key in (("sysinfo", "centreSysinfo"), ("audio", "centreAudio")):
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
     s.until(f"Settings.{key}", 5)
     closed_at_rest(s)
-    s.call("sleepybar", "toggle", name)
-    time.sleep(0.6)
+    toggle_card(s, name, True)
     if not check(s.js(CARD.replace("NAME", name)).get("open") is True, f"[{tag}] the card is open before the slot hides"):
         continue
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
     s.until(f"Settings.{key} === false", 5)
-    time.sleep(0.6)
+    s.until(f"{card_is(name, False)} && Popouts.current === null", 2)
+    standing(s)
     shut = s.js(f"(function () {{ return (Popouts.byName['{name}'] || []).every(d => !d.open); }})()")
     got = nothing_left()
     check(shut is True and left_nothing(got), f"[{tag}] the card closes and nothing is left of it",
           json.dumps({"closed": shut, "current none, depth, under the clock": got}))
 save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
-s.wait(lambda: s.js("(function () { return [Settings.centreSysinfo, Settings.centreAudio]; })()") == [True, True], 5)
+s.equals("[Settings.centreSysinfo, Settings.centreAudio]", [True, True], 5)
 
 # Two cards in a row: opening the other slot's card while one is open closes the first and hangs the second under its
 # own slot, its content inside; the outline ends up the same as with the second card opened alone.
 closed_at_rest(s)
-s.call("sleepybar", "toggle", "audio")
-time.sleep(0.6)
+toggle_card(s, "audio", True)
 alone = s.js(CLOCKPART)
-s.call("sleepybar", "toggle", "audio")
-s.until("(Popouts.byName['audio'] || []).every(d => !d.open)", 2)
-time.sleep(0.6)
-s.call("sleepybar", "toggle", "sysinfo")
-time.sleep(0.6)
-s.call("sleepybar", "toggle", "audio")
-time.sleep(0.6)
+toggle_card(s, "audio", False)
+toggle_card(s, "sysinfo", True)
+toggle_card(s, "audio", True)
 got = s.js(CARD.replace("NAME", "audio"))
 first = s.js("(Popouts.byName['sysinfo'] || []).some(d => d.open)")
 check(isinstance(got, dict) and got.get("open") is True and got.get("current") is True and first is False
@@ -274,26 +262,25 @@ check(got.get("open") is True and not got.get("outside"), "[two cards in a row] 
 now = s.js(CLOCKPART)
 check(all(abs(a - b) < 0.06 for a, b in zip(alone, now)), "[two cards in a row] the outline is the same as with that card alone",
       json.dumps([alone, now]))
-s.call("sleepybar", "toggle", "audio")
-s.until("(Popouts.byName['audio'] || []).every(d => !d.open)", 2)
+toggle_card(s, "audio", False)
 
 # A reload with a card open (a file of the shell changed on disk) tears the card down with everything else: the shell
 # log gets no error, and the island comes back closed with no card.
 closed_at_rest(s)
-s.call("sleepybar", "toggle", "sysinfo")
-time.sleep(0.6)
+toggle_card(s, "sysinfo", True)
 if check(s.js(CARD.replace("NAME", "sysinfo")).get("open") is True, "[reload] the card is open before the reload"):
     errs_before = len(s.errors())
     loads = s.log.read_text(errors="replace").count("Configuration Loaded")
     # an edit saved to the run copy (a touch alone, with the same content, does not reload)
     edited = Path(sys.argv[1]) / "sleepybar/Sleepybar.qml"
     edited.write_text(edited.read_text() + "\n// changed on disk\n")
-    reloaded = s.wait(lambda: s.log.read_text(errors="replace").count("Configuration Loaded") > loads, 15)
+    reloaded = s.file_event(s.log, lambda: s.log.read_text(errors="replace").count("Configuration Loaded") > loads, 15)
     if check(reloaded, "[reload] an edit to the bar's file reloads the shell"):
-        time.sleep(1.5)
+        s.until("Popouts.byName['clock'].length > 0", 10)   # the new shell's driver answers, its island is there
+        standing(s)
         bad = new_errors(errs_before)
         check(not bad, "[reload] the shell log gets no error", "; ".join(bad[:2])[:300])
-        back = s.wait(lambda: left_nothing(nothing_left()), 5)
+        back = s.until("Popouts.current === null && ((b) => b[5] <= b[0] + 0.1)(" + CLOCKPART + ")", 5)
         check(back, "[reload] the island comes back closed with no card", json.dumps(nothing_left()))
 
 errs = [e for e in s.errors() if not any(x in e for x in ENV_ERRORS)]

@@ -11,7 +11,7 @@ from ui import Shell, Input, check, done, pam_stack
 pam = pam_stack("sleepytest-pass")
 calls = lambda: len((pam / "calls").read_text().splitlines()) if (pam / "calls").exists() else 0
 s = Shell.launch(sys.argv[1], "sleepylock.qml", name="lock", pam=pam)
-surface = s.wait(lambda: [w for w in s.windows() if w["kind"] == "lock" and w["visible"]])
+surface = s.until("((a) => a.length && a)(scan().wins.map(w => w.info).filter(w => w.kind === 'lock' && w.visible))")
 check(surface and surface[0]["width"] == 2560 and surface[0]["height"] == 1440, "the lock takes the session and covers the screen",
       f"{surface}")
 
@@ -37,7 +37,7 @@ check(calls() == 1 and s.proc.poll() is None, "one check, and the lock stays", f
 
 Input.type("sleepytest-pass")
 Input.key("enter")
-check(s.wait(lambda: s.proc.poll() is not None, 10) and s.proc.returncode == 0, "the right password unlocks and the lock ends with 0",
+check(s.exited(10) and s.proc.returncode == 0, "the right password unlocks and the lock ends with 0",
       f"exit {s.proc.poll()}")
 check(calls() == 2, "exactly one more check", f"{calls()} checks")
 errs = [e for e in s.errors() if "dbus" not in e.lower()]

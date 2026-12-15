@@ -48,6 +48,12 @@ sc_nopython() {
 
 # a fresh machine, no AUR helper: build paru, yes to every file, NetworkManager, hypridle and i2c-dev, no to Bluetooth
 # and power profiles; then the same installer again over the result
+later() {
+    # the world's clock goes on by a second: its own `date` instead of the link to the real one
+    rm "$D/$1/bin/date"
+    printf '#!/bin/sh\nexec /usr/bin/date -d "+1 second" "$@"\n' >"$D/$1/bin/date"
+    chmod +x "$D/$1/bin/date"
+}
 sc_fresh() {
     world fresh
     snap fresh before
@@ -58,7 +64,7 @@ sc_fresh() {
     cp "$D/fresh/out.txt" "$D/fresh/out-1.txt"
     cp "$D/fresh/stub/calls.log" "$D/fresh/calls-1.log"
     : >"$D/fresh/stub/calls.log"
-    sleep 1
+    later fresh   # (backups and reports are named by the second)
     # again: welcome, picker, theme run (no), Bluetooth, power profiles, i2c-dev (all no), summary
     answers y "" n n n n y | run fresh --plain
     snap fresh again

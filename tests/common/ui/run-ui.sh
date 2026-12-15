@@ -25,7 +25,7 @@ cp -r "$KIT/fixtures/hypr" "$D/home/.config/hypr"
 # run folder (the sandbox has no network); its command line names the run folder, so cleanup.sh closes it
 if [ "${SLEEPYSHELL_WATCH:-}" = 1 ]; then
     (
-        for _ in $(seq 200); do [ -S "$D/watch.sock" ] && break; sleep 0.05; done
+        python3 -I "$KIT/common/wait_for.py" filled "$D/watch.sock"
         [ -S "$D/watch.sock" ] && exec vncviewer -ViewOnly -Shared -RemoteResize=0 "$D/watch.sock" >"$D/viewer.log" 2>&1
     ) &
 fi
@@ -34,7 +34,10 @@ timeout "${UI_TIMEOUT:-240}" bash "$KIT/common/sandbox.sh" "$D" env SLEEPYSHELL_
     SLEEPYSHELL_UPDATE_REFS="${SLEEPYSHELL_UPDATE_REFS:-}" SLEEPYTEST_DUMP="${SLEEPYTEST_DUMP:-}" bash -c '
     . "$KIT/common/ui/session.sh"
     ui_start "$SLEEPYSHELL_SANDBOX" || { echo "FAIL the private test desktop did not start"; exit 1; }
-    [ "${SLEEPYSHELL_WATCH:-}" = 1 ] && sleep "${UI_WATCH_DELAY:-3}"
+    if [ "${SLEEPYSHELL_WATCH:-}" = 1 ]; then
+        python3 -I "$KIT/common/wait_for.py" --while "$UI_VNC_PID" line "$SLEEPYSHELL_SANDBOX/viewer.log" "Using pixel format|Desktop name" ||
+            { echo "FAIL the viewer did not connect"; ui_stop; exit 1; }
+    fi
     cd "$(dirname "$1")"
     PYTHONPATH="$KIT/common/ui" python3 -I -c "import sys; sys.path.insert(0, \"$KIT/common/ui\"); sys.argv = sys.argv[1:]; exec(compile(open(sys.argv[0]).read(), sys.argv[0], \"exec\"))" "$1" "$SLEEPYSHELL_SANDBOX/s"
     rc=$?

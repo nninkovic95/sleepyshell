@@ -81,13 +81,14 @@ for j in 1 2; do
     mkdir "$P/stop$j"
     JOBS_PROBE=$P/stop$j bash "$KIT/run.sh" --no-selftest --jobs "$j" "$A" >/dev/null 2>&1 &
     p=$!
-    sleep 1
+    python3 -I "$KIT/common/wait_for.py" file "$P/stop$j/a"   # the test runs: fixtures/jobs/overlap-a.test.sh marks itself
+    of=$(pgrep -f "$KIT/$A")
     t0=$SECONDS
     kill -TERM "$p"
     wait "$p"
     r=$?
     took=$((SECONDS - t0))
-    sleep 0.3
+    python3 -I "$KIT/common/wait_for.py" --timeout 2 exit $of
     check "--jobs $j: TERM ends the run within 2 s with exit 130" test "$r" = 130 -a "$took" -le 2
     check "--jobs $j: after TERM no test of the run is left running" test -z "$(pgrep -f "$KIT/$A")"
 done
@@ -109,11 +110,12 @@ done
 D1=$RUN/jobsprobe-$$-1
 D2=$RUN/jobsprobe-$$-12
 mkdir -p "$D1" "$D2"
-bash -c 'exec -a "$0/stand-in" sleep 30' "$D1" &
+hang='import pathlib, signal, sys; pathlib.Path(sys.argv[1]).with_name("up").touch(); signal.pause()'
+python3 -I -c "$hang" "$D1/stand-in" &
 p1=$!
-bash -c 'exec -a "$0/stand-in" sleep 30' "$D2" &
+python3 -I -c "$hang" "$D2/stand-in" &
 p2=$!
-sleep 0.3
+python3 -I "$KIT/common/wait_for.py" file "$D1/up" "$D2/up"
 bash "$KIT/common/cleanup.sh" "$D1" >/dev/null
 wait "$p1" 2>/dev/null
 check "cleanup of one run stops that run's process" bash -c '! kill -0 "$1" 2>/dev/null' _ "$p1"

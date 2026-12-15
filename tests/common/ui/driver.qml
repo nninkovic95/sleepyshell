@@ -50,8 +50,21 @@ import Quickshell.Io
         readonly property Timer deadline: Timer {
             onTriggered: sleepytestDriver.answer(sleepytestDriver.pending.op === "after" ? true : null)
         }
-        readonly property Timer look: Timer {
-            onTriggered: sleepytestDriver.lookNow()
+        // The binding tracks the properties read by the probe. Defer the reply so a change
+        // during a signal handler is sampled after the rest of that handler has run.
+        readonly property var observed: {
+            if (!pending || pending.op !== "until")
+                return null;
+            try {
+                return pending.fn();
+            } catch (e) {
+                return null;
+            }
+        }
+        onObservedChanged: if (observed) Qt.callLater(reportObserved)
+        function reportObserved() {
+            if (observed && pending && pending.op === "until")
+                answer(observed);
         }
         readonly property FrameAnimation ticks: FrameAnimation {
             onTriggered: sleepytestDriver.tick()
@@ -64,7 +77,6 @@ import Quickshell.Io
             const id = pending.id;
             pending = null;
             deadline.stop();
-            look.stop();
             ticks.stop();
             reply(id, value);
         }
@@ -84,7 +96,7 @@ import Quickshell.Io
                     pending = { id: q.id, op: q.op, fn: probe(a[0]) };
                     deadline.interval = a[1];
                     deadline.restart();
-                    return lookNow();
+                    return;
                 case "still":
                     pending = { id: q.id, op: q.op, fn: a[0] === "" ? layout : probe(a[0]), want: a[1], same: 0, last: undefined };
                     deadline.interval = a[2];
@@ -94,6 +106,14 @@ import Quickshell.Io
                     pending = { id: q.id, op: q.op, left: a[0] };
                     return ticks.restart();
                 case "after":
+                    pending = { id: q.id, op: q.op };
+                    deadline.interval = a[0];
+                    return deadline.restart();
+                case "listen":
+                    return reply(q.id, listen(a[0], a[1], a[2]));
+                case "heard":
+                    if (heard)
+                        return reply(q.id, heard.value);
                     pending = { id: q.id, op: q.op };
                     deadline.interval = a[0];
                     return deadline.restart();
@@ -116,21 +136,60 @@ import Quickshell.Io
                 reply(q.id, { error: String(e) });
             }
         }
+        // listen <object> <signal> <expression>, then heard <ms>: as the bar answers the settings window (committed or
+        //   refused, services/SettingsServer.qml), the shell says what it did once its own signal fired: the value of the
+        //   expression after all handlers of that event ran, so "no toast" is an answer too. null after ms without a signal
+        property var heard: null
+        property var unlisten: null
+        function listen(target, name, value) {
+            if (unlisten)
+                unlisten();
+            heard = null;
+            const obj = eval("(" + target + ")"), fn = probe(value);
+            const report = () => {
+                if (heard)
+                    return;
+                let v;
+                try {
+                    v = fn();
+                } catch (e) {
+                    v = { error: String(e) };
+                }
+                heard = { value: v };
+                if (pending && pending.op === "heard")
+                    answer(v);
+            };
+            const f = () => Qt.callLater(report);
+            obj[name].connect(f);
+            unlisten = () => {
+                obj[name].disconnect(f);
+                unlisten = null;
+            };
+            return true;
+        }
+        // pointerStart, then pointerCame(): whether a window has received a pointer motion made after it. A handler on top of
+        // every shown window takes note of each place the pointer is seen at and passes everything on. A window may first
+        // repeat the old place, so it counts from the second place on (ui.py moves there and back).
+        property var pointerSeen: []
+        function pointerStart() {
+            pointerStop();
+            pointerSeen = SleepytestRegistry.wins.filter(w => w && w.contentItem && w.visible).map(w => Qt.createQmlObject(
+                "import QtQuick; Item { id: i; anchors.fill: parent; z: 100000; property var at: []; HoverHandler { "
+                + "onPointChanged: { const p = point.position.x + ',' + point.position.y; if (!i.at.includes(p)) i.at = i.at.concat([p]); } } }",
+                w.contentItem, "sleepytestPointer"));
+            return true;
+        }
+        function pointerCame() {
+            return pointerSeen.some(i => i.at.length > 1);
+        }
+        function pointerStop() {
+            for (const i of pointerSeen)
+                i.destroy();
+            pointerSeen = [];
+            return true;
+        }
         function probe(code) {
             return eval("(function () { return (" + code + "); })");
-        }
-        // a state that throws is not there yet (an item still being made)
-        function lookNow() {
-            const t0 = Date.now();
-            let v = null;
-            try {
-                v = pending.fn();
-            } catch (e) {}
-            if (v)
-                return answer(v);
-            // looking takes at most a fifth of the shell's time, however long one look takes
-            look.interval = Math.max(8, 4 * (Date.now() - t0));
-            look.restart();
         }
         function tick() {
             if (!pending)
@@ -360,6 +419,7 @@ import Quickshell.Io
                 v = { error: String(e) };
             }
             recLog.push([frame, recChanges, v]);
+            recLogChanged();
         }
         function recordStop() {
             if (recFrames) {

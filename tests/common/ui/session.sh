@@ -37,13 +37,9 @@ UI_SWAY_CONFIG
     WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=1 \
         sway -c "$d/sway/config" >"$d/sway.log" 2>&1 &
     UI_SWAY_PID=$!
-    for _ in $(seq 100); do
-        WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -1)
-        SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)
-        [ -n "$WAYLAND_DISPLAY" ] && [ -n "$SWAYSOCK" ] && break
-        kill -0 "$UI_SWAY_PID" 2>/dev/null || break
-        sleep 0.1
-    done
+    python3 -I "$KIT/common/wait_for.py" --while "$UI_SWAY_PID" filled "$XDG_RUNTIME_DIR/wayland-[0-9]" "$XDG_RUNTIME_DIR/sway-ipc.*.sock"
+    WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E '^wayland-[0-9]+$' | head -1)
+    SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)
     [ -n "$SWAYSOCK" ] || { echo "ui_start: sway did not start" >&2; return 1; }
     export WAYLAND_DISPLAY SWAYSOCK QT_QPA_PLATFORM=wayland
     unset QT_QPA_PLATFORMTHEME
@@ -70,10 +66,7 @@ UI_BUS_CONFIG
     UI_BUS_PID=$!
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$d/bus"
 
-    for _ in $(seq 100); do
-        [ -S "$d/input.sock" ] && [ -S "$d/bus" ] && [ -n "$(head -1 "$d/fakehypr.log" 2>/dev/null)" ] && break
-        sleep 0.05
-    done
+    python3 -I "$KIT/common/wait_for.py" --timeout 5 filled "$d/input.sock" "$d/bus" "$d/fakehypr.log"
     export HYPRLAND_INSTANCE_SIGNATURE=$(head -1 "$d/fakehypr.log")
     export UI_INPUT=$d/input.sock UI_RUN=$d
 

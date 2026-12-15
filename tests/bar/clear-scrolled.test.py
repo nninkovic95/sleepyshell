@@ -7,7 +7,6 @@ A recorder inside the shell samples every card's place each 15 ms, so the check 
 import json
 import subprocess
 import sys
-import time
 from ui import Shell, Input, check, done
 
 N = 14
@@ -49,17 +48,17 @@ RECORDER = r"""
 """
 
 s = Shell.launch(sys.argv[1], "shell.qml", name="bar")
-check(s.wait(lambda: notify("Card 01", "body")), "the bar answers on the notification bus")
+check(notify('Card 01', 'body'), "the bar answers on the notification bus")
 for i in range(2, N + 1):
     notify(f"Card {i:02d}", "body")
-check(s.wait(lambda: s.js("Notifs.count") == N), f"{N} notifications wait in the list")
-time.sleep(1)
+check(s.equals("Notifs.count", N), f"{N} notifications wait in the list")
+s.still()
 
-bell = s.wait(lambda: s.find(text=str(N)))
+bell = s.wait_visible(text=str(N))
 check(bool(bell), "the bell shows the count")
 Input.click(*s.centre(bell[0]))
 check(s.wait_visible(text="Clear all"), "the dropdown opens")
-time.sleep(0.5)
+s.still()
 
 # down until about two cards are out of view above
 CONTENT_Y = ('Math.round(sleepytestDriver.scan().items.map(e => e.obj)'
@@ -70,16 +69,16 @@ for _ in range(40):
     if s.js(CONTENT_Y) >= 200:
         break
     Input.send("scroll", 3)
-    time.sleep(0.1)
-time.sleep(0.8)
+    s.still(CONTENT_Y, frames=4)
+s.still()
 
 REC = 'sleepytestDriver.scan().items.map(e => e.obj).find(o => o.objectName === "sleepytestRecorder")'
 check(s.js(RECORDER) == "ok", "the recorder starts")
 s.js(f"{REC}.timer.start(), 0")
-time.sleep(0.2)
+s.until(f"{REC}.log.length > 0")
 s.click(text="Clear all", top=True)
 check(s.until("Notifs.count === 0"), "Clear all removes every notification")
-time.sleep(0.2)
+s.until(f"{REC}.log[{REC}.log.length - 1].count === 0")   # the recorder has seen the empty list
 log = s.js(f"{REC}.log")
 s.js(f"{REC}.timer.stop(), 0")
 
@@ -128,7 +127,7 @@ for a, b in zip(log, log[1:]):
 check(stall < 1000, "the sweep never stalls", f"longest wait between cards {stall} ms")
 
 # once the list is empty the bell leaves the bar and closes its dropdown itself (Notifications.qml)
-time.sleep(0.8)
+s.until("(d => d && !d.open && !d.anchorItem.visible)((Popouts.byName['notifications'] || [])[0])", 3)
 after = s.js("(function () { const d = (Popouts.byName['notifications'] || [])[0]; return d ? [d.open, d.anchorItem.visible] : null; })()")
 check(after == [False, False], "Clear all closes the dropdown once the list is empty, with the bell hidden", json.dumps(after))
 

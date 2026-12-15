@@ -27,14 +27,14 @@ check(said is not None, "a hold on Log out says uwsm is missing")
 check(idle and not ran("uwsm"), "and runs nothing", f"{ran('uwsm')}")
 
 Input.key("escape")
-s.wait(lambda: s.js(MENU + ".open") is False)
+s.until(MENU + ".open" + " === false")
 hypr_event("custom>>sleepyshell:toggle:session")
 check(s.wait_visible(text="Log out"), "the menu opens again")
 said = s.seen("find({contains: 'uwsm'}).length", lambda: Input.key("e"))
 check(said is not None and s.js(MENU + ".open") is True and not ran("uwsm"), "the Log out key says so too and runs nothing", f"{ran('uwsm')}")
 
 s.click(text="Sleep")
-check(s.wait(lambda: ran("suspend")), "Sleep still runs at a click")
+check(s.command_event(lambda: ran("suspend")), "Sleep still runs at a click")
 check(not ran("uwsm"), "and no Log out came late", f"{ran('uwsm')}")
 errs = [e for e in s.errors() if not any(x in e for x in ("pipewire", "quickshell.network", "Network will not work"))]
 check(not errs, "no QML errors (besides the sandbox's missing PipeWire and NetworkManager)", "; ".join(errs[:3]))

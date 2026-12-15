@@ -26,23 +26,28 @@ check(open_menu(), "the session menu opens from Hyprland's custom event")
 for label, cmd in (("Shut down", "poweroff"), ("Reboot", "reboot")):
     took = s.changed(MENU, "held", 2, lambda: s.click(text=label, rest=False))
     check(took and s.js(MENU + ".open") is True and not ran(cmd), f"a quick click on {label} runs nothing", f"{ran(cmd)}")
-# the line leaves after 1.8 s (hintTimer), so the shell itself looks for it
-said = s.seen("find({contains: 'Hold to'}).length && " + MENU + ".hint === 'Hold to log out'",
-              lambda: s.click(text="Log out", rest=False))
-check(said is not None, "the menu says to hold")
+# endHold shows a hint only after the ring has started filling. Release
+# inside that range and read the hint after the release handler has run.
+Input.move(*s.centre(s.settled(text="Log out")))
+Input.send("press")
+try:
+    started = s.until("scan().items.some(e => e.obj.pressing && e.obj.hold > 0.02 && e.obj.hold < 1)", 2)
+finally:
+    hint = s.told(MENU, "heldChanged", MENU + ".hint", lambda: Input.send("release"), 2)
+check(started and hint == "Hold to log out" and s.wait_visible(text=hint), "the menu says to hold", repr(hint))
 check(s.js(MENU + ".open") is True and not ran("uwsm"), "a quick click on Log out runs nothing", f"{ran('uwsm')}")
 
 item = s.one(text="Reboot")
 Input.move(*s.centre(item))
 Input.send("press")
-s.wait(lambda: s.js(MENU + ".open") is False)  # the ring is full: the menu closes and runs the command
+s.until(MENU + ".open" + " === false")  # the ring is full: the menu closes and runs the command
 Input.send("release")
-check(s.wait(lambda: ran("reboot")), "a held press on Reboot runs it once the ring is full", f"{commands()[-3:]}")
+check(s.command_event(lambda: ran("reboot")), "a held press on Reboot runs it once the ring is full", f"{commands()[-3:]}")
 check(not ran("poweroff") and not ran("uwsm"), "nothing else ran")
 
 check(open_menu(), "the menu opens again")
 s.click(text="Sleep")
-check(s.wait(lambda: ran("suspend")), "Sleep runs at a click")
+check(s.command_event(lambda: ran("suspend")), "Sleep runs at a click")
 check(not ran("poweroff") and not ran("uwsm") and len(ran("reboot")) == 1, "and still nothing else ran", f"{commands()[-3:]}")
 check(open_menu(), "and opens again")
 Input.key("escape")

@@ -44,8 +44,13 @@ stubs = {
 case "$1" in
 -Sy)
     case "$MODE_SYNC" in
-    hang) trap 'echo INT >"{D}/sync-signal"; exit 130' INT; sleep 60 & wait; exit 0 ;;
-    stuck) trap '' INT; : >"$3/db.lck"; sleep 15 & wait; exit 0 ;;
+    hang) exec python3 -I -c 'import signal
+def stop(*_):
+    open("{D}/sync-signal", "w").write("INT\\n")
+    raise SystemExit(130)
+signal.signal(signal.SIGINT, stop)
+signal.pause()'  ;;
+    stuck) trap '' INT; : >"$3/db.lck"; exec python3 -I -c "import signal; signal.pause()" ;;
     fail) exit 1 ;;
     *) exit 0 ;;
     esac ;;
@@ -54,7 +59,7 @@ esac
 ''',
     "paru": '''#!/bin/sh
 case "$MODE_AUR" in
-hang) sleep 60 ;;
+hang) exec python3 -I -c "import signal; signal.pause()" ;;
 *) echo "aurpkg 2-1 -> 2-2" ;;
 esac
 ''',

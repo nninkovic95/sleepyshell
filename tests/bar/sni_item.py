@@ -2,7 +2,7 @@
 
 sni_item.py ID ICON_NAME ICON_THEME_PATH
 Owns org.kde.StatusNotifierItem-<pid>-1, serves /StatusNotifierItem (no menu), registers with the tray's watcher
-(retried until the watcher is there, 15 s at most), then runs until killed. ICON_THEME_PATH may be "". Uses the
+as soon as the watcher owns its name on the bus, then runs until killed. ICON_THEME_PATH may be "". Uses the
 system's python-gobject (gi), no other package.
 """
 import os
@@ -72,23 +72,16 @@ node = Gio.DBusNodeInfo.new_for_xml(XML)
 bus.register_object("/StatusNotifierItem", node.interfaces[0], on_call, on_get, None)
 Gio.bus_own_name_on_connection(bus, NAME, Gio.BusNameOwnerFlags.NONE, None, None)
 
-tries = [0]
 
-
-def register():
+def register(*_):
     try:
         bus.call_sync("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
                       "RegisterStatusNotifierItem", GLib.Variant("(s)", (NAME,)), None, Gio.DBusCallFlags.NONE, 2000, None)
         print(f"sni: {ITEM_ID} registered as {NAME}", flush=True)
-        return False
     except GLib.Error as exc:
-        tries[0] += 1
-        if tries[0] > 30:
-            print(f"sni: {ITEM_ID} could not register: {exc.message}", flush=True)
-            loop.quit()
-            return False
-        return True
+        print(f"sni: {ITEM_ID} could not register: {exc.message}", flush=True)
+        loop.quit()
 
 
-GLib.timeout_add(500, register)
+Gio.bus_watch_name_on_connection(bus, "org.kde.StatusNotifierWatcher", Gio.BusNameWatcherFlags.NONE, register, None)
 loop.run()

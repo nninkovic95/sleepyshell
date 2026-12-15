@@ -34,7 +34,7 @@ if "id: checkTimeout" in s:
 s = s.replace("    id: root\n", "    id: root\n" + extra, 1)
 open(p, "w").write(s)
 ADD_TEST_ALIASES_PY
-printf '#!/bin/sh\nexec sleep 120\n' >"$D/hang.sh"
+printf '#!/bin/sh\nexec python3 -I -c "import signal; signal.pause()"\n' >"$D/hang.sh"
 printf '#!/bin/sh\ntr -d "\\000" > "%s/got"\nexit 1\n' "$D" >"$D/record.sh"
 chmod +x "$D/hang.sh" "$D/record.sh"
 printf 'auth required pam_permit.so\naccount required pam_permit.so\n' >"$D/pam/permit"

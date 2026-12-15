@@ -2,7 +2,7 @@
 
   tui_drive.py WORLD    (inside the sandbox of installer.test.sh, with inner.sh's world in WORLD)
 
-Waits for each screen by its title, sends the keys a user would press, and prints what it saw:
+Waits for each screen by its title and its last line (the key hints, written last), sends the keys a user would press, and prints what it saw:
 Welcome (Enter), the picker (j, Space to untick Wallpaper theming, Enter), the AUR helper (Enter: the default, leave them
 out), hyprland.lua (y), every service, the i2c-dev and the start question (Enter: the default, No), the summary (q:
 cancel), the cancelled page (Enter). Prints "SCREEN <title>" per screen, "PICKER <line>" for the picker's theming line
@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 
 W = Path(sys.argv[1])
+# the end of a finished frame: the line with the key hints, and the style switched off behind it
+HINTS_RE = re.compile(rb"\n\x1b\[2m  (?:Up/Down|Left/Right)[^\n]*\x1b\[0m$")
 ESC_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Z0-9]|\x1b[=>]")
 
 
@@ -44,20 +46,39 @@ raw = b""
 seen_upto = 0
 
 
-def pump(t):
+def more(end):
+    """Pause until the installer writes; False when it has ended or the time is over."""
     global raw
-    end = time.time() + t
-    while time.time() < end:
-        r, _, _ = select.select([fd], [], [], 0.05)
-        if r:
-            try:
-                chunk = os.read(fd, 65536)
-            except OSError:
-                return False
-            if not chunk:
-                return False
-            raw += chunk
-    return True
+    r, _, _ = select.select([fd], [], [], max(0, end - time.time()))
+    if not r:
+        return False
+    try:
+        chunk = os.read(fd, 65536)
+    except OSError:
+        return False
+    raw += chunk
+    return bool(chunk)
+
+
+def drawn(done, timeout=20):
+    """Pause until a frame after the last one used is complete and done(its text) is true; returns the text or None."""
+    end = time.time() + timeout
+    while True:
+        start = raw.rfind(b"\x1b[H\x1b[2J", seen_upto)
+        if start >= 0 and HINTS_RE.search(raw[start:]):
+            text = screen_text(raw[start:])
+            if done(text):
+                return text
+        if not more(end):
+            return None
+
+
+def press(k, done):
+    """Send a key and wait for the frame that answers it."""
+    global seen_upto
+    seen_upto = len(raw)
+    key(k)
+    return drawn(done) or ""
 
 
 def screen_text(b):
@@ -67,22 +88,15 @@ def screen_text(b):
 def wait_for(*titles, timeout=20):
     """The newest frame that names one of titles (after the last one used); returns (title, frame text)."""
     global seen_upto
-    end = time.time() + timeout
-    while time.time() < end:
-        pump(0.1)
-        frames = raw[seen_upto:].split(b"\x1b[H\x1b[2J")
-        for frame in reversed(frames):
-            text = screen_text(frame)
-            for t in titles:
-                if f"installer: {t}" in text:
-                    time.sleep(0.15)
-                    pump(0.1)
-                    # every screen as drawn, for a look when a check fails
-                    last = screen_text(raw[seen_upto:].split(b"\x1b[H\x1b[2J")[-1])
-                    with open(W / "frames.txt", "a") as f:
-                        f.write(f"==== {t}\n{last}\n")
-                    seen_upto = len(raw)
-                    return t, text
+    named = lambda text: next((t for t in titles if f"installer: {t}" in text), None)
+    text = drawn(named, timeout)
+    if text is not None:
+        t = named(text)
+        # every screen as drawn, for a look when a check fails
+        with open(W / "frames.txt", "a") as f:
+            f.write(f"==== {t}\n{text}\n")
+        seen_upto = len(raw)
+        return t, text
     print("TIMEOUT waiting for " + " | ".join(titles))
     print(screen_text(raw[-3000:]))
     return None, ""
@@ -100,25 +114,15 @@ key("\r")
 t, text = wait_for("Pick the parts")
 ok &= t is not None
 print("SCREEN", t)
-key("j")
-key(" ")
-time.sleep(0.3)
-pump(0.3)
-last = screen_text(raw[seen_upto:].split(b"\x1b[H\x1b[2J")[-1])
+# one key, one new frame: the cursor one down, then its box switched off
+press("j", lambda text: "Pick the parts" in text)
+last = press(" ", lambda text: "Pick the parts" in text)
 for line in last.split("\n"):
     if "Wallpaper theming" in line:
         print("PICKER", line.strip())
 # down to System tools, whose package line is longer than the screen is wide: it must wrap, not be cut off
 for _ in range(9):
-    key("j")
-    time.sleep(0.05)
-# the newest frame, once the cursor has reached System tools (a redraw per key)
-frame, end = "", time.time() + 10
-while time.time() < end:
-    pump(0.2)
-    frame = screen_text(raw[seen_upto:].split(b"\x1b[H\x1b[2J")[-1])
-    if "> [x] System tools" in frame and "Up/Down move" in frame:
-        break
+    frame = press("j", lambda text: "Pick the parts" in text)
 lines = frame.split("\n")
 print("WRAPPED", "yes" if "libnotify" in frame and "> [x] System tools" in frame and max(len(l.rstrip()) for l in lines) <= 100 else "no")
 with open(W / "frames.txt", "a") as f:
@@ -147,7 +151,10 @@ t, _ = wait_for("Cancelled")
 ok &= t is not None
 print("SCREEN", t)
 key("\r")
-pump(2)
+# until the installer has closed the terminal
+end = time.time() + 20
+while more(end):
+    pass
 _, status = os.waitpid(pid, 0)
 print("EXIT", os.waitstatus_to_exitcode(status))
 tail = raw[-400:]

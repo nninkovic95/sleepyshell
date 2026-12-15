@@ -11,14 +11,15 @@ Scope {
     property var r: ({ addError: "", ask: null, stagedAfterAsk: false, stagedAfterYes: true, writeError: "" })
     property int step: 0
 
-    Timer {
-        running: true
-        interval: 2000
-        onTriggered: {
-            h.r.addError = Keybinds.add("SUPER + F9", "notify-send harness");
-            h.step = 1;
-            Keybinds.apply();
-        }
+    readonly property bool ready: HyprConfig.ready
+    onReadyChanged: if (ready) Qt.callLater(begin)
+    Component.onCompleted: if (ready) Qt.callLater(begin)
+    function begin() {
+        if (h.step !== 0)
+            return;
+        h.r.addError = Keybinds.add("SUPER + F9", "notify-send harness");
+        h.step = 1;
+        Keybinds.apply();
     }
 
     Connections {
@@ -44,18 +45,12 @@ Scope {
     function finish() {
         h.step = 3;
         console.log("RESULT " + JSON.stringify(h.r));
-        quit.start();
+        Qt.callLater(() => Qt.exit(0));
     }
 
     Timer {
         running: true
         interval: 20000
         onTriggered: if (h.step !== 3) h.finish()
-    }
-
-    Timer {
-        id: quit
-        interval: 500
-        onTriggered: Qt.exit(0)
     }
 }

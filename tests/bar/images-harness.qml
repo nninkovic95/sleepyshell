@@ -1,7 +1,8 @@
 // Harness of tests/bar/local-images.sh, copied into the root of the tree under test and run there with
 // `qs -p` on the offscreen platform (nothing is drawn on a real screen). It holds the tree's real notification
 // cards, toasts and tray, plus one control image pointed at the request counter (it must be fetched: proof that a
-// fetch would be seen). Once every expected notification and tray item is in and the images had time to load, it
+// fetch would be seen). Once every expected notification and tray item is in and no image is loading any more (an
+// image that asks the network stays in loading until the counter has answered, so its request is counted by then), it
 // prints one line "RESULT <json>" and quits; after 25 s it prints what it has.
 // Environment: T3_PORT (the counter), T3_NOTIFS and T3_TRAY (how many to wait for), T3_NAME (an icon the theme has),
 // T3_PIC (a local PNG).
@@ -96,25 +97,41 @@ Scope {
         const trays = SystemTray.items.values.map(it => ({ id: it.id, raw: String(it.icon), src: tray.iconSource(it.icon),
             icon: shown[it.id]?.icon ?? null, glyph: shown[it.id]?.glyph ?? null }));
         console.log("RESULT " + JSON.stringify({ control: control.status, units: h.units(), cards: cards, tray: trays }));
-        quit.start();
+        Qt.callLater(Qt.exit, 0);
     }
 
-    onReadyChanged: if (ready) settle.start()
-
-    Timer {
-        id: settle
-        interval: 3000
-        onTriggered: h.report()
+    // the first image in the window that is still loading
+    function loading(obj) {
+        if (obj.status === Image.Loading && obj.source !== undefined && obj.statusChanged)
+            return obj;
+        for (const c of obj.children) {
+            const r = h.loading(c);
+            if (r)
+                return r;
+        }
+        return null;
     }
+
+    // report once nothing loads; until then ask again when the image found has its answer
+    function settled() {
+        const img = h.loading(column);
+        if (!img) {
+            h.report();
+            return;
+        }
+        const again = () => {
+            img.statusChanged.disconnect(again);
+            Qt.callLater(h.settled);
+        };
+        img.statusChanged.connect(again);
+    }
+
+    onReadyChanged: if (ready) Qt.callLater(h.settled)
+
     Timer {
         running: true
         interval: 25000
         onTriggered: h.report()
-    }
-    Timer {
-        id: quit
-        interval: 200
-        onTriggered: Qt.exit(0)
     }
 
     FloatingWindow {
@@ -122,6 +139,7 @@ Scope {
         implicitHeight: 1800
 
         Column {
+            id: column
             width: 500
 
             Image {

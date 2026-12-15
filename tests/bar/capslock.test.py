@@ -14,7 +14,7 @@ led.write_text("1\n")
 s = Shell.launch(sys.argv[1], "shell.qml", name="bar", env={"SLEEPYSHELL_TEST_LEDS": str(RUN / "leds")})
 indicator = lambda: bool([e for e in s.find(type="CapsIndicator")])
 
-check(s.wait(lambda: s.js("CapsLock.on") is True and indicator(), 3), "a Caps Lock already on at start shows the indicator")
+check(s.until("CapsLock.on && find({type:'CapsIndicator'}).length > 0", 3), "a Caps Lock already on at start shows the indicator")
 check(s.js("OsdState.capsLast") is not True or s.js("OsdState.shown") is not True, "and does not flash at start")
 
 off = s.seen("!CapsLock.on && !find({type: 'CapsIndicator'}).length", lambda: led.write_text("0\n"))

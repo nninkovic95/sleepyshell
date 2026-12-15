@@ -19,7 +19,7 @@ Scope {
         return "[hotkey]\nkey = \"SCROLLLOCK\"\n\n[whisper]\n" + lang + "\n\n[output.notification]\non_recording_start = false\n";
     }
 
-    // each step: { name, run: function }, and the answer is read 600 ms after it
+    // each step: { name, run: function }, read the answer when the service consumes the new source
     readonly property var steps: [
         { name: "off", run: () => { VoxtypeLang.path = h.file; VoxtypeLang.active = false; w.atomicWrites = true; w.setText(h.body('language = "sr"')); } },
         { name: "on", run: () => { VoxtypeLang.active = true; } },
@@ -51,24 +51,29 @@ Scope {
         id: w
         path: h.file
         printErrors: false
+        onSaved: if (!VoxtypeLang.active) Qt.callLater(h.advance)
     }
 
-    Timer {
-        id: tick
-        interval: 600
-        repeat: true
-        running: true
-        onTriggered: {
-            if (h.at >= 0)
-                h.results.push({ name: h.steps[h.at].name, language: VoxtypeLang.language });
-            h.at++;
-            if (h.at >= h.steps.length) {
-                tick.stop();
-                console.log("RESULT " + JSON.stringify(h.results));
-                Qt.exit(0);
-                return;
-            }
-            h.steps[h.at].run();
+    // Different inputs can yield the same language. The source still changes on every
+    // active step. While the service is off, only the writer sees the save.
+    Connections {
+        target: VoxtypeLang
+        function onSourceChanged() {
+            if (h.at >= 0 && (VoxtypeLang.active || h.steps[h.at].name === "off-again"))
+                Qt.callLater(h.advance);
         }
+    }
+
+    Component.onCompleted: Qt.callLater(advance)
+    function advance() {
+        if (h.at >= 0)
+            h.results.push({ name: h.steps[h.at].name, language: VoxtypeLang.language });
+        h.at++;
+        if (h.at === h.steps.length) {
+            console.log("RESULT " + JSON.stringify(h.results));
+            Qt.exit(0);
+            return;
+        }
+        h.steps[h.at].run();
     }
 }

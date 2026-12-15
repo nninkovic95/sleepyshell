@@ -21,14 +21,14 @@ ours() {
 pids=$(ours)
 n=$(echo "$pids" | grep -c . || true)
 [ -n "$pids" ] && kill $pids 2>/dev/null
-for _ in $(seq 20); do
-    [ -z "$(ours)" ] && break
-    sleep 0.2
+end=$((SECONDS + 4))
+while left=$(ours); [ -n "$left" ] && [ "$SECONDS" -lt "$end" ]; do
+    python3 -I "$KIT/common/wait_for.py" --timeout 4 exit $left
 done
 left=$(ours)
 if [ -n "$left" ]; then
     kill -9 $left 2>/dev/null
-    sleep 0.3
+    python3 -I "$KIT/common/wait_for.py" --timeout 2 exit $left
     left=$(ours)
 fi
 

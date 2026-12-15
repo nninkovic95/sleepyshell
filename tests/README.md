@@ -279,6 +279,25 @@ in the default suite. Keep helpers and stand-ins outside the discovery patterns.
 7. **A visual check**: `compare(shot(...), "<name>")`, then `--update-refs`, look at the candidate, copy
    it to `refs/`.
 
+## Synchronizing a test
+
+Use the event that starts or finishes the action. Register the listener before the
+action if the event could come and go in the same turn of the QML event loop.
+
+- `s.told(target, signal, value, action)` connects before the action and returns
+  the value after the signal handlers run. Use it for a press, release or reply.
+- `s.until("win.tab === 'centre'")` sends one request. A QML binding tracks the
+  properties in the expression. A clock read such as `Date.now()` has no change
+  signal. Use `s.wait_visible` and `s.wait_gone` for items entering or leaving the UI.
+- For motion, start the recorder before the input. Check the opening or closing
+  state and its final progress before stopping the recorder. Use `s.seen` for a
+  transient frame and `s.still` for layout settling.
+- Use `s.command_event` or `s.file_event` for a stand-in's log or a saved file.
+  The kernel reports changes through inotify. Use process exit for shutdown.
+
+Timeouts bound a missing event. Reserve timed observations for tests of elapsed
+time itself, such as the number of frames an idle window draws per second.
+
 ## Gotchas when writing or running tests
 
 - **Detect a Rectangle by `border` + `radius`, never `gradient`.** `gradient` reads `undefined` on a

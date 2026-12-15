@@ -11,10 +11,7 @@ case "$me" in a) other=b ;; *) other=a ;; esac
 [ -d "${JOBS_PROBE:-}" ] || { echo "FAIL JOBS_PROBE is not a folder"; exit 1; }
 touch "$JOBS_PROBE/$me"
 echo "PASS $me started"
-for _ in $(seq 40); do
-    [ -e "$JOBS_PROBE/$other" ] && break
-    sleep 0.1
-done
+python3 -I "$(dirname "$(readlink -f "$0")")/../../common/wait_for.py" --timeout 4 file "$JOBS_PROBE/$other"
 echo "PASS $me waited"
 if [ -e "$JOBS_PROBE/$other" ]; then
     echo "PASS $me ran while $other ran"

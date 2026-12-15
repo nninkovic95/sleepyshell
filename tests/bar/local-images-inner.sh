@@ -17,7 +17,7 @@ export QT_QPA_PLATFORMTHEME=gtk3
 trap 'kill $(jobs -p) 2>/dev/null; ui_stop' EXIT
 
 python3 -I "$B/hits_server.py" "$D/hits" "$D/port" &
-for _ in $(seq 50); do [ -s "$D/port" ] && [ -S "$D/bus" ] && break; sleep 0.1; done
+python3 -I "$KIT/common/wait_for.py" filled "$D/port" "$D/bus"
 [ -s "$D/port" ] && [ -S "$D/bus" ] || { echo "inner: the bus or the counter did not start"; exit 1; }
 PORT=$(cat "$D/port")
 U="http://127.0.0.1:$PORT"
@@ -35,12 +35,8 @@ qs -p "$D/shell/images-harness.qml" >"$D/qs.log" 2>&1 &
 QS=$!
 
 # the harness owns both names once its notification server and tray watcher are up
-for _ in $(seq 150); do
-    names=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-        --method org.freedesktop.DBus.ListNames 2>/dev/null)
-    case "$names" in *"'org.freedesktop.Notifications'"*) case "$names" in *StatusNotifierWatcher*) break ;; esac ;; esac
-    sleep 0.1
-done
+gdbus wait --session --timeout 15 org.freedesktop.Notifications
+gdbus wait --session --timeout 15 org.kde.StatusNotifierWatcher
 
 python3 -I "$B/sni_item.py" remote-name "$U/trayA.png" "" >"$D/sni-a.log" 2>&1 &
 python3 -I "$B/sni_item.py" remote-path sleepyshell-test-no-such-icon "$U/themes" >"$D/sni-b.log" 2>&1 &
@@ -64,5 +60,10 @@ notify "unknown theme name" "" "{'image-path': <'sleepyshell-test-no-such-icon'>
 notify "local file url image" "" "{'image-path': <'file://$D/pic.png'>}"
 
 wait "$QS"
-# a late fetch would still land in the counter
-sleep 1
+# the harness has ended, so it fetches no more. The counter takes connections in order: once it has logged this last one,
+# all the harness made are logged. Its own line is taken out again
+python3 -I -c 'import socket, sys
+c = socket.create_connection(("127.0.0.1", int(sys.argv[1])), 10)
+c.sendall(b"GET /last HTTP/1.0\r\n\r\n")
+c.recv(100)' "$PORT"
+python3 -I "$KIT/common/wait_for.py" line "$D/hits" '^/last$' && sed -i '\|^/last$|d' "$D/hits"

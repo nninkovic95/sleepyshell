@@ -7,31 +7,45 @@ and pam_faillock are never asked).
   - the on-screen Enter sends a wrong password to PAM once and the lock stays;
   - the right password, clicked in, unlocks and the lock's process ends with 0."""
 import sys
-from ui import Shell, check, done, pam_stack
+from ui import Shell, Input, check, done, pam_stack
 
 PASSWORD = "Sk7!x"
 pam = pam_stack(PASSWORD)
 calls = lambda: len((pam / "calls").read_text().splitlines()) if (pam / "calls").exists() else 0
 s = Shell.launch(sys.argv[1], "sleepylock.qml", name="lock", pam=pam)
-s.wait(lambda: [w for w in s.windows() if w["kind"] == "lock" and w["visible"]])
+s.until("((a) => a.length && a)(scan().wins.map(w => w.info).filter(w => w.kind === 'lock' && w.visible))")
 
-key = lambda name: s.click(objectName="osk-key-" + name)
+WINDOW = "scan().wins.find(w => w.info.kind === 'lock' && w.info.visible).obj.contentItem.Window.window"
+
+
+def key(name):
+    s.tap_key(name)
+    if name == "symbols":
+        # Switching pages rebuilds the rows. The new keys have their final
+        # coordinates once Qt has presented the layout.
+        check(s.told(WINDOW, "frameSwapped", "true", lambda: s.js(WINDOW + ".update()")),
+              "the keyboard has drawn the new page")
+
+
 check(not s.visible(objectName="osk-key-k"), "the keyboard starts closed")
-toggle = s.wait(lambda: s.find(objectName="osk-toggle"))
+toggle = s.until("find({objectName:'osk-toggle'}).length > 0")
 check(bool(toggle), "a keyboard button shows under the field")
 s.click(objectName="osk-toggle")
-check(s.wait_visible(objectName="osk-key-k", timeout=3), "the button opens the keyboard")
+check(s.until("find({objectName:'osk-key-k'}).length > 0", 3), "the button opens the keyboard")
 
 # a wrong one first: "k", then a stray "z" taken back with Backspace
 for k in ("k", "z", "backspace", "enter"):
     key(k)
-check(s.wait_visible(text="Wrong password"), "the on-screen Enter sends the typed text and a wrong one is refused")
+check(s.until("find({text:'Wrong password'}).length > 0"), "the on-screen Enter sends the typed text and a wrong one is refused")
 check(calls() == 1 and s.proc.poll() is None, "one check, and the lock stays", f"{calls()} checks")
 
 # Shift is one-shot: S then k; the symbols page for 7 and !, back to letters for x
-for k in ("shift", "s", "k", "symbols", "7", "!", "symbols", "x", "enter"):
+for k in ("shift", "s", "k", "symbols", "7", "!", "symbols", "x"):
     key(k)
-check(s.wait(lambda: s.proc.poll() is not None, 10) and s.proc.returncode == 0, "the right password clicked in unlocks",
+# Successful Enter tears down the driver. Process exit acknowledges the release.
+s.key_down("enter")
+Input.send("release", "left")
+check(s.exited(10) and s.proc.returncode == 0, "the right password clicked in unlocks",
       f"exit {s.proc.poll()}, {calls()} checks")
 check(calls() == 2, "exactly one more check", f"{calls()} checks")
 errs = [e for e in s.errors() if "dbus" not in e.lower()]

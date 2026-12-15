@@ -36,7 +36,7 @@ jobs:
         run: bash .github/scripts/kit-machine.sh start
       - name: Compile the checked-out commit
         run: bash .github/scripts/kit-machine.sh run bash tests/common/compile.sh .
-      # Twenty workers on 4 processor threads (trial): finds the machine's limit. Ten and 15 failed tests of timing and drawn frames.
+      # The kit runs timing and frame checks alone after the parallel tests.
       - name: Run the kit
         env:
           KIT_TOKEN: ${{ github.token }}
