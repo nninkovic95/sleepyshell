@@ -20,6 +20,10 @@ trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
 copy_tree "$TREE" "$D/s"
 rm -f "$D"/s/sleepysettings.toml* "$D"/s/settings.json*
+# Expose the service's config reader only in the run copy.
+sed -i '/^    id: root$/a\    readonly property alias testReader: kitReader
+    /path: root.active ? root.path/i\        id: kitReader
+' "$D/s/services/VoxtypeLang.qml"
 cp "$KIT/settings/voxtype-lang-harness.qml" "$D/s/"
 
 timeout 60 bash "$KIT/common/sandbox.sh" "$D" env VT_FILE="$D/voxtype.toml" VT_GONE="$D/not-there.toml" QT_QPA_PLATFORM=offscreen \

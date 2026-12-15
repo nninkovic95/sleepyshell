@@ -20,6 +20,18 @@ Scope {
         + " lang=" + VoxtypeLang.language + " script=" + VoxtypeLang.hasScript + ";"
     onStateChanged: console.log("STATE " + h.state)
 
+    Connections {
+        target: VoxtypeLang.testScript
+        function onLoadFailed() {
+            if (h.phase === 6 && target.path === VoxtypeLang.script)
+                console.log("SCRIPT removed;");
+        }
+        function onLoaded() {
+            if (h.phase === 7 && target.path === VoxtypeLang.script)
+                console.log("SCRIPT restored;");
+        }
+    }
+
     // the switches each phase stages (undefined: leave them)
     readonly property var staging: ({
             "1": { trayVoxtypeLang: true },

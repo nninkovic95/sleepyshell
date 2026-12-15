@@ -35,9 +35,9 @@ WAIT=$KIT/common/wait_for.py
 reach() {
     local state=$1 seen
     shift
-    seen=$(grep -c "STATE $state;" "$D/qs.log")
+    seen=$(grep -c "$state;" "$D/qs.log")
     "$@"
-    python3 -I "$WAIT" --timeout 15 --while "$QS" line "$D/qs.log" "STATE $state;" "$((seen + 1))" ||
+    python3 -I "$WAIT" --timeout 15 --while "$QS" line "$D/qs.log" "$state;" "$((seen + 1))" ||
         echo "inner: the tray did not reach $state" >>"$D/inner.log"
 }
 
@@ -59,25 +59,25 @@ phase() {
 }
 
 both() { start_item voxtype "$D/sni-voxtype-1.log"; VOX=$ITEM_PID; start_item other-app "$D/sni-other.log"; }
-reach "items=other-app,voxtype lang=sr script=true" both
+reach "STATE items=other-app,voxtype lang=sr script=true" both
 phase 0 # both switches off, as shipped: the file says sr and nothing shows
 phase 1 # the badge switched on: SR
-reach "items=other-app,voxtype lang=en script=true" config en
+reach "STATE items=other-app,voxtype lang=en script=true" config en
 phase 2 # the file rewritten: EN
 # Voxtype restarts after `voxtype config set`: its item goes and a new one registers, the file says sr again
-reach "items=other-app lang=en script=false" stop_item "$VOX"
-reach "items=other-app lang=sr script=false" config sr
-reach "items=other-app,voxtype lang=sr script=true" start_item voxtype "$D/sni-voxtype-2.log"
+reach "STATE items=other-app lang=en script=false" stop_item "$VOX"
+reach "STATE items=other-app lang=sr script=false" config sr
+reach "STATE items=other-app,voxtype lang=sr script=true" start_item voxtype "$D/sni-voxtype-2.log"
 phase 3 # the item registered again keeps its badge: SR
 phase 4 # the tint switched on
 phase 5 # both off again
 phase 6 # picking the language already set runs nothing, the other one runs the switch script once
-reach "items=other-app,voxtype lang=sr script=false" rm "$HOME/.config/voxtype/ptt.py"
+reach "SCRIPT removed" rm "$HOME/.config/voxtype/ptt.py"
 phase 7 # the switch script gone: no language rows
 script_back() { echo "# stand-in" >"$HOME/.config/voxtype/ptt.py"; }
-reach "items=other-app,voxtype lang=sr script=true" script_back
+reach "SCRIPT restored" script_back
 phase 8 # the script back: the rows are back
-reach "items=other-app,voxtype lang= script=true" config_nolang
+reach "STATE items=other-app,voxtype lang= script=true" config_nolang
 phase 9 # the language cannot be read: no rows
 echo 99 >"$D/phase"
 wait "$QS"

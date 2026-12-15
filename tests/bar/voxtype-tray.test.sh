@@ -22,6 +22,10 @@ trap 'bash "$KIT/common/cleanup.sh" "$D" >/dev/null' EXIT
 python3 -I "$KIT/common/guard.py" snapshot "$NAME" >/dev/null
 copy_tree "$TREE" "$D/shell"
 rm -f "$D"/shell/sleepysettings.toml* "$D"/shell/settings.json*
+# Observe the switch script's reader, including a failed load after removal.
+sed -i '/^    id: root$/a\    readonly property alias testScript: kitScript
+    /path: root.inTray ? root.script/i\        id: kitScript
+' "$D/shell/services/VoxtypeLang.qml"
 cp "$KIT/bar/voxtype-tray-harness.qml" "$D/shell/"
 
 timeout 120 bash "$KIT/common/sandbox.sh" "$D" bash "$KIT/bar/voxtype-tray-inner.sh" "$D" "$KIT/bar"
@@ -43,6 +47,7 @@ for l in log.splitlines():
         phase, rest = l.split("SNAP ", 1)[1].split(" ", 1)
         snaps[int(phase)] = {i["id"]: i for i in json.loads(rest)}
 inner = (D / "inner.log").read_text(errors="replace") if (D / "inner.log").exists() else ""
+check(not inner, "the tray reached every requested state", inner)
 check(sorted(snaps) == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], "the tray answered every phase", f"phases {sorted(snaps)} {inner} {log[-300:]}")
 
 def item(phase, id_):

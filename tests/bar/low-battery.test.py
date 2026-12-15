@@ -80,7 +80,7 @@ check(s.command_event(lambda: len(connected()) == 2, 5), "plugging in cancels it
 check(ticking is True and s.js("lowBattery.kitTicking") is False, "the countdown's timer ran and has stopped",
       f"during: {ticking}, after: {s.js('lowBattery.kitTicking')}")
 check(len(suspends()) == 1 and s.js("lowBattery.countdown") == 0, "and no second suspend", f"{calls('systemctl')}")
-check(len(critical()) == 3, "one warning for each countdown", f"{len(critical())} warnings")
+check(s.command_event(lambda: len(critical()) == 3, 5), "one warning for each countdown", f"{len(critical())} warnings")
 
 # the sandbox has no PipeWire, NetworkManager or power-profiles-daemon
 env_errors = ("dbus", "pipewire", "quickshell.network", "Network will not work", "powerprofiles")
