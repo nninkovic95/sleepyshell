@@ -15,6 +15,8 @@ RUN pacman -S --noconfirm --needed \
       qt6-base qt6-declarative qt6-svg qt6-wayland qt6-multimedia qt6-shadertools qt6-imageformats mesa gtk3 \
       ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji hicolor-icon-theme adwaita-icon-theme \
       papirus-icon-theme breeze-icons \
+      ttf-dejavu ttf-liberation ttf-opensans ttf-nerd-fonts-symbols ttf-nerd-fonts-symbols-mono ttf-0xproto-nerd \
+      ttf-cascadia-code-nerd \
       sway grim lua bubblewrap wayvnc tigervnc python-gobject python-pillow jq git procps-ng util-linux
 # a normal user whose systemd session starts with the machine, without a login
 RUN useradd -m -u "$KIT_UID" kit && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/kit

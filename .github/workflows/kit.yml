@@ -36,13 +36,13 @@ jobs:
         run: bash .github/scripts/kit-machine.sh start
       - name: Compile the checked-out commit
         run: bash .github/scripts/kit-machine.sh run bash tests/common/compile.sh .
-      # TRIAL: ten workers, to see what the machine can take. Some tests check every drawn frame, so steady beats fast.
+      # One worker per processor thread (4). With ten, tests that check timing or every drawn frame failed.
       - name: Run the kit
         env:
           KIT_TOKEN: ${{ github.token }}
         run: >-
           exec python3 -I -B .github/scripts/kit-check.py
-          bash .github/scripts/kit-machine.sh run bash tests/run.sh --jobs 10 --tree .
+          bash .github/scripts/kit-machine.sh run bash tests/run.sh --jobs 4 --tree .
       - name: Keep the images of failed visual checks
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
