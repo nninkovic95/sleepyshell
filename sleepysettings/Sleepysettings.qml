@@ -65,9 +65,14 @@ FloatingWindow {
     readonly property bool noMatches: root.query !== "" && !root.pages.some(p => root.pageFound(p))
 
     // Down or Enter in the search field: open the first tab the search finds, and hand the keys
-    // back to the window (a second Escape then clears the search, a third closes)
+    // back to the window (a second Escape then clears the search, a third closes). This is the user's choice of
+    // that tab: clearing the search later keeps it, with no way back to the tab the search came from (#58)
     function jumpToFound() {
         const p = root.listedPages.find(x => root.pageFound(x));
+        if (p) {
+            root.autoFrom = "";
+            root.autoTo = "";
+        }
         if (p && p !== root.current)
             root.leave(() => root.tab = p.key);
         keys.forceActiveFocus();
