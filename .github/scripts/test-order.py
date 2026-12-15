@@ -23,8 +23,8 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(order.order(NAMES, {"bar/b": 5, "lock/a": 90}), [4, 1, 0, 3, 2])
 
     def test_look_tests_first(self):
-        names = ["bar/a.test.py", "bar/look.test.py", "bar/osk-look.test.py", "settings/look.test.py"]
-        self.assertEqual(order.order(names, {"bar/a.test.py": 90, "bar/osk-look.test.py": 14}), [2, 3, 1, 0])
+        names = ["bar/a.test.py", "bar/look.test.py", "bar/x-look.test.py", "settings/look.test.py"]
+        self.assertEqual(order.order(names, {"bar/a.test.py": 90, "bar/x-look.test.py": 14}), [2, 3, 1, 0])
 
     def test_every_place_once_even_for_a_name_given_twice(self):
         self.assertEqual(sorted(order.order(["bar/a", "bar/a", "keys/a"], {"bar/a": 3})), [0, 1, 2])
