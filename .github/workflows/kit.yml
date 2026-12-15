@@ -11,7 +11,7 @@ on:
 permissions: {}
 
 jobs:
-  # Runs unmerged code on a GitHub machine that is deleted after the job, in Arch Linux with a real user manager.
+  # Runs unmerged code on a GitHub machine that is deleted after the job, in CachyOS with a real user manager.
   # Only branches of this repository, never a fork's.
   full-kit:
     if: >-
@@ -32,7 +32,7 @@ jobs:
         with:
           ref: ${{ env.KIT_SHA }}
           persist-credentials: false
-      - name: Start the Arch machine
+      - name: Start the CachyOS machine
         run: bash .github/scripts/kit-machine.sh start
       - name: Compile the checked-out commit
         run: bash .github/scripts/kit-machine.sh run bash tests/common/compile.sh .

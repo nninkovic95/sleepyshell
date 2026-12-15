@@ -1,16 +1,11 @@
-# The machine the full kit runs on in CI: Arch Linux with systemd, set up like a desktop that runs the shell.
-# Started by .github/scripts/kit-machine.sh. Packages come from one Arch Linux Archive day, so a run does not change
-# when Arch does; moving the day is a deliberate change, made together with the versions kit-machine.sh checks.
-FROM archlinux:base
-ARG ARCHIVE_DAY KIT_UID
-# The package lists come from the archive (Server). The packages come from a normal mirror first (CacheServer), and from
-# the archive only when the mirror no longer has that version: the archive often stalls on large files, and its file of
-# aml 1.0.0-1 is an older build than its list names. Pacman checks every signature either way.
-RUN printf '%s\n' 'CacheServer = https://geo.mirror.pkgbuild.com/$repo/os/$arch' \
-      "Server = https://archive.archlinux.org/repos/$ARCHIVE_DAY/\$repo/os/\$arch" >/etc/pacman.d/mirrorlist \
- # the image leaves out locales; a desktop has them
- && sed -i '/^NoExtract/d' /etc/pacman.conf \
- && pacman -Syyuu --noconfirm \
+# The machine the full kit runs on in CI: CachyOS with systemd, set up like a desktop that runs the shell.
+# Started by .github/scripts/kit-machine.sh. v3, not v4: GitHub does not promise a processor with AVX-512.
+# Packages are the newest ones from the image's own mirrors; kit-machine.sh stops the run when one that matters moved.
+FROM cachyos/cachyos-v3:latest
+ARG KIT_UID
+# the image may leave out locales; a desktop has them
+RUN sed -i '/^NoExtract/d' /etc/pacman.conf \
+ && pacman -Syu --noconfirm \
  && pacman -S --noconfirm glibc \
  && echo 'en_US.UTF-8 UTF-8' >/etc/locale.gen && locale-gen
 # 1: the shell and what it uses. 2: Qt and drawing. 3: fonts and icons. 4: what the kit itself needs.

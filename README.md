@@ -583,9 +583,9 @@ To run it on a pull request, add the label `run-kit`. After new commits, remove 
 Only branches of this repository can run it, never forks. The check **Kit** shows the progress on the
 pull request, for example `21/69, 0 failed, 0:48`, and at the end a table of the tests.
 
-The job runs on a GitHub-hosted machine that is deleted afterwards, in an Arch Linux container with systemd and
-a normal user's session. The packages come from one fixed day of the Arch Linux Archive, set in
-`.github/scripts/kit-machine.sh`. It runs code that is not merged yet: set Actions to require approval for
+The job runs on a GitHub-hosted machine that is deleted afterwards, in a CachyOS container with systemd and a
+normal user's session. It installs the newest packages and stops when Quickshell, sway or Qt has another version
+than `.github/scripts/kit-machine.sh` names. It runs code that is not merged yet: set Actions to require approval for
 workflow runs from all outside contributors.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
