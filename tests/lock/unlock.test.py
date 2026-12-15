@@ -5,7 +5,9 @@ never asked; ui.pam_stack, prepare.py --pam).
   - Enter and Escape on an empty field never reach PAM, and the lock stays;
   - a wrong test password is refused with "Wrong password", the lock stays;
   - the right test password unlocks, and the lock's process ends with 0."""
+import json
 import sys
+from pathlib import Path
 from ui import Shell, Input, check, done, pam_stack
 
 pam = pam_stack("sleepytest-pass")
@@ -14,6 +16,23 @@ s = Shell.launch(sys.argv[1], "sleepylock.qml", name="lock", pam=pam)
 surface = s.until("scan().wins.some(w => w.info.kind === 'lock' && w.info.visible"
                   " && w.info.width === 2560 && w.info.height === 1440)")
 check(surface, "the lock takes the session and covers the screen", str(s.windows()))
+
+
+def stuck():
+    """Where a lock that did not open stands: what it says itself, and its child processes (Quickshell runs each password
+    check in one) with their state, what the kernel has them waiting for, and their threads."""
+    said = s.js(f"({{checking: {LOCK}.unlockInProgress, failed: {LOCK}.showFailure, typed: {FIELD}.text.length}})")
+    rows = []
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            name, rest = (d / "stat").read_text().split("(", 1)[1].rsplit(")", 1)
+            state, parent = rest.split()[:2]
+            if int(parent) == s.proc.pid:
+                rows.append(f"{name} {state} waits in {(d / 'wchan').read_text() or '?'}, {len(list((d / 'task').iterdir()))} thread(s)")
+        except (OSError, ValueError, IndexError):
+            continue
+    return f"{json.dumps(said)}, children: {rows}"
+
 
 # the password field on the lock's screen, read in the shell
 FIELD = "scan().items.map(i => i.obj).find(o => String(o).startsWith('QQuickTextInput'))"
@@ -45,7 +64,7 @@ Input.type("sleepytest-pass")
 check(s.until(f"{FIELD}.text === 'sleepytest-pass'"), "the correct test password reaches the field")
 Input.key("enter")
 check(s.exited(10) and s.proc.returncode == 0, "the right password unlocks and the lock ends with 0",
-      f"exit {s.proc.poll()}")
+      f"exit {s.proc.poll()}" + ("" if s.proc.poll() is not None else f", {stuck()}"))
 check(calls() == 2, "exactly one more check", f"{calls()} checks")
 errs = [e for e in s.errors() if "dbus" not in e.lower()]
 check(not errs, "no QML errors", "; ".join(errs[:3]))

@@ -1,14 +1,20 @@
-# The full kit: on every push to dev, and on a pull request when it gets the label run-kit.
+# The full kit: on every pull request into dev, and on every push to dev. The branch rule of dev asks for the check
+# "Kit", so a Two-way door PR with auto-merge on is merged by GitHub once all four parts passed.
 name: Kit
 
 on:
   push:
-    branches: [dev, kit-hosted] # TRIAL: kit-hosted goes before this is merged
+    branches: [dev]
   pull_request:
-    types: [labeled]
+    branches: [dev]
   workflow_dispatch:
 
 permissions: {}
+
+# a new push to a pull request replaces the run of the push before it
+concurrency:
+  group: kit-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   # Runs unmerged code on a GitHub machine that is deleted after the job, in CachyOS with a real user manager.
@@ -16,9 +22,8 @@ jobs:
   full-kit:
     if: >-
       github.event_name == 'pull_request'
-      && github.event.label.name == 'run-kit'
       && github.event.pull_request.head.repo.full_name == github.repository
-      || github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/kit-hosted')
+      || github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # Each part of the kit has a machine of its own; every part runs to its end, so one run shows every failure.
