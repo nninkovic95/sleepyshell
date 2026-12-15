@@ -57,12 +57,21 @@ for a in "${args[@]}"; do
     if [ -f "$KIT/$a" ]; then
         tests+=("$a")
     elif [ -d "$KIT/$a" ]; then
-        while IFS= read -r t; do tests+=("${t#"$KIT"/}"); done < <(find "$KIT/$a" -maxdepth 1 -name '*.test.sh' -o -maxdepth 1 -name '*.test.py' | sort)
+        while IFS= read -r t; do tests+=("${t#"$KIT"/}"); done < <(find "$KIT/$a" -maxdepth 1 \( -name '*.test.sh' -o -name '*.test.py' \) | sort)
     else
         echo "run: no test or area $a"
         exit 2
     fi
 done
+
+# Preflight. Ratchet (retro 2026-12-14): next session, check that a sandboxed run stops here with these two lines,
+# not with a FAIL for every test. The kit needs a writable run folder and user namespaces for bwrap; an agent's
+# sandbox gives neither.
+if ! mkdir -p "$RUN" 2>/dev/null || [ ! -w "$RUN" ] || ! bwrap --unshare-user --ro-bind / / true 2>/dev/null; then
+    echo "run: the kit cannot run here: no writable $RUN, or no user namespaces for bwrap"
+    echo "run: an agent's sandbox blocks both; run the kit in a normal terminal"
+    exit 2
+fi
 
 if [ "$SELFTEST" = 1 ]; then
     echo "== selftest"

@@ -81,7 +81,10 @@ RowLayout {
     readonly property string searchText: Settings.norm(row.label + " " + row.info.replace(/<[^>]*>/g, "") + " " + row.tags + " " + row.hint + " " + row.describe + " " + row.extraSearch + " " + row.sectionTitle)
     readonly property bool searchHit: !row.page || row.page.query === "" || Settings.searchMatch(row.searchText, row.page.query)
 
-    // a row the search does not find is hidden (a row's own `visible` comes back when the search is empty again)
+    // a row the search does not find is hidden (a row's own `visible` comes back when the search is empty again).
+    // `visible` is always a binding, this one or the row's own: a Binding restores a plain value as it read it, and a
+    // row on a hidden tab reads false, so a search typed on another tab left it hidden for good (#58)
+    visible: row.searchHit
     Binding {
         target: row
         property: "visible"
