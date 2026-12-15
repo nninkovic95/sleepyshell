@@ -40,9 +40,20 @@ world() {
     printf '%s\n' "bash explicit repo" "systemd explicit repo" "util-linux explicit repo" "glib2 explicit repo" \
         "fontconfig explicit repo" "pciutils explicit repo" "xdg-utils explicit repo" "python explicit repo" >"$S/stub/installed"
     : >"$S/stub/calls.log"
-    # fonts: only /usr/share/fonts and the world's own home, whatever this machine has installed elsewhere; the clocks'
-    # font comes from a stand-in archive (three dummy files) with its checksum, never from the network
-    printf '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig><dir>/usr/share/fonts</dir><dir prefix="xdg">fonts</dir><cachedir>%s/fc-cache</cachedir></fontconfig>\n' "$S" >"$S/fonts.conf"
+    # The host can already provide IBM 3270. Exercise the archive checks even then.
+    # The installer's file check still sees the three files it installed on a second run.
+    cat >"$S/fonts.conf" <<EOF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+    <dir>/usr/share/fonts</dir>
+    <dir prefix="xdg">fonts</dir>
+    <cachedir>$S/fc-cache</cachedir>
+    <selectfont><rejectfont>
+        <pattern><patelt name="family"><string>IBM 3270</string></patelt></pattern>
+    </rejectfont></selectfont>
+</fontconfig>
+EOF
     python3 -I -c 'import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], "w") as z:
     for n in ("3270-Regular.ttf", "3270SemiCondensed-Regular.ttf", "3270Condensed-Regular.ttf", "README.md"):

@@ -4,7 +4,7 @@
 #
 # Runs run.sh itself on the two stand-ins in fixtures/jobs/, which pass only when they run at the same time and print
 # with a pause between their lines. Checks: with --jobs 2 both pass and no line lands under the other test's header;
-# without --jobs they run one after another; the counts and the summary keep their order; --jobs 0 is refused; --twice
+# by default they overlap and with -j 1 they run one after another. Counts and summary keep their order. --twice
 # falls back to one test at a time; a test gets SIGINT, in a process group apart from run.sh (#118); a TERM ends the
 # run at once and leaves no test running. Then it starts a stand-in process for each of two run folders, RUN/jobsprobe-PID-1
 # and RUN/jobsprobe-PID-12 (one name starts with the other), cleans up the first and checks that the second lives on.
@@ -44,12 +44,20 @@ check "--jobs 2: the summary lists the tests in run order" test -n "$sa" -a -n "
 tot=$(lines '^2 tests, 0 failed$')
 check "--jobs 2: the totals stay the last line" test -n "$tot" -a "$tot" = "$(printf '%s\n' "$out" | wc -l)"
 
+mkdir "$P/default"
+out=$(JOBS_PROBE=$P/default bash "$KIT/run.sh" --no-selftest --tree "$TREE" "$A" "$B" 2>&1)
+check "the default overlaps independent tests" test -n "$(lines '^2 tests, 0 failed$')"
+
 # one at a time: the stand-ins do not meet, so the check above means something
 mkdir "$P/one"
-out=$(JOBS_PROBE=$P/one bash "$KIT/run.sh" --no-selftest --tree "$TREE" "$A" "$B" 2>&1)
-check "without --jobs: the stand-ins run one after another" test -n "$(lines '^FAIL a never saw b running$')"
+out=$(JOBS_PROBE=$P/one bash "$KIT/run.sh" --no-selftest -j 1 --tree "$TREE" "$A" "$B" 2>&1)
+check "-j 1: the stand-ins run one after another" test -n "$(lines '^FAIL a never saw b running$')"
 
 # refused and fallback
+bash "$KIT/run.sh" --no-selftest "$A" --jobs >/dev/null 2>&1
+check "a missing job count is refused" test "$?" = 2
+out=$(bash "$KIT/run.sh" --no-selftest --jobs 2 --watch kit/no-such.test.sh 2>&1)
+check "--watch keeps one viewer" test -n "$(lines '^run: --twice and --watch run one test at a time; --jobs 2 is ignored$')"
 out=$(bash "$KIT/run.sh" --no-selftest --jobs 0 "$A" 2>&1)
 r=$?
 check "--jobs 0 is refused (exit 2)" test "$r" = 2 -a -n "$(lines '^run: --jobs needs a number of 1 or more$')"

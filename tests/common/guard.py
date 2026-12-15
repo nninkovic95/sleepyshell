@@ -45,12 +45,17 @@ def sums():
         if t.is_file():
             out[str(t)] = digest(t)
         elif t.is_dir():
-            for p in sorted(t.rglob("*")):
-                rel = p.relative_to(t)
-                if len(rel.parts) == 1 and rel.name in REPO_FILES:
-                    continue
-                if p.is_file() and not p.is_symlink() and not (SKIP_DIRS & set(rel.parts)):
-                    out[str(p)] = digest(p)
+            # Prune before descending. In particular, concurrent sandboxes, cached
+            # runs and Git objects must never add work to another test's guard.
+            for root, dirs, files in os.walk(t):
+                dirs[:] = [name for name in dirs if name not in SKIP_DIRS]
+                folder = Path(root)
+                for name in files:
+                    if name in SKIP_DIRS or (folder == t and name in REPO_FILES):
+                        continue
+                    p = folder / name
+                    if not p.is_symlink() and p.is_file():
+                        out[str(p)] = digest(p)
     return out
 
 

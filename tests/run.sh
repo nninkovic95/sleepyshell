@@ -8,7 +8,7 @@
 #   --watch        share the private test screen live and view-only in a VNC viewer on the desktop (wayvnc on a Unix
 #                  socket in the run folder; the viewer gets no input in and the sandbox no network out)
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
-#   --jobs N, -j N run N tests at a time (default 1); each keeps its own sandbox and run folder, and its lines are
+#   --jobs N, -j N run N tests at a time (default 4); each keeps its own sandbox and run folder, and its lines are
 #                  printed as one block when it ends. --twice and --watch run one test at a time and ignore it
 #   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
@@ -16,19 +16,20 @@
 #
 # A test is <area>/<name>.test.sh (a script that prints PASS/FAIL lines and exits 1 on a failure) or <area>/<name>.test.py
 # (a whole-window test run through common/ui/run-ui.sh). Every other file in an area folder is a helper. Prints each
-# test's PASS/FAIL lines under a header with its place in the run ("== [n/N] area/name"), a line after each test with
-# the tests done so far ("-- n of N done: k ok, f failed"), then one summary line per test, in run order, and the
+# test's PASS/FAIL lines under a header with its place in the run ("== [n/N] area/name"), a progress bar in a terminal or
+# one progress line per test in logs and CI, then one summary line per test in selection order and the
 # totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/common/env.sh"
 AREAS=(settings keys bar lock kit install)
-TWICE=0 SELFTEST=1 TREE= JOBS=1
+started=$SECONDS
+TWICE=0 SELFTEST=1 TREE= JOBS=
 args=()
 next=
 for a in "$@"; do
     case "$next" in
         tree) TREE=$(readlink -f "$a"); next=; continue ;;
-        jobs) JOBS=$a; next=; continue ;;
+        jobs) JOBS=${a:-0}; next=; continue ;;
     esac
     case "$a" in
         --tree) next=tree ;;
@@ -41,9 +42,19 @@ for a in "$@"; do
         *) args+=("$a") ;;
     esac
 done
-case "$JOBS" in
-    '' | *[!0-9]* | 0*) echo "run: --jobs needs a number of 1 or more"; exit 2 ;;
-esac
+if [ -n "$next" ]; then
+    echo "run: --$next needs a value"
+    exit 2
+fi
+# Keep the viewer and determinism checks serial without warning about an implicit default.
+if [ -z "$JOBS" ] && [ "$TWICE" = 0 ] && [ "${SLEEPYSHELL_WATCH:-}" != 1 ]; then
+    JOBS=4
+fi
+JOBS=${JOBS:-1}
+if ! [[ $JOBS =~ ^[1-9][0-9]{0,8}$ ]]; then
+    echo "run: --jobs needs a number of 1 or more"
+    exit 2
+fi
 if [ "$JOBS" -gt 1 ] && { [ "$TWICE" = 1 ] || [ "${SLEEPYSHELL_WATCH:-}" = 1 ]; }; then
     # --twice compares two runs of one test, --watch has one viewer: both stay one test at a time
     echo "run: --twice and --watch run one test at a time; --jobs $JOBS is ignored"
@@ -135,9 +146,38 @@ summary=()
 failed=0
 passed=0
 done_n=0
+# Only the parent writes the status line, at worker dispatch and completion.
+# Keep the existing line-oriented output for pipes, CI and basic terminals.
+interactive=0
+if [[ -t 1 && -z ${CI:-} && ${TERM:-dumb} != dumb ]]; then
+    interactive=1
+    shopt -s checkwinsize
+fi
+progress() {
+    (( interactive )) || return 0
+    local active=$1 total=${#tests[@]} elapsed=$((SECONDS - started))
+    local width=20 columns=${COLUMNS:-80} filled bar stats
+    printf -v stats '%3d%% %d/%d  %d ok  %d failed  %d running  %d:%02d' \
+        "$((100 * done_n / total))" "$done_n" "$total" "$passed" "$failed" "$active" "$((elapsed / 60))" "$((elapsed % 60))"
+    if (( columns < ${#stats} + 14 )); then
+        stats="$done_n/$total  $failed failed"
+    fi
+    (( width + ${#stats} + 4 <= columns )) || width=$((columns - ${#stats} - 4))
+    if (( width >= 5 )); then
+        filled=$((width * done_n / total))
+        printf -v bar '%*s' "$filled" ''
+        printf '[%-*s] %s' "$width" "${bar// /#}" "$stats"
+    else
+        printf '%.*s' "$((columns - 1))" "$stats"
+    fi
+}
+clear_progress() {
+    (( ! interactive )) || printf '\r\033[K'
+}
 # report I: print test I's lines (and its header, which one-at-a-time runs print before the test starts), then count it
 report() {
     local i=$1 t=${tests[$(($1 - 1))]} rc secs n_pass n_fail
+    clear_progress
     [ "$JOBS" = 1 ] || echo "== [$i/${#tests[@]}] $t"
     cat "$OUT/$i.out" 2>/dev/null
     rc=$(cat "$OUT/$i.rc" 2>/dev/null)
@@ -152,6 +192,10 @@ report() {
         failed=$((failed + 1))
     fi
     done_n=$((done_n + 1))
+    if (( interactive )); then
+        if (( done_n == ${#tests[@]} )); then progress 0; echo; fi
+        return 0
+    fi
     echo "-- $done_n of ${#tests[@]} done: $passed ok, $failed failed"
 }
 
@@ -167,6 +211,7 @@ descendants() {   # descendants PID: every process below PID
 }
 stop_run() {
     trap '' INT TERM
+    clear_progress
     local _
     for _ in 1 2; do kill -TERM $(descendants $$) 2>/dev/null; sleep 0.2; done
     wait
@@ -181,6 +226,7 @@ if [ "$JOBS" = 1 ]; then
         i=$((i + 1))
         echo "== [$i/${#tests[@]}] $t"
         run_test "$i" "$t" &   # a job, so a stop does not wait for the test to end
+        progress 1
         wait $!
         report "$i"
     done
@@ -188,14 +234,26 @@ else
     declare -A running=()   # PID of a test's job -> its place in the run
     reap() {   # wait for one job to end and report it
         local pid=
+        progress "${#running[@]}"
         wait -n -p pid "${!running[@]}"
-        [ -n "$pid" ] || return
+        [ -n "${pid:-}" ] || { echo "run: lost track of a worker" >&2; exit 1; }
         report "${running[$pid]}"
         unset "running[$pid]"
     }
-    i=0
-    for t in "${tests[@]}"; do
-        i=$((i + 1))
+    # Take one file from each area in turn, so a large area cannot delay all the others.
+    # Only numeric indices enter the queue. Names and summary order stay in tests[].
+    declare -A counts=()
+    rounds=()
+    for i in "${!tests[@]}"; do
+        area=${tests[i]%%/*}
+        round=${counts[$area]:-0}
+        rounds[round]+=" $i"
+        counts[$area]=$((round + 1))
+    done
+    read -r -a order <<<"${rounds[*]}"
+    for index in "${order[@]}"; do
+        i=$((index + 1))
+        t=${tests[index]}
         while [ "${#running[@]}" -ge "$JOBS" ]; do reap; done
         run_test "$i" "$t" &
         running[$!]=$i

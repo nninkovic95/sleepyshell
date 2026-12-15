@@ -34,7 +34,7 @@ What you can expect:
   you want it.
 - There is no bug bounty.
 
-How the code is checked before it reaches anyone, including the automated AI review, is described in the
+The checks that run on changes to the shell are described in the
 README's [Security](README.md#security) section.
 
 ## Trust model

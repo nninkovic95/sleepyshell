@@ -66,7 +66,9 @@ if check(s.js(UPD)[2] == "", "updates: pacman, paru and fakeroot are there, so t
     s.js("Popouts.byName['updates'][0].anchorItem.check(), 0")   # (the button is hidden: nothing to right-click yet)
     if check(s.wait(lambda: s.js(UPD)[0] is True, 5), "updates: with two updates pending the button shows"):
         s.call("sleepybar", "toggle", "updates")
-        s.wait(lambda: s.js(UPD)[1] is True, 2)
+        # The links exist before the animated panel accepts clicks at their coordinates.
+        ready = "Popouts.byName['updates'][0].open && Popouts.byName['updates'][0].progress === 1"
+        check(s.wait(lambda: s.js(ready) is True, 2), "updates: the dropdown finishes opening")
         # a package row has a "changes" link: the Arch page for an official repository package, the AUR page for an
         # AUR package; a package of another repository and a name pacman would not accept get none
         links = sorted(s.find(text="changes"), key=lambda e: e["y"])

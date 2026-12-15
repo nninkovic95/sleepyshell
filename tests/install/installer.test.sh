@@ -229,7 +229,10 @@ check(re.fullmatch(r"background #[0-9a-fA-F]{6}\n", kitty) is not None and kitty
       and read(bk(".config/kitty/kitty.conf")) == read(D / w / "orig-kitty.conf"),
       "existing: the theme run rewrites kitty.conf after copying it, the copy recorded", (kitty, bk(".config/kitty/kitty.conf")))
 question = o.split("== First theme run", 1)[-1].split("Every file", 1)[0]
-check("rewrite" in question and "kitty.conf" in question, "existing: the theme question names kitty.conf as rewritten", question)
+# Plain mode can wrap a long path inside the filename. Join only the line breaks and indentation.
+unwrapped = re.sub(r"\n[ \t]*", "", question)
+check("rewrite" in question and "kitty.conf" in unwrapped,
+      "existing: the theme question names kitty.conf as rewritten", question)
 check("runs commands of its own" in o and "kitty" in o.split("runs commands of its own")[1][:200], "existing: the hook is named in the question", o[-2500:])
 check("Service: NetworkManager" not in o and "iwd manages your network" in o, "existing: NetworkManager not offered beside iwd, and said why", o[-2500:])
 check("Service: power-profiles-daemon" not in o and "tlp manages power" in o, "existing: power-profiles-daemon not offered beside TLP, and said why", o[-2500:])
