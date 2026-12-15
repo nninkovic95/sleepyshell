@@ -8,6 +8,7 @@
 #   --watch        share the private test screen live and view-only in a VNC viewer on the desktop (wayvnc on a Unix
 #                  socket in the run folder; the viewer gets no input in and the sandbox no network out)
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
+#   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
 #                  copying a candidate to tests/refs/ is a separate step, done by hand
 #
@@ -72,11 +73,19 @@ fi
 
 one() {
     local t=$1 name
+    # No test reads the terminal: install.sh opens its interactive screen when its input is one, and waits for keys (#114).
+    exec </dev/null
     name=$(basename "$t")
     name=${name%.test.*}
     case "$t" in
         *.test.py) bash "$KIT/common/ui/run-ui.sh" "$(dirname "$t")-$name" "$KIT/$t" ${TREE:+"$TREE"} ;;
-        *) bash "$KIT/$t" ${TREE:+"$TREE"} ;;
+        *)
+            # A time limit, so one hung test does not block the run (#114). Window tests have UI_TIMEOUT in run-ui.sh.
+            local rc lim=${TEST_TIMEOUT:-300}
+            timeout --kill-after=10 "$lim" bash "$KIT/$t" ${TREE:+"$TREE"}
+            rc=$?
+            if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "FAIL timed out after ${lim}s (TEST_TIMEOUT)"; fi
+            return "$rc" ;;
     esac
 }
 
