@@ -105,7 +105,7 @@ failures, active workers and elapsed time. CI, redirected output and basic termi
 one progress line per file with no terminal controls.
 
 The default is the processor's threads less two, at least two and at most ten. `--jobs N` sets the limit.
-Workers start the longest files first, by the
+Workers start the look tests first, then the longest files, by the
 times of earlier passing runs in `jobs/times` (git-ignored). Files without a time follow, one from each area in turn.
 Each test prints as one block when it ends. Its header shows its original position in the run
 (`== [3/37] bar/islands.test.py`). The summary lists the tests in selection order and ends with the totals.

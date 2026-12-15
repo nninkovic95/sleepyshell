@@ -252,7 +252,7 @@ else
         report "${running[$pid]}"
         unset "running[$pid]"
     }
-    # Longest first by the last run's times, then tests without a time, one from each area in turn (common/order.py).
+    # Look tests first, then longest first by the last run's times, then tests without a time, one from each area in turn (common/order.py).
     # Only numeric indices enter the queue. Names and summary order stay in tests[].
     read -r -a order < <(printf '%s\n' "${tests[@]}" | python3 -I "$KIT/common/order.py" order "$TIMES")
     [ "${#order[@]}" = "${#tests[@]}" ] || { echo "run: could not order the tests" >&2; exit 1; }
