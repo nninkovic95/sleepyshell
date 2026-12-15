@@ -20,7 +20,6 @@ copy_tree "$TREE" "$D/s"
 rm -f "$D"/s/sleepysettings.toml* "$D"/s/settings.json*
 mkdir -p "$D/home/.config"
 cp -r "$KIT/fixtures/hypr" "$D/home/.config/hypr"
-echo "$D" >"$KIT/jobs/.last-ui-run" 2>/dev/null || true
 
 # watch mode: the viewer runs on the user's desktop, outside the sandbox, view-only, on the socket wayvnc makes in the
 # run folder (the sandbox has no network); its command line names the run folder, so cleanup.sh closes it

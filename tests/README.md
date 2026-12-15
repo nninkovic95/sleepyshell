@@ -84,6 +84,7 @@ Run them from this folder.
 | `bash run.sh` | Selftest, then every test of every area. |
 | `bash run.sh settings` | One area: `settings`, `keys`, `bar`, `lock`, `kit`, `install`. |
 | `bash run.sh settings/export-asks.test.py` | One test. |
+| `bash run.sh --jobs 4 …` | Four tests at a time (`-j 4`; default 1). Each test still has its own sandbox and run folder. |
 | `bash run.sh --twice …` | Each test twice; different results fail (determinism). |
 | `bash run.sh --watch …` | Watch the test screen in a view-only VNC viewer. |
 | `bash run.sh --update-refs …` | Keep screenshots as candidate references instead of comparing. |
@@ -96,12 +97,19 @@ Run them from this folder.
 | `bash deploy.sh apply TREE` | Compile gate, full backup, copy (new files first), remove the known shell files the candidate dropped, verify, restart or reload, wait for the shell to load; rolls back by itself if it does not. Writes the deploy's manifest (`deployed.txt`) beside the backup. |
 | `bash deploy.sh rollback [BACKUP]` | Put the newest (or the named) backup back. |
 | `bash deploy.sh list` | The backups. |
-| `bash common/cleanup.sh [RUN]` | Stop and delete one run, or every run. |
+| `bash common/cleanup.sh [RUN]` | Stop and delete one run, or every run. Without `RUN` it also stops runs that are still going. |
 | `python3 common/guard.py snapshot NAME` / `verify NAME` / `targets` | The checksum guard by hand. |
 
 A run shows where it is: each test's header carries its place (`== [3/37] bar/islands.test.py`), and a line after
 each test counts the tests done so far (`-- 3 of 37 done: 3 ok, 0 failed`); the summary and totals come last
 (`kit/run-progress.test.sh` checks this).
+
+With `--jobs N` several tests run at once. Each test's lines print as one block under its header when the test ends,
+so headers come in the order the tests end; the counts and the summary (in run order) stay last. `--twice` and
+`--watch` run one test at a time and ignore `--jobs`. Ctrl-C stops every test the run started, in both modes. Each
+job hashes the guard's files on its own, so N jobs read them N times at once. Screenshot tests under load are not
+measured yet (#112). `kit/run-jobs.test.sh` checks the order, the stop, and that one run's cleanup leaves another
+run alone.
 
 A *tree* is a copy of the shell: the live folder itself, or a candidate copied from it without the
 repository's files. The user's state (`sleepysettings.toml`, `settings.json` and their copies) is never
