@@ -12,3 +12,4 @@ for name in sys.stdin.buffer.read().split(b"\0"):
 '
 bash tests/settings/palette-roles.test.sh .
 python3 -I -B .github/scripts/test-guard.py
+python3 -I -B .github/scripts/test-order.py

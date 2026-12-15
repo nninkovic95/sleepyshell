@@ -104,7 +104,8 @@ In a terminal the progress bar updates as files finish. It shows completed files
 failures, active workers and elapsed time. CI, redirected output and basic terminals keep
 one progress line per file with no terminal controls.
 
-The default is four workers. `--jobs N` sets the limit. Workers take one file from each selected area in turn.
+The default is four workers. `--jobs N` sets the limit. Workers start the longest files first, by the
+times of earlier passing runs in `jobs/times` (git-ignored). Files without a time follow, one from each area in turn.
 Each test prints as one block when it ends. Its header shows its original position in the run
 (`== [3/37] bar/islands.test.py`). The summary lists the tests in selection order and ends with the totals.
 `--twice` and `--watch` use one worker even if you specify more. Ctrl-C stops the tests started by this run.

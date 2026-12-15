@@ -38,7 +38,7 @@ for a in "$@"; do
         --watch) export SLEEPYSHELL_WATCH=1 ;;
         --update-refs) export SLEEPYSHELL_UPDATE_REFS=1 ;;
         --no-selftest) SELFTEST=0 ;;
-        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) args+=("$a") ;;
     esac
 done
@@ -142,6 +142,8 @@ run_test() {
     echo $((SECONDS - start)) >"$OUT/$i.secs"
 }
 
+TIMES=$KIT/jobs/times
+took=()   # "SECONDS TEST" of each test that passed: a failure may have stopped early or hung
 summary=()
 failed=0
 passed=0
@@ -187,6 +189,7 @@ report() {
     if [ "${rc:-1}" = 0 ] && [ "${n_fail:-0}" = 0 ] && [ "${n_pass:-0}" -gt 0 ]; then
         summary[i]="ok      $t ($n_pass checks, ${secs:-?}s)"
         passed=$((passed + 1))
+        if [ "$TWICE" = 0 ] && [ -n "$secs" ]; then took+=("$secs $t"); fi
     else
         summary[i]="FAILED  $t (${n_pass:-0} passed, ${n_fail:-0} failed, ${secs:-?}s)"
         failed=$((failed + 1))
@@ -240,17 +243,10 @@ else
         report "${running[$pid]}"
         unset "running[$pid]"
     }
-    # Take one file from each area in turn, so a large area cannot delay all the others.
+    # Longest first by the last run's times, then tests without a time, one from each area in turn (common/order.py).
     # Only numeric indices enter the queue. Names and summary order stay in tests[].
-    declare -A counts=()
-    rounds=()
-    for i in "${!tests[@]}"; do
-        area=${tests[i]%%/*}
-        round=${counts[$area]:-0}
-        rounds[round]+=" $i"
-        counts[$area]=$((round + 1))
-    done
-    read -r -a order <<<"${rounds[*]}"
+    read -r -a order < <(printf '%s\n' "${tests[@]}" | python3 -I "$KIT/common/order.py" order "$TIMES")
+    [ "${#order[@]}" = "${#tests[@]}" ] || { echo "run: could not order the tests" >&2; exit 1; }
     for index in "${order[@]}"; do
         i=$((index + 1))
         t=${tests[index]}
@@ -260,6 +256,8 @@ else
     done
     while [ "${#running[@]}" -gt 0 ]; do reap; done
 fi
+# for the next run's order; a run that cannot keep them is no worse off
+[ "${#took[@]}" = 0 ] || printf '%s\n' "${took[@]}" | python3 -I "$KIT/common/order.py" record "$TIMES" 2>/dev/null
 
 echo "== summary"
 printf '%s\n' "${summary[@]}"
