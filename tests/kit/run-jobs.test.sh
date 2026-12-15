@@ -5,7 +5,8 @@
 # Runs run.sh itself on the two stand-ins in fixtures/jobs/, which pass only when they run at the same time and print
 # with a pause between their lines. Checks: with --jobs 2 both pass and no line lands under the other test's header;
 # without --jobs they run one after another; the counts and the summary keep their order; --jobs 0 is refused; --twice
-# falls back to one test at a time; a TERM ends the run at once and leaves no test running. Then it starts a stand-in process for each of two run folders, RUN/jobsprobe-PID-1
+# falls back to one test at a time; a test gets SIGINT, in a process group apart from run.sh (#118); a TERM ends the
+# run at once and leaves no test running. Then it starts a stand-in process for each of two run folders, RUN/jobsprobe-PID-1
 # and RUN/jobsprobe-PID-12 (one name starts with the other), cleans up the first and checks that the second lives on.
 # Only this test's own PASS/FAIL lines are printed. Exits 1 on any FAIL.
 set -uo pipefail
@@ -70,6 +71,19 @@ for j in 1 2; do
     sleep 0.3
     check "--jobs $j: TERM ends the run within 2 s with exit 130" test "$r" = 130 -a "$took" -le 2
     check "--jobs $j: after TERM no test of the run is left running" test -z "$(pgrep -f "$KIT/$A")"
+done
+
+# a test gets SIGINT back, but in a process group of its own, one at a time and with --jobs 2 (#118)
+S=fixtures/jobs/signals.test.sh
+mine=$(ps -o pgid= -p $$ | tr -d ' ')
+for j in 1 2; do
+    mkdir "$P/sig$j"
+    out=$(JOBS_PROBE=$P/sig$j bash "$KIT/run.sh" --no-selftest --jobs "$j" --tree "$TREE" "$S" 2>&1)
+    check "--jobs $j: SIGINT is not ignored in a test" \
+        test -n "$(lines '^PASS SIGINT reaches the test$')" -a -z "$(lines '^FAIL SIGINT')"
+    g=$(cat "$P/sig$j/pgid" 2>/dev/null)
+    check "--jobs $j: a test runs outside run.sh's process group (the terminal's Ctrl-C)" \
+        test -n "$g" -a "$g" != "$mine"
 done
 
 # a cleanup stops only its own run's processes

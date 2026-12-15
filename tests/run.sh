@@ -92,7 +92,11 @@ one() {
         *)
             # A time limit, so one hung test does not block the run (#114). Window tests have UI_TIMEOUT in run-ui.sh.
             local rc lim=${TEST_TIMEOUT:-300}
-            timeout --kill-after=10 "$lim" bash "$KIT/$t" ${TREE:+"$TREE"}
+            # bash starts each run_test job with SIGINT ignored, and the test would inherit that: a test that sends
+            # itself Ctrl-C (install/installer.test.sh "interrupted") got exit 0, not 130 (#118). env gives SIGINT back
+            # to the test only. timeout runs it in a process group of its own, so the terminal's Ctrl-C still goes
+            # to run.sh alone, and stop_run stops the tests.
+            timeout --kill-after=10 "$lim" env --default-signal=INT bash "$KIT/$t" ${TREE:+"$TREE"}
             rc=$?
             if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "FAIL timed out after ${lim}s (TEST_TIMEOUT)"; fi
             return "$rc" ;;
