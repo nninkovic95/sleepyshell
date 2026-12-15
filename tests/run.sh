@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh [--jobs N] [--twice] [--watch] [--update-refs] [--no-selftest] [AREA|TEST...]: run the suite, or some areas or tests.
+# run.sh [--jobs N] [--part K/N] [--twice] [--watch] [--update-refs] [--no-selftest] [AREA|TEST...]: run the suite, or some areas or tests.
 #
 #   bash tests/run.sh                       selftest, then every test of every area
 #   bash tests/run.sh settings              one area (a folder: settings, keys, bar, lock, kit, install)
@@ -10,6 +10,8 @@
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
 #   --jobs N, -j N run N tests at a time (default: processor threads less two, 2 to 10); each keeps its own sandbox
 #                  and run folder, and prints as one block when it ends. --twice and --watch ignore it: one at a time
+#   --part K/N     run only the K-th of N parts of the selected tests (CI gives each part a machine of its own); the N
+#                  parts together hold every test once, and the "kit: alone" tests are shared out evenly too
 #   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
 #                  copying a candidate to tests/refs/ is a separate step, done by hand
@@ -24,22 +26,24 @@ set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/common/env.sh"
 AREAS=(settings keys bar lock kit install)
 started=$SECONDS
-TWICE=0 SELFTEST=1 TREE= JOBS=
+TWICE=0 SELFTEST=1 TREE= JOBS= PART=
 args=()
 next=
 for a in "$@"; do
     case "$next" in
         tree) TREE=$(readlink -f "$a"); next=; continue ;;
         jobs) JOBS=${a:-0}; next=; continue ;;
+        part) PART=${a:-0}; next=; continue ;;
     esac
     case "$a" in
         --tree) next=tree ;;
         --jobs|-j) next=jobs ;;
+        --part) next=part ;;
         --twice) TWICE=1 ;;
         --watch) export SLEEPYSHELL_WATCH=1 ;;
         --update-refs) export SLEEPYSHELL_UPDATE_REFS=1 ;;
         --no-selftest) SELFTEST=0 ;;
-        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) args+=("$a") ;;
     esac
 done
@@ -76,6 +80,28 @@ for a in "${args[@]}"; do
         exit 2
     fi
 done
+
+if [ -n "$PART" ]; then
+    if ! [[ $PART =~ ^([1-9][0-9]?)/([1-9][0-9]?)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+        echo "run: --part needs K/N, with K from 1 to N"
+        exit 2
+    fi
+    part_k=${BASH_REMATCH[1]} part_n=${BASH_REMATCH[2]}
+    # dealt out like cards, the marked tests and the others each on their own
+    mine=() dealt_alone=0 dealt=0
+    for t in "${tests[@]}"; do
+        if grep -qx '# kit: alone' "$KIT/$t"; then
+            ((dealt_alone++ % part_n + 1 == part_k)) && mine+=("$t")
+        else
+            ((dealt++ % part_n + 1 == part_k)) && mine+=("$t")
+        fi
+    done
+    if [ "${#mine[@]}" = 0 ]; then
+        echo "run: part $PART holds no test"
+        exit 2
+    fi
+    tests=("${mine[@]}")
+fi
 
 # Preflight. Ratchet (retro 2026-12-14): next session, check that a sandboxed run stops here with these two lines,
 # not with a FAIL for every test. The kit needs a writable run folder and user namespaces for bwrap; an agent's

@@ -24,7 +24,8 @@ class Check:
     def __init__(self, env):
         repo = f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/check-runs"
         self.url, self.token, self.id = repo, env["KIT_TOKEN"], None
-        self.start = {"name": "Kit", "head_sha": env["KIT_SHA"],
+        part = env.get("KIT_PART")
+        self.start = {"name": f"Kit {part}" if part else "Kit", "head_sha": env["KIT_SHA"],
                       "details_url": f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/"
                                      f"{env['GITHUB_RUN_ID']}"}
 

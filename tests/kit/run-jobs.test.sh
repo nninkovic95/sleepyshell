@@ -60,6 +60,20 @@ check "a test marked alone: all four stand-ins pass" test -n "$(lines '^4 tests,
 check "a test marked alone: the others overlap, then the marked ones run one after another" \
     test "$spans" = "start start end end start end start end " -a "$last" = 4
 
+# the parts of a run: every test in exactly one of them, the marked ones shared out too
+all="$J/alone-a.test.sh $J/span-a.test.sh $J/alone-b.test.sh $J/span-b.test.sh"
+mkdir "$P/parts"
+parts=$(for k in 1 2; do
+    JOBS_PROBE=$P/parts bash "$KIT/run.sh" --no-selftest --jobs 2 --part $k/2 --tree "$TREE" $all 2>&1 |
+        sed -nE "s/^ok +([^ ]+) .*/$k \1/p"
+done)
+check "--part: two parts hold each test once, one marked test in each" test "$parts" = "1 $J/alone-a.test.sh
+1 $J/span-a.test.sh
+2 $J/alone-b.test.sh
+2 $J/span-b.test.sh"
+bash "$KIT/run.sh" --no-selftest --part 3/2 $all >/dev/null 2>&1
+check "--part 3/2 is refused (exit 2)" test "$?" = 2
+
 # one at a time: the stand-ins do not meet, so the check above means something
 mkdir "$P/one"
 out=$(JOBS_PROBE=$P/one bash "$KIT/run.sh" --no-selftest -j 1 --tree "$TREE" "$A" "$B" 2>&1)
