@@ -3,8 +3,10 @@
 # Packages are the newest ones from the image's own mirrors; kit-machine.sh stops the run when one that matters moved.
 FROM cachyos/cachyos-v3:latest
 ARG KIT_UID
-# the image may leave out locales; a desktop has them
-RUN sed -i '/^NoExtract/d' /etc/pacman.conf \
+# The image may leave out locales; a desktop has them. An image build cannot cut a package's install scripts off from the
+# network, and pacman then refuses to run them: no font rules, icon caches or schemas. DisableSandboxNetwork runs them.
+RUN sed -i -e '/^NoExtract/d' -e 's/^\[options\]$/&\nDisableSandboxNetwork/' /etc/pacman.conf \
+ && grep -qx DisableSandboxNetwork /etc/pacman.conf \
  && pacman -Syu --noconfirm \
  && pacman -S --noconfirm glibc \
  && echo 'en_US.UTF-8 UTF-8' >/etc/locale.gen && locale-gen
@@ -19,8 +21,10 @@ RUN pacman -S --noconfirm --needed \
       ttf-cascadia-code-nerd \
       sway grim lua bubblewrap wayvnc tigervnc python-gobject python-pillow jq git procps-ng util-linux
 # qt6-base from Arch's own repository, as on a znver4 CachyOS desktop, which has no build of its own: CachyOS's v3 build
-# is another one, and the look tests compare text to the pixel
+# is another one
 RUN pacman -S --noconfirm extra/qt6-base && pacman -Q qt6-base
+# without this rule Qt fits letters to whole pixels, and every text is wider than on a desktop
+RUN test -e /etc/fonts/conf.d/10-hinting-slight.conf
 # a normal user whose systemd session starts with the machine, without a login
 RUN useradd -m -u "$KIT_UID" kit && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/kit
 STOPSIGNAL SIGRTMIN+3
