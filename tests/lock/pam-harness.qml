@@ -8,6 +8,8 @@
 //            starts, as Escape does, and the check must still get "secret1"
 //   hang     pam_exec blocks until signalled: the check must be given up and say so
 //   retry    pam_permit again: the lock must accept a new check after the one given up
+//   freeze   the first start never asks for the password (as a fork of Quickshell that froze): the lock must start the
+//            check again by itself and PAM must get the password; runs with the lock's own check timeout
 // Prints one line "RESULT <json>" and quits.
 import QtQuick
 import Quickshell
@@ -91,6 +93,11 @@ Scope {
             h.start("permit", "z");
             break;
         case "retry":
+            h.step = "freeze";
+            h.timeout.interval = h.timeoutWas;
+            h.start("freeze", "secret2");
+            break;
+        case "freeze":
             h.results.timeoutWas = h.timeoutWas;
             console.log("RESULT " + JSON.stringify(h.results));
             Qt.callLater(() => Qt.exit(0));

@@ -33,6 +33,9 @@ Scope {
     // field) or more typing in between must not change what is checked, above all never answer with an empty one
     property string checkingText: ""
     property bool unlockInProgress: false
+    // how often the running check was started, and whether PAM has said anything in it (startTimeout)
+    property int checkStarts: 0
+    property bool pamSpoke: false
     property bool showFailure: false
     // what the face says on a failed check: a wrong password, or a check that hung (checkTimeout)
     property string failureText: "Wrong password"
@@ -85,7 +88,14 @@ Scope {
         if (currentText === "" || unlockInProgress)
             return;
         checkingText = currentText;
+        checkStarts = 0;
         unlockInProgress = true;
+        startCheck();
+    }
+
+    function startCheck() {
+        checkStarts++;
+        pamSpoke = false;
         if (!pam.start()) {
             // the typed text is not kept when the check could not even start
             checkingText = "";
@@ -182,6 +192,7 @@ Scope {
         id: pam
         config: "login"
         onPamMessage: {
+            root.pamSpoke = true;
             if (pam.responseRequired)
                 pam.respond(root.checkingText);
         }
@@ -197,6 +208,22 @@ Scope {
                 root.failureText = "Wrong password";
                 root.showFailure = true;
             }
+        }
+    }
+
+    // Quickshell runs PAM in a fork of its own process that has many threads: when another thread holds a lock inside a
+    // library at that moment, the fork waits for it for good, before PAM asks for the password. A check in which PAM has
+    // said nothing after 2 s is stopped and started again, 3 starts in all. The password was not handed over yet, so
+    // this is not a failed attempt. checkTimeout below still limits the whole check.
+    Timer {
+        id: startTimeout
+        interval: 2000
+        repeat: true
+        running: root.unlockInProgress && !root.pamSpoke && root.checkStarts < 3
+        onTriggered: {
+            console.warn("lock: PAM did not ask for the password within 2 s, the check is started again");
+            pam.abort();
+            root.startCheck();
         }
     }
 
