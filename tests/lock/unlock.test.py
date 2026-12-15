@@ -6,7 +6,6 @@ never asked; ui.pam_stack, prepare.py --pam).
   - a wrong test password is refused with "Wrong password", the lock stays;
   - the right test password unlocks, and the lock's process ends with 0."""
 import sys
-import time
 from ui import Shell, Input, check, done, pam_stack
 
 pam = pam_stack("sleepytest-pass")
@@ -16,9 +15,18 @@ surface = s.wait(lambda: [w for w in s.windows() if w["kind"] == "lock" and w["v
 check(surface and surface[0]["width"] == 2560 and surface[0]["height"] == 1440, "the lock takes the session and covers the screen",
       f"{surface}")
 
+# the password field on the lock's screen, read in the shell
+FIELD = "scan().items.map(i => i.obj).find(o => String(o).startsWith('QQuickTextInput'))"
+check(s.wait(lambda: s.js(f"{FIELD}.activeFocus") is True), "the password field has the keyboard focus",
+      f"{s.js(f'(o => [o.focus, o.activeFocus, o.Window.active])({FIELD})')}")
+
 Input.key("enter")
 Input.key("escape")
-time.sleep(1.5)
+# keys arrive in order: when the x is in the field, the Enter and the Escape before it were handled
+Input.type("x")
+check(s.wait(lambda: s.js(f"{FIELD}.text") == "x"), "typed text arrives in the field")
+Input.key("escape")
+check(s.wait(lambda: s.js(f"{FIELD}.text") == ""), "Escape empties the field")
 check(calls() == 0, "Enter and Escape on an empty field never reach PAM", f"{calls()} checks")
 check(s.proc.poll() is None, "the lock stays")
 
