@@ -170,17 +170,27 @@ The first 150k tokens of an agent's context, where it still works well. Every is
 
 **Two-way door**:
 A change that can be walked back: reverting it puts everything as it was, because it changes none of the user's
-files and nothing that outlives the code. Claude may merge a **Two-way door** PR itself once its tests pass.
+files and nothing that outlives the code. It is merged without a review once its tests pass, as a **Domino**.
 _Avoid_: safe change, low-risk change
 
 **One-way door**:
 A change that cannot be fully walked back by reverting it: it rewrites, moves or deletes the user's files, or
-makes a decision later work is built on. Only the user approves a **One-way door** PR.
+makes a decision later work is built on. So are installer steps that change the system, anything that could weaken
+the lock screen, and a release to **Main**. Only the user merges a **One-way door** PR, with the button in the browser.
 _Avoid_: breaking change (a **One-way door** need not break anything)
 
 **Blast radius**:
 What a change can reach if it goes wrong: the code paths and the user's files it touches. Every PR says whether
 it is a **Two-way door** or a **One-way door** and names its **Blast radius**.
+
+**Domino**:
+One small PR in a chain that a big change is cut into; each builds on the one before. The user pushes the first one,
+then each **Two-way door** falls (is merged) by itself while its tests are green. A red test stops the chain.
+_Also said_: stacked PR
+
+**Hard domino**:
+A **Domino** that is a **One-way door**: the chain stops there until the user has merged it. There are as few as
+possible, as late as possible, each with only the lines that cannot be undone.
 
 **Hang**:
 A test or program that stops making progress but neither ends nor fails: no new output, no result, it waits

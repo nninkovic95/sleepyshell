@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [unlock-loop]
+        what: [unlock-loop, bar-loop]
         copy: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,6 +34,7 @@ jobs:
             full-20) set -- bash tests/run.sh --jobs 20 --tree . ;;
             full-40) set -- bash tests/run.sh --jobs 40 --tree . ;;
             unlock-loop) set -- bash .github/scripts/kit-stress.sh 40 lock/unlock.test.py ;;
+            bar-loop) set -- bash .github/scripts/kit-stress.sh 15 bar/input-show.test.py bar/clear-scrolled.test.py ;;
             flaky-loop) set -- bash .github/scripts/kit-stress.sh 10 bar/osk.test.py bar/capslock.test.py bar/session-menu.test.py bar/session-menu-deps.test.py bar/low-battery.test.py bar/notif-timers.test.py bar/centre-cards.test.py kit/run-jobs.test.sh ;;
           esac
           rc=0

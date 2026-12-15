@@ -3,7 +3,8 @@
   - every card that was in view slides out to the right, one after another from the top, while it is in view;
   - nothing waits for the fallback (about 2.5 s without a card taking its turn) and then vanishes unseen;
   - once the list is empty the bell hides and closes the dropdown.
-A recorder inside the shell samples every card's place each 15 ms, so the check sees the motion, not only the result."""
+A recorder inside the shell notes every card's place whenever a card moves sideways, and each 15 ms, so the check sees
+the motion, not only the result, also when a busy machine draws a whole slide in one step."""
 import json
 import subprocess
 import sys
@@ -31,7 +32,7 @@ RECORDER = r"""
     // an Item child of the list, so later calls find it again by its objectName
     const rec = Qt.createQmlObject('import QtQuick; Item { objectName: "sleepytestRecorder"; property var view; property var log: []; property real t0: Date.now(); property alias timer: tm; Timer { id: tm; interval: 15; repeat: true } }', view);
     rec.view = view;
-    rec.timer.triggered.connect(() => {
+    const sample = () => {
         const v = rec.view, kids = v.contentItem.children, row = { t: Date.now() - rec.t0, count: Notifs.count, cy: Math.round(v.contentY), cards: [] };
         for (let i = 0; i < kids.length; i++) {
             const c = kids[i];
@@ -42,7 +43,19 @@ RECORDER = r"""
         }
         // assigned, not pushed: a var property can hand back a copy
         rec.log = rec.log.concat([row]);
-    });
+    };
+    rec.timer.triggered.connect(sample);
+    // each card, also one the list makes later, tells its own sideways moves
+    const heard = [], hear = () => {
+        for (const c of Array.from(view.contentItem.children)) {
+            if (!isCard(c) || heard.includes(c))
+                continue;
+            heard.push(c);
+            c.xChanged.connect(() => { if (rec.timer.running) sample(); });
+        }
+    };
+    hear();
+    view.contentItem.childrenChanged.connect(hear);
     return "ok";
 })()
 """

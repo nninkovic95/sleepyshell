@@ -39,7 +39,9 @@ check(any("sleepyshell_keys_on = false" in c and "sleepyshell_clicks = {}" in c 
 
 # the keybind overlay, from its shortcut's event
 n = len(evals())
-hypr_event("custom>>sleepyshell:keys")
+# listened for from before the shortcut: the message shows for 5 s only
+unnamed = s.told("InputShow", "reporterMissingChanged", "find({objectName:'keyPillText'}).map(e => e.text)",
+                 lambda: hypr_event("custom>>sleepyshell:keys"))
 check(s.until("InputShow.keysOn && !InputShow.clicksOn"), "the overlay's shortcut turns on the overlay only", f"{on()}")
 check(s.wait_visible(objectName="keysIndicator") and not shows("clicksIndicator"), "its indicator shows, the other does not")
 check(not s.find(type="Lift", inside={"objectName": "keysIndicator"}, all=True) and not s.find(type="QQuickMouseArea", inside={"objectName": "keysIndicator"}, all=True),
@@ -48,16 +50,19 @@ Input.click(*s.centre(s.one(objectName="keysIndicator")))
 check(s.received(), "the shell has the click")
 check(on() == (True, False), "a click on the indicator changes nothing", f"{on()}")
 check(s.command_event(lambda: any("sleepyshell_keys_on = true" in c for c in evals()[n:])), "it sets Hyprland's flag", f"{evals()[n:]}")
-check(s.until('find({objectName:\'keyPillText\'}).some(e => e.text.includes("can\'t be named"))', 4), "with no answer from the reporter it says it cannot name keybinds yet",
-      f"{pill()}")
+check(any("can't be named" in t for t in unnamed or []), "with no answer from the reporter it says it cannot name keybinds yet", f"{unnamed}")
 check(s.js("InputShow.reporterMissing") is True, "and remembers that the reporter is missing")
 hypr_event("custom>>sleepyshell:keyreport:ready")
 check(s.until("InputShow.reporterMissing === false"), "the reporter's answer clears it")
 
-hypr_event("custom>>sleepyshell:keypress:64:p:Return")
-check(s.until("find({objectName:'keyPillText', text:'Super + Enter'}).length > 0"), "a reported keybind shows by name", f"{pill()}")
-hypr_event("custom>>sleepyshell:keypress:64:p:Return")
-check(s.until("find({objectName:'keyPillText', contains:'×2'}).length > 0"), "a second press shows as x2", f"{pill()}")
+named = s.told("InputShow", "labelChanged", "find({objectName:'keyPillText'}).map(e => e.text)",
+               lambda: hypr_event("custom>>sleepyshell:keypress:64:p:Return"))
+check(named == ["Super + Enter"], "a reported keybind shows by name", f"{named}")
+# two presses in one go: the overlay counts a repeat only within 1.5 s, and a busy machine can take longer than that to
+# send a second event of its own
+x2 = s.told("InputShow", "repeatsChanged", "find({objectName:'keyPillText'}).map(e => e.text)",
+            lambda: hypr_event(*["custom>>sleepyshell:keypress:64:p:Tab"] * 2))
+check(x2 and any("Super + Tab" in t and "×2" in t for t in x2), "a second press shows as x2", f"{x2}")
 
 # the pill follows the corner preset, like the islands
 TOML = RUN / "s/sleepysettings.toml"
