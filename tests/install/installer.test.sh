@@ -2,16 +2,16 @@
 # install/installer.test.sh [TREE]: install.sh asks before it changes anything of the user's, installs what was picked
 # and records it, and refuses the systems it is not for.
 #
-# Tier 1 (a user's files changed without asking) and tier 2 (a broken desktop after an install). In one sandbox, each
-# scenario in a world of its own (inner.sh, scenarios.sh): a fresh home with the kit's fixture Hyprland config, a copy
-# of the clone (TREE plus the repository's install.sh and tools/install.py), and a PATH in which pacman, sudo, paru,
-# systemctl, hyprctl, git, makepkg, qs and awww are stand-ins (stub.py) that log and install nothing. matugen and
-# ImageMagick are the real ones, so the theme run is real. Checks: the refusals (not Arch, no Hyprland, Hyprland 0.54,
-# hyprland.conf only) change nothing; a fresh install with paru built from the AUR sets up every file, records every
-# package, service and file, and starts the shell; a second run changes nothing; every "no" to a file of the user's
-# leaves it byte for byte; --dry-run changes nothing; AUR packages without a helper never reach any helper; a file edited
-# after its question is not written over; a taken key is left out and reported; a failed pacman stops the setup; the
-# full-screen interface answers keys and gives the terminal back.
+# Tier 1 (a user's files changed without asking) and tier 2 (a broken desktop after an install). Four sandboxes at the
+# same time, each scenario in a world of its own (inner.sh, scenarios.sh): a fresh home with the kit's fixture Hyprland
+# config, a copy of the clone (TREE plus the repository's install.sh and tools/install.py), and a PATH in which pacman,
+# sudo, paru, systemctl, hyprctl, git, makepkg, qs and awww are stand-ins (stub.py) that log and install nothing.
+# matugen and ImageMagick are the real ones, so the theme run is real. Checks: the refusals (not Arch, no Hyprland,
+# Hyprland 0.54, hyprland.conf only) change nothing; a fresh install with paru built from the AUR sets up every file,
+# records every package, service and file, and starts the shell; a second run changes nothing; every "no" to a file of
+# the user's leaves it byte for byte; --dry-run changes nothing; AUR packages without a helper never reach any helper; a
+# file edited after its question is not written over; a taken key is left out and reported; a failed pacman stops the
+# setup; the full-screen interface answers keys and gives the terminal back.
 # INSTALL_SH names another install.sh to test (a copy with a bug, to see the checks catch it).
 # Prints PASS or FAIL per check; exits 1 on any FAIL.
 set -uo pipefail
@@ -32,9 +32,27 @@ mkdir -p "$D/clone-src/tools"
 cp "${INSTALL_SH:-$REPO/install.sh}" "$D/clone-src/install.sh"
 cp "$REPO/tools/install.py" "$D/clone-src/tools/"
 
-SCENARIOS=(refuse_os refuse_nohypr refuse_old refuse_conf derivative nopython fresh declines dryrun aur_declined changed
-    taken pacman_fails interrupted dotfiles existing xdg polkit_keep polkit_use font_ok font_bad tui)
-timeout 600 bash "$KIT/common/sandbox.sh" "$D" bash "$KIT/install/inner.sh" "$D" "${SCENARIOS[@]}"
+# what every world shares, once, then four sandboxes at the same time (each with its own processes, /tmp and runtime
+# folder), each with a part of the scenarios. The parts take about the same time: much of it is fc-cache, which sleeps 2 s
+# after each font install. The order inside a part has no meaning.
+# bash starts a background job with SIGINT ignored, and no script below it could trap Ctrl+C (the scenario interrupted):
+# env gives the signal its default back.
+inner() { env --default-signal=INT timeout 600 bash "$KIT/common/sandbox.sh" "$D" bash "$KIT/install/inner.sh" "$D" "$@"; }
+PARTS=("fresh existing refuse_os refuse_nohypr refuse_old refuse_conf"
+    "tui declines taken dryrun derivative nopython"
+    "changed font_ok polkit_use polkit_keep"
+    "aur_declined dotfiles xdg font_bad interrupted pacman_fails")
+fails=0
+inner || { echo "FAIL the files that every world shares were not made"; exit 1; }
+pids=()
+for part in "${PARTS[@]}"; do
+    # shellcheck disable=SC2086  # a part is a list of names
+    inner $part &
+    pids+=($!)
+done
+for i in "${!pids[@]}"; do
+    wait "${pids[$i]}" || { echo "FAIL the sandbox of these scenarios did not finish (exit $?): ${PARTS[$i]}"; fails=1; }
+done
 
 python3 -I - "$D" <<'CHECK_INSTALLER_PY'
 import json, re, sys, tomllib
@@ -329,10 +347,11 @@ check(changed(w, "before", "after") == [] and not NO_INSTALL.search(calls(w)), "
 sys.exit(1 if fails else 0)
 CHECK_INSTALLER_PY
 res=$?
+[ "$fails" = 0 ] || res=1
 # a failed run keeps what each scenario printed and wrote (not the PATH folders or the clones) for a look afterwards
 if [ "$res" != 0 ]; then
     mkdir -p "$KIT/jobs/failed/$NAME"
-    tar -C "$D" --exclude='./*/bin' --exclude=./bin-base --exclude=./clone-src --exclude='./*/clone/[!s]*' -cf - . |
+    tar -C "$D" --exclude='./*/bin' --exclude=./bin-base --exclude=./fc-base --exclude=./clone-src --exclude='./*/clone/[!s]*' -cf - . |
         tar -C "$KIT/jobs/failed/$NAME" -xf -
     echo "kept: $KIT/jobs/failed/$NAME"
 fi

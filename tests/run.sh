@@ -8,7 +8,7 @@
 #   --watch        share the private test screen live and view-only in a VNC viewer on the desktop (wayvnc on a Unix
 #                  socket in the run folder; the viewer gets no input in and the sandbox no network out)
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
-#   --jobs N, -j N run N tests at a time (default: half the processor's threads, 2 to 6); each keeps its own sandbox
+#   --jobs N, -j N run N tests at a time (default: processor threads less two, 2 to 10); each keeps its own sandbox
 #                  and run folder, and prints as one block when it ends. --twice and --watch ignore it: one at a time
 #   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
@@ -48,8 +48,8 @@ if [ -n "$next" ]; then
 fi
 # Keep the viewer and determinism checks serial without warning about an implicit default.
 if [ -z "$JOBS" ] && [ "$TWICE" = 0 ] && [ "${SLEEPYSHELL_WATCH:-}" != 1 ]; then
-    JOBS=$(($(nproc) / 2))
-    JOBS=$((JOBS < 2 ? 2 : JOBS > 6 ? 6 : JOBS))
+    JOBS=$(($(nproc) - 2))
+    JOBS=$((JOBS < 2 ? 2 : JOBS > 10 ? 10 : JOBS))
 fi
 JOBS=${JOBS:-1}
 if ! [[ $JOBS =~ ^[1-9][0-9]{0,8}$ ]]; then
