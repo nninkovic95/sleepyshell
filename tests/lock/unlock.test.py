@@ -21,7 +21,8 @@ check(surface, "the lock takes the session and covers the screen", str(s.windows
 def stuck():
     """Where a lock that did not open stands: what it says itself, and its child processes (Quickshell runs each password
     check in one) with their state, what the kernel has them waiting for, and their threads."""
-    said = s.js(f"({{checking: {LOCK}.unlockInProgress, failed: {LOCK}.showFailure, typed: {FIELD}.text.length}})")
+    said = s.js(f"({{checking: {LOCK}.unlockInProgress, failed: {LOCK}.showFailure, typed: {FIELD}.text.length,"
+                f" starts: {LOCK}.checkStarts, pamSpoke: {LOCK}.pamSpoke}})")
     rows = []
     for d in Path("/proc").glob("[0-9]*"):
         try:
