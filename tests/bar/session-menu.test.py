@@ -3,6 +3,7 @@ a quick click on Shut down, Reboot or Log out does nothing but say to hold; only
 runs the command; Sleep runs at a click; Escape closes the menu.
 
 Every command lands on a logging stand-in in the sandbox (no system bus either), so nothing is ever really run."""
+# kit: alone
 import sys
 import time
 from ui import Shell, Input, check, done, commands, hypr_event

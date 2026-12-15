@@ -6,6 +6,7 @@ floating card), with its content inside the outline. A click on the clock hands 
 one morph. A card in a hidden slot is refused with one line in the shell log. The volume peek row needs the same room
 beside the clock as a card, so it waits while a card is open. Settings rows are written to the run copy's settings
 file, which the shell reloads; the probes are shared with centre-one-shape.test.py (centre_probes.py)."""
+# kit: alone
 import json
 import sys
 import time

@@ -18,7 +18,8 @@
 # (a whole-window test run through common/ui/run-ui.sh). Every other file in an area folder is a helper. Prints each
 # test's PASS/FAIL lines under a header with its place in the run ("== [n/N] area/name"), a progress bar in a terminal or
 # one progress line with a bar per test in logs and CI, then one summary line per test in selection order and the
-# totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end.
+# totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end, and a test with the
+# line "# kit: alone" (it measures time or drawn frames) runs after all others, with nothing beside it.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/common/env.sh"
 AREAS=(settings keys bar lock kit install)
@@ -38,7 +39,7 @@ for a in "$@"; do
         --watch) export SLEEPYSHELL_WATCH=1 ;;
         --update-refs) export SLEEPYSHELL_UPDATE_REFS=1 ;;
         --no-selftest) SELFTEST=0 ;;
-        -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) args+=("$a") ;;
     esac
 done
@@ -256,13 +257,23 @@ else
     # Only numeric indices enter the queue. Names and summary order stay in tests[].
     read -r -a order < <(printf '%s\n' "${tests[@]}" | python3 -I "$KIT/common/order.py" order "$TIMES")
     [ "${#order[@]}" = "${#tests[@]}" ] || { echo "run: could not order the tests" >&2; exit 1; }
+    # A test with the line "# kit: alone" measures time or drawn frames, so load from other tests would fail it: those
+    # run after all others, one at a time.
+    together=() alone=()
     for index in "${order[@]}"; do
-        i=$((index + 1))
-        t=${tests[index]}
-        while [ "${#running[@]}" -ge "$JOBS" ]; do reap; done
-        run_test "$i" "$t" &
-        running[$!]=$i
+        if grep -qx '# kit: alone' "$KIT/${tests[index]}"; then alone+=("$index"); else together+=("$index"); fi
     done
+    start_tests() {   # start_tests N INDEX...: start each test once fewer than N are running
+        local most=$1 index
+        shift
+        for index in "$@"; do
+            while [ "${#running[@]}" -ge "$most" ]; do reap; done
+            run_test "$((index + 1))" "${tests[index]}" &
+            running[$!]=$((index + 1))
+        done
+    }
+    start_tests "$JOBS" "${together[@]}"
+    start_tests 1 "${alone[@]}"
     while [ "${#running[@]}" -gt 0 ]; do reap; done
 fi
 # for the next run's order; a run that cannot keep them is no worse off

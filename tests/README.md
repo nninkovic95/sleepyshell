@@ -107,6 +107,8 @@ one progress line per file with no terminal controls.
 The default is the processor's threads less two, at least two and at most ten. `--jobs N` sets the limit.
 Workers start the look tests first, then the longest files, by the
 times of earlier passing runs in `jobs/times` (git-ignored). Files without a time follow, one from each area in turn.
+A test that measures time or drawn frames has the line `# kit: alone`. Those run after all others, one at a time,
+so the load of other workers does not change what they measure.
 Each test prints as one block when it ends. Its header shows its original position in the run
 (`== [3/37] bar/islands.test.py`). The summary lists the tests in selection order and ends with the totals.
 `--twice` and `--watch` use one worker even if you specify more. Ctrl-C stops the tests started by this run.

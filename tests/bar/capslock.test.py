@@ -4,6 +4,7 @@ event or bind.
   - a Caps Lock already on at start shows the indicator, without a flash;
   - the LED switching on shows the indicator within half a second, with no event sent, and flashes the Caps Lock line;
   - the LED switching off hides it again just as fast."""
+# kit: alone
 import sys
 import time
 from ui import Shell, check, done, commands, RUN

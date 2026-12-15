@@ -48,6 +48,17 @@ mkdir "$P/default"
 out=$(JOBS_PROBE=$P/default bash "$KIT/run.sh" --no-selftest --tree "$TREE" "$A" "$B" 2>&1)
 check "the default overlaps independent tests" test -n "$(lines '^2 tests, 0 failed$')"
 
+# tests with the line "# kit: alone" run after all others, with nothing beside them, even when named first
+mkdir "$P/alone"
+J=fixtures/jobs
+out=$(JOBS_PROBE=$P/alone bash "$KIT/run.sh" --no-selftest --jobs 4 --tree "$TREE" \
+    $J/alone-a.test.sh $J/span-a.test.sh $J/alone-b.test.sh $J/span-b.test.sh 2>&1)
+spans=$(cut -d' ' -f1 "$P/alone/spans" 2>/dev/null | tr '\n' ' ')
+last=$(tail -n 4 "$P/alone/spans" 2>/dev/null | grep -c ' alone-[ab]$')
+check "a test marked alone: all four stand-ins pass" test -n "$(lines '^4 tests, 0 failed$')"
+check "a test marked alone: the others overlap, then the marked ones run one after another" \
+    test "$spans" = "start start end end start end start end " -a "$last" = 4
+
 # one at a time: the stand-ins do not meet, so the check above means something
 mkdir "$P/one"
 out=$(JOBS_PROBE=$P/one bash "$KIT/run.sh" --no-selftest -j 1 --tree "$TREE" "$A" "$B" 2>&1)

@@ -15,6 +15,7 @@ with one ShapePath, with the same path elements on every frame. The island's con
 the volume peek and the control centre) is not part of the outline and is not counted. Settings rows are written to
 the run copy's settings file, which the shell reloads. A slot's card is checked in centre-cards.test.py; the probes
 both use are in centre_probes.py."""
+# kit: alone
 import json
 import sys
 import time
