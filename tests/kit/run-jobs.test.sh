@@ -1,4 +1,5 @@
 #!/bin/bash
+# kit: alone
 # kit/run-jobs.test.sh [TREE]: run.sh --jobs N runs N tests at a time and keeps each test's lines together; a cleanup
 # stops only its own run (#112).
 #

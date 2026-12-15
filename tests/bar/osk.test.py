@@ -1,3 +1,4 @@
+# kit: alone
 """bar/osk.test.py: the desktop's on-screen keyboard (sleepybar/popups/keyboard/OskPanel.qml, services/Osk.qml).
 
 Tier 3 (typing with the pointer when the real keyboard has failed): the control centre's Keyboard tool opens the
