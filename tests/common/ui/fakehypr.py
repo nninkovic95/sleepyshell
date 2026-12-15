@@ -1,7 +1,8 @@
 """fakehypr.py: a stand-in for Hyprland's IPC sockets inside a test sandbox, so a shell under test can reach no real compositor.
 
     fakehypr.py serve RUNDIR [STATE.json]   create $XDG_RUNTIME_DIR/hypr/<sig>/.socket.sock and .socket2.sock, print the signature
-    fakehypr.py event RUNDIR LINE          broadcast LINE ("custom>>sleepyshell:session") on .socket2.sock
+    fakehypr.py event RUNDIR LINE          broadcast LINE ("custom>>sleepyshell:session") on .socket2.sock, once a
+                                           shell listens there (waits up to 10 s for the first one)
 
 Requests are answered from a small state (one monitor that matches the test compositor's output, workspaces 1-5); every
 request is appended to RUNDIR/hypr-requests.log and every dispatch also to RUNDIR/commands.log as "HYPR <text>", so a
@@ -46,6 +47,7 @@ class Fake:
         self.run = Path(run)
         self.st = state
         self.listeners = []
+        self.heard = threading.Event()  # set once the first shell listens
         self.lock = threading.Lock()
         base = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / SIG
         base.mkdir(parents=True, exist_ok=True)
@@ -167,12 +169,15 @@ class Fake:
             conn, _ = srv.accept()
             with self.lock:
                 self.listeners.append(conn)
+            self.heard.set()
 
     def serve_control(self, srv):
         while True:
             conn, _ = srv.accept()
             with conn:
-                for line in conn.makefile().read().splitlines():
+                lines = conn.makefile().read().splitlines()
+                self.heard.wait(10)  # an event sent before the shell listens would be lost
+                for line in lines:
                     if line:
                         self.broadcast(line)
                 conn.sendall(b"ok\n")

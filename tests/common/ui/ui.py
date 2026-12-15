@@ -207,6 +207,33 @@ class Shell:
         """Stop the recorder; its rows, each [frame, changes so far, probe value]."""
         return self.json_call("recordStop") or []
 
+    def seen(self, state, action, timeout=10.0):
+        """Do `action`, then pause until the shell has drawn a frame on which `state` (a JS expression; the driver's
+        find() is in scope) is true. Returns the seconds from the action to that frame, None if it never came. The shell
+        looks on every frame and notes the time itself, so a slow test neither misses a short state nor adds its own
+        time to the answer."""
+        self.record_start(f"[Date.now(), !!({state})]", "sleepytestDriver", "recFrames")
+        try:
+            t0 = time.time()
+            action()
+            self.wait(lambda: self.js("recLog.some(r => r[2][1] === true)") is True, timeout)
+        finally:
+            rows = self.record_stop()
+        broken = [v for _, _, v in rows if not isinstance(v, list)]
+        if broken:
+            raise RuntimeError(f"seen({state!r}): {broken[0]}")
+        return next((v[0] / 1000 - t0 for _, _, v in rows if v[1] and v[0] / 1000 >= t0), None)
+
+    def changed(self, target, prop, times, action, timeout=10.0):
+        """Do `action`, then pause until `prop` of `target` (a JS expression) has changed `times` times. The shell counts
+        its own change signals, so no change is missed, however short. Returns whether they came."""
+        self.record_start("null", target, prop)
+        try:
+            action()
+            return bool(self.wait(lambda: self.js("recChanges") >= times, timeout))
+        finally:
+            self.record_stop()
+
     def windows(self):
         return self.json_call("windows") or []
 

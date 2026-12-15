@@ -6,7 +6,6 @@ event or bind.
   - the LED switching off hides it again just as fast."""
 # kit: alone
 import sys
-import time
 from ui import Shell, check, done, commands, RUN
 
 led = RUN / "leds/input3::capslock/brightness"
@@ -18,15 +17,11 @@ indicator = lambda: bool([e for e in s.find(type="CapsIndicator")])
 check(s.wait(lambda: s.js("CapsLock.on") is True and indicator(), 3), "a Caps Lock already on at start shows the indicator")
 check(s.js("OsdState.capsLast") is not True or s.js("OsdState.shown") is not True, "and does not flash at start")
 
-led.write_text("0\n")
-t0 = time.monotonic()
-off = s.wait(lambda: s.js("CapsLock.on") is False and not indicator(), 2)
-check(off and time.monotonic() - t0 < 0.6, "the LED switching off hides the indicator within half a second", f"{time.monotonic() - t0:.2f} s")
+off = s.seen("!CapsLock.on && !find({type: 'CapsIndicator'}).length", lambda: led.write_text("0\n"))
+check(off is not None and off < 0.6, "the LED switching off hides the indicator within half a second", f"{off} s")
 
-led.write_text("1\n")
-t0 = time.monotonic()
-on = s.wait(lambda: s.js("CapsLock.on") is True and indicator(), 2)
-check(on and time.monotonic() - t0 < 0.6, "the LED switching on shows it within half a second, with no event sent", f"{time.monotonic() - t0:.2f} s")
+on = s.seen("CapsLock.on && find({type: 'CapsIndicator'}).length", lambda: led.write_text("1\n"))
+check(on is not None and on < 0.6, "the LED switching on shows it within half a second, with no event sent", f"{on} s")
 check(not [c for c in commands() if "capslock" in c.lower()], "no Hyprland event or command was involved")
 check(s.wait(lambda: s.js("OsdState.capsLast") is True, 2), "the change flashes the Caps Lock line")
 
