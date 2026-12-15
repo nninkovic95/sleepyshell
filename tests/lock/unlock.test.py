@@ -6,6 +6,7 @@ never asked; ui.pam_stack, prepare.py --pam).
   - a wrong test password is refused with "Wrong password", the lock stays;
   - the right test password unlocks, and the lock's process ends with 0."""
 import json
+import subprocess
 import sys
 from pathlib import Path
 from ui import Shell, Input, check, done, pam_stack
@@ -32,7 +33,23 @@ def stuck():
                 rows.append(f"{name} {state} waits in {(d / 'wchan').read_text() or '?'}, {len(list((d / 'task').iterdir()))} thread(s)")
         except (OSError, ValueError, IndexError):
             continue
+    # TRIAL: what the frozen check waits for, and what every thread of the lock does
+    frozen = [d.name for d in Path("/proc").glob("[0-9]*") if f"PPid:\t{s.proc.pid}\n" in text(d / "status") and "Name:\tqs\n" in text(d / "status")]
+    for pid in frozen + [str(s.proc.pid)]:
+        print(f"GDB process {pid} ({'the frozen check' if pid in frozen else 'the lock'})", flush=True)
+        r = subprocess.run(["gdb", "-nx", "-batch", "-p", pid, "-ex", "set pagination off", "-ex", "info sharedlibrary",
+                            "-ex", "thread apply all bt 30", "-ex", "x/6wx $rdi", "-ex", "info registers rdi rip"],
+                           capture_output=True, text=True, timeout=60)
+        for line in (r.stdout + r.stderr).splitlines():
+            print("GDB " + line[:300], flush=True)
     return f"{json.dumps(said)}, children: {rows}"
+
+
+def text(p):
+    try:
+        return p.read_text()
+    except OSError:
+        return ""
 
 
 # the password field on the lock's screen, read in the shell

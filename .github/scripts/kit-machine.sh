@@ -27,6 +27,8 @@ start() {
     [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "kit-machine: only for a GitHub-hosted runner"; exit 2; }
     # Ubuntu refuses user namespaces to programs without an AppArmor profile; CachyOS, the kit's home, does not
     sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+    # TRIAL: gdb may look into a process that it did not start
+    sudo sysctl -q kernel.yama.ptrace_scope=0
     # a package mirror can stop sending; a new try keeps the build steps that are already done
     local try
     for try in 1 2 3; do

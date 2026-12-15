@@ -19,7 +19,7 @@ RUN pacman -S --noconfirm --needed \
       papirus-icon-theme breeze-icons \
       ttf-dejavu ttf-liberation ttf-opensans ttf-nerd-fonts-symbols ttf-nerd-fonts-symbols-mono ttf-0xproto-nerd \
       ttf-cascadia-code-nerd \
-      sway grim lua bubblewrap wayvnc tigervnc python-gobject python-pillow jq git procps-ng util-linux
+      sway grim lua bubblewrap wayvnc tigervnc python-gobject python-pillow jq git procps-ng util-linux gdb
 # qt6-base from Arch's own repository, as on a znver4 CachyOS desktop, which has no build of its own: CachyOS's v3 build
 # is another one
 RUN pacman -S --noconfirm extra/qt6-base && pacman -Q qt6-base

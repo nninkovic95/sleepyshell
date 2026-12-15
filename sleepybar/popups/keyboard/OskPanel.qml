@@ -254,13 +254,15 @@ PanelWindow {
 
     Component.onCompleted: Popouts.register(name, root)
     Component.onDestruction: Popouts.unregister(name, root)
-    // a closed keyboard comes back with nothing held
+    // a closed keyboard comes back with nothing held and in the middle size: a size changed by mistake (Fn+Space) does
+    // not stay
     onOpenChanged: {
         Osk.shown = open;
         if (!open) {
             mini = false;
             menuOpen = false;
             helpOpen = false;
+            sizeIndex = 1;
             letGo();
         }
     }
