@@ -1,0 +1,44 @@
+# TRIAL, never merged: tries to make the kit fail. Runs only on a push to kit-stress.
+name: Kit stress
+
+on:
+  push:
+    branches: [kit-stress]
+
+permissions: {}
+
+jobs:
+  stress:
+    name: ${{ matrix.what }} (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [full-20, full-40, unlock-loop, flaky-loop]
+        copy: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the CachyOS machine
+        run: bash .github/scripts/kit-machine.sh start
+      - name: Stress
+        env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          set -o pipefail
+          case "$WHAT" in
+            full-20) set -- bash tests/run.sh --jobs 20 --tree . ;;
+            full-40) set -- bash tests/run.sh --jobs 40 --tree . ;;
+            unlock-loop) set -- bash .github/scripts/kit-stress.sh 40 lock/unlock.test.py ;;
+            flaky-loop) set -- bash .github/scripts/kit-stress.sh 10 bar/osk.test.py bar/capslock.test.py bar/session-menu.test.py bar/session-menu-deps.test.py bar/low-battery.test.py bar/notif-timers.test.py bar/centre-cards.test.py kit/run-jobs.test.sh ;;
+          esac
+          rc=0
+          bash .github/scripts/kit-machine.sh run "$@" | tee "$RUNNER_TEMP/out" || rc=$?
+          # every failed check as an annotation, so it can be read without the log
+          grep -E '^(FAILED|FAIL) ' "$RUNNER_TEMP/out" | cut -c1-400 | head -9 | sed 's/^/::error::/' || true
+          echo "::notice::$WHAT: $(grep -E '^[0-9]+ tests, |^stress: ' "$RUNNER_TEMP/out" | tail -1)"
+          exit "$rc"
