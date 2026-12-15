@@ -2,13 +2,13 @@
 # world, takes a snapshot (snap), runs install.sh with the answers a user would type (plain mode, one per line) and takes
 # another; the checks read the worlds afterwards.
 
-# snap WORLD TAG: the sha256 of every file and link target under the world's home and clone (the cache aside)
+# snap WORLD TAG: the links and the sha256 of every file and link target under the world's home and clone (the cache aside)
 snap() {
     local S=$D/$1
-    (cd "$S" && find home clone -path home/.cache -prune -o \( -type f -o -type l \) -print0 | sort -z |
-        while IFS= read -r -d '' f; do
-            if [ -L "$f" ]; then printf 'link %s %s\n' "$(readlink "$f")" "$f"; else sha256sum -- "$f"; fi
-        done) >"$S/snap-$2"
+    (cd "$S" && {
+        find home clone -path home/.cache -prune -o -type l -printf 'link %l %p\n' | sort
+        find home clone -path home/.cache -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum --
+    }) >"$S/snap-$2"
 }
 answers() { printf '%s\n' "$@"; }
 
