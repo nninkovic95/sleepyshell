@@ -53,6 +53,15 @@ for a in "${args[@]}"; do
     fi
 done
 
+# Preflight. Ratchet (retro 2026-12-14): next session, check that a sandboxed run stops here with these two lines,
+# not with a FAIL for every test. The kit needs a writable run folder and user namespaces for bwrap; an agent's
+# sandbox gives neither.
+if ! mkdir -p "$RUN" 2>/dev/null || [ ! -w "$RUN" ] || ! bwrap --unshare-user --ro-bind / / true 2>/dev/null; then
+    echo "run: the kit cannot run here: no writable $RUN, or no user namespaces for bwrap"
+    echo "run: an agent's sandbox blocks both; run the kit in a normal terminal"
+    exit 2
+fi
+
 if [ "$SELFTEST" = 1 ]; then
     echo "== selftest"
     if ! bash "$KIT/common/selftest.sh"; then
