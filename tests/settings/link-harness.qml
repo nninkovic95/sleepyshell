@@ -99,8 +99,10 @@ Scope {
                 Settings.commit(["barHeight"]);
                 Settings.stage("barHeight", 35);
             } else {
-                Settings.setNow("barFontSize", 15);
+                // staged first: staging sends a preview, and one sent after setNow's commit can find the fake bar gone
+                // already, so the Apply would start unlinked and the window would rightly save it itself
                 Settings.stage("barHeight", 33);
+                Settings.setNow("barFontSize", 15);
                 Settings.commit(["barHeight"]);
             }
             after.start();

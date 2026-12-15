@@ -44,7 +44,8 @@ ShellRoot {{
             }}
         }}
         console.log("COMPILE DONE " + files.length + " " + bad);
-        Qt.quit();
+        // Quickshell connects the quit handler after Component.onCompleted.
+        Qt.callLater(() => Qt.quit());
     }}
 }}
 ''')

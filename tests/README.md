@@ -81,10 +81,10 @@ Run them from this folder.
 
 | Command | What it does |
 |---|---|
-| `bash run.sh` | Selftest, then every test of every area. |
+| `bash run.sh` | Selftest, then every area with several tests running at once. |
 | `bash run.sh settings` | One area: `settings`, `keys`, `bar`, `lock`, `kit`, `install`. |
 | `bash run.sh settings/export-asks.test.py` | One test. |
-| `bash run.sh --jobs 4 …` | Four tests at a time (`-j 4`; default 1). Each test still has its own sandbox and run folder. |
+| `bash run.sh --jobs 2 …` | Two tests at a time. Use `-j 1` for a serial run. Each test still has its own sandbox and run folder. |
 | `bash run.sh --twice …` | Each test twice; different results fail (determinism). |
 | `bash run.sh --watch …` | Watch the test screen in a view-only VNC viewer. |
 | `bash run.sh --update-refs …` | Keep screenshots as candidate references instead of comparing. |
@@ -100,16 +100,18 @@ Run them from this folder.
 | `bash common/cleanup.sh [RUN]` | Stop and delete one run, or every run. Without `RUN` it also stops runs that are still going. |
 | `python3 common/guard.py snapshot NAME` / `verify NAME` / `targets` | The checksum guard by hand. |
 
-A run shows where it is: each test's header carries its place (`== [3/37] bar/islands.test.py`), and a line after
-each test counts the tests done so far (`-- 3 of 37 done: 3 ok, 0 failed`); the summary and totals come last
-(`kit/run-progress.test.sh` checks this).
+In a terminal the progress bar updates as files finish. It shows completed files, passes,
+failures, active workers and elapsed time. CI, redirected output and basic terminals keep
+one progress line per file with no terminal controls.
 
-With `--jobs N` several tests run at once. Each test's lines print as one block under its header when the test ends,
-so headers come in the order the tests end; the counts and the summary (in run order) stay last. `--twice` and
-`--watch` run one test at a time and ignore `--jobs`. Ctrl-C stops every test the run started, in both modes. Each
-job hashes the guard's files on its own, so N jobs read them N times at once. Screenshot tests under load are not
-measured yet (#112). `kit/run-jobs.test.sh` checks the order, the stop, and that one run's cleanup leaves another
-run alone.
+The default is half the processor's threads, at least two and at most six. `--jobs N` sets the limit. Workers start the longest files first, by the
+times of earlier passing runs in `jobs/times` (git-ignored). Files without a time follow, one from each area in turn.
+Each test prints as one block when it ends. Its header shows its original position in the run
+(`== [3/37] bar/islands.test.py`). The summary lists the tests in selection order and ends with the totals.
+`--twice` and `--watch` use one worker even if you specify more. Ctrl-C stops the tests started by this run.
+Each worker checks the real files independently, so several workers can read them at once.
+`kit/run-progress.test.sh` checks terminal and CI output. `kit/run-jobs.test.sh` checks scheduling,
+interruption and cleanup across concurrent runs.
 
 A *tree* is a copy of the shell: the live folder itself, or a candidate copied from it without the
 repository's files. The user's state (`sleepysettings.toml`, `settings.json` and their copies) is never
@@ -249,6 +251,10 @@ The real Hyprland (its layer rules, binds and events as Hyprland sends them), th
 battery, lid and backlight hardware, the tray with real apps, audio through PipeWire.
 
 ### Adding a test, step by step
+
+Drop a `*.test.sh` or `*.test.py` file directly in an existing area. The runner discovers it on the next run.
+No worker assignment is needed. For a new area, add its directory name to `AREAS` in `run.sh` to include it
+in the default suite. Keep helpers and stand-ins outside the discovery patterns.
 
 1. **Pick the tier and name the failure.** Write down the concrete failure the test protects against
    and its tier (above), in the test's first lines. No failure, no test.

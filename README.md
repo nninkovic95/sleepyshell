@@ -494,7 +494,7 @@ sleepyshell/
 ├── assets/                the clips (animated WebP) and the screenshots
 ├── tools/                 merge-dev.sh (dev into main without the dev-only paths), the installer's helper,
 │                          default-settings.sh (renders data/default-settings.toml from the schema)
-├── .github/               CI (dev-only guard; the Claude review, weekly audit and release workflows are off for now) and the git hooks
+├── .github/               test workflows and git hooks
 └── SECURITY.md            the security policy: reporting, and what the shell trusts, runs and writes
 ```
 
@@ -502,9 +502,10 @@ sleepyshell/
 
 - Edit a file; Quickshell reloads the bar. Sleepysettings, Sleepylock and the Keybinds window are separate
   processes, so editing their files never touches the bar.
-- `tests/` is the kit. Every check runs inside a bubblewrap sandbox in which the whole system is read-only, only
-  the run's own folder can be written, and there is no session bus, audio server or network; when a run ends its
-  processes die with it. A checksum of every real file the shell could touch is compared before and after a
+- Run `bash tests/run.sh --tree .` for the full kit, several tests at a time. Add `--jobs 1` to run serially.
+  Desktop checks run in bubblewrap on private headless Sway displays. The hypridle restart test needs
+  a working user systemd session to exercise the lifetime of a real unit with stand-in programs.
+  The sandbox checks compare checksums of files the shell could touch before and after each
   run. `bash tests/common/selftest.sh` proves the isolation on your machine; `bash tests/common/compile.sh .`
   compiles every file; `bash tests/preview.sh start <copy>` runs a copy as the bar;
   `bash tests/deploy.sh apply <copy>` puts it in place with a backup and an automatic rollback. The kit's own
@@ -570,50 +571,23 @@ an AUR helper, after its summary. The full list of what it reads, runs and write
 - **By hand:** the risky parts (notifications, the lock screen, the settings socket and file, the scripts that
   write files) were read in adversarial review passes looking for ways to misuse them, and every change is tested
   on a real desktop before it stays.
-- **By an AI review on GitHub**, described next. It is switched off at the moment.
 
-### How the AI review works
+### Continuous integration
 
-The review, weekly audit and release workflows are in the repository but switched off for now, because they
-need paid API credit. Only the checks that need no model, such as the dev-to-main guard, still run. When they
-are switched on, every push is reviewed by Claude in GitHub Actions against a fixed checklist,
-[`.github/review/CHECKLIST.md`](.github/review/CHECKLIST.md): security problems, files changed without asking,
-development-only code on `main`, personal data in the code, and documentation that no longer matches the code.
+The workflows run tests only. They do not publish releases, deploy the shell or call an AI service.
+When Actions is enabled, pull requests and pushes to `dev` and `main` run portable checks on Ubuntu.
+Run them locally with `bash .github/scripts/test-kit.sh`.
 
-1. **Sorting, in code.** The generated icon index, media files, pure renames and pure deletions are not counted
-   towards a push's size. A push of nothing but media and the icon index gets no AI review at all; instead
-   each media file must really be what its name says (checked by its first bytes) and stay under 20 MB, and the
-   icon index must be valid. A mismatch fails the check.
-2. **Choosing the reviewer.** A router model sees only the changed file names and line counts and picks the
-   reviewer model and how much it thinks. Changes to security-sensitive files (the lock screen, the polkit
-   prompt, the settings socket and storage, the scripts that run commands or write files, CI; listed in
-   [`.github/review/sensitive-paths`](.github/review/sensitive-paths)), or to code that runs commands or
-   writes files, always get at least Claude Opus at high effort; the router cannot lower that. The run summary
-   names the model, the effort and the reason.
-3. **What the reviewer reads.** The first review reads the whole codebase. Later reviews read the changes with
-   the files needed to judge them, chosen in code: every changed file in full, the files that use them or that
-   they use, the other files on the same security boundary, the README, `SECURITY.md` and a list of every
-   path. A change that reaches more than half of the codebase is read against all of it.
-4. **Findings.** The report is posted on the commit with line annotations. A serious finding marks the commit
-   with a red X and blocks a release. Findings about security, files changed without asking and personal data
-   go only into a private draft security advisory while they are unfixed; the public report just counts them.
-   Other serious findings also open an issue.
-5. **Weekly audit.** Every Monday the whole codebase and the test kit are read again from scratch, with the same
-   checklist and the same private handling of security findings.
-6. **Releases.** A release is made only from `main`, only when no development-only file is on it and the review
-   found nothing serious. Its version follows semantic versioning, with a short reason in the notes; the model
-   that writes them is told to leave out any security problem that is not fixed yet.
+Pushes to `dev` and manual runs on `dev` also compile the QML and run the full [kit](tests/README.md).
+To run it on a pull request, add the label `run-kit`. After new commits, remove the label and add it again.
+Only branches of this repository can run it, never forks. The check **Kit** shows the progress on the
+pull request, for example `21/69, 0 failed, 0:48`, and at the end a table of the tests.
 
-### What the review does not cover
-
-- An AI review can miss things. It does not replace a careful human review.
-- A push of only media files gets the file check, not a review.
-- Later pushes are not read against the whole codebase: an effect on code the change does not name (two steps
-  away, or connected only through a signal or a file) can go unnoticed until the weekly audit.
-- Never part of the code the reviewer reads (their changes are still reviewed): the colour themes, templates,
-  data files, media, the gallery, the hash list of CI's own Python packages and the licence.
-- The test kit's suites need a desktop session and do not run in CI; CI runs the unit tests of its own scripts.
-- When the API credit runs out, reviews pause; the next one covers everything since the last completed review.
+This job needs a dedicated, disposable Arch Linux runner labelled `sleepyshell-kit` with the kit
+dependencies, headless Sway and a non-root user systemd session. It runs code
+that is not merged yet: keep personal data and credentials off it, and never use your desktop. Before you
+connect it, set Actions to require approval for workflow runs from all outside contributors.
+Without a matching runner the full job stays queued.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
 the repository's **Security** tab (**Report a vulnerability**), as described in [SECURITY.md](SECURITY.md).
