@@ -20,9 +20,12 @@ check(s.wait(lambda: s.js("Deps.needs(['uwsm'])") == "Needs uwsm (not installed)
 item = s.one(text="Log out")
 Input.move(*s.centre(item))
 Input.send("press")
-time.sleep(1.5)  # the ring would fill in 600 ms
+pressed = time.monotonic()
+# looked for during the hold: the line appears at the press and leaves after 1.8 s (SessionMenu.qml, hintTimer)
+said = s.wait(lambda: s.visible(contains="uwsm"))
+time.sleep(max(0, pressed + 1.5 - time.monotonic()))  # the ring would fill in 600 ms
 Input.send("release")
-check(s.wait(lambda: s.visible(contains="uwsm")), "a hold on Log out says uwsm is missing")
+check(said, "a hold on Log out says uwsm is missing")
 check(not ran("uwsm"), "and runs nothing", f"{ran('uwsm')}")
 
 Input.key("escape")
