@@ -11,6 +11,10 @@ from ui import Shell, Input, check, done, RUN
 
 LOOK = "tint 30, edge 6, chip"
 (RUN / "s/sleepysettings.toml").write_text(f'[notifications]\nurgentApps = "librewolf"\nurgentLook = "{LOOK}"\n')
+# the app's desktop entry, so the test does not need the app installed
+APPS = RUN / "home/.local/share/applications"
+APPS.mkdir(parents=True, exist_ok=True)
+(APPS / "librewolf.desktop").write_text("[Desktop Entry]\nType=Application\nName=LibreWolf\nExec=true\nIcon=librewolf\n")
 
 s = Shell.launch(sys.argv[1], "sleepysettings.qml")
 s.tab("Notifications")
