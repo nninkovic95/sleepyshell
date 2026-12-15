@@ -21,7 +21,7 @@ from pathlib import Path
 from ui import Input, check, done
 # the probes shared with the other centre tests sit beside this test (the runner puts only the kit's ui on the path)
 sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
-from centre_probes import TOML, toml, launch, centre_x, closed_at_rest
+from centre_probes import save_toml, toml, launch, centre_x, closed_at_rest
 
 # per frame: the window's width and left edge, the clock's left edge on screen, the outline's width
 GEO = """(function () {
@@ -77,7 +77,7 @@ BAR_HOVER = """(function () {
 OPEN = "Popouts.byName['clock'][0].open"
 
 s = launch(sys.argv[1])
-TOML.write_text(toml({"sleepybar": {"corners": "default"}}))
+save_toml(toml({"sleepybar": {"corners": "default"}}))
 check(s.wait(lambda: s.js("Theme.islandRadius") == 14, 5), "the standard corners are loaded (island radius 14)")
 closed_at_rest(s)
 
@@ -85,7 +85,7 @@ closed_at_rest(s)
 s.record_start(GEO, "Theme", "islandRadius")
 time.sleep(0.3)   # some frames before the first change, so the recording holds the state before it
 for preset, radius in (("sharp", 7), ("round", 20), ("default", 14)):
-    TOML.write_text(toml({"sleepybar": {"corners": preset}}))
+    save_toml(toml({"sleepybar": {"corners": preset}}))
     check(s.wait(lambda: s.js("Theme.islandRadius") == radius, 5), f"corners {preset}: the island radius is {radius}")
     time.sleep(0.6)
 rows = s.record_stop()

@@ -23,7 +23,7 @@ from pathlib import Path
 from ui import Input, check, done, recording_gaps
 # the probes shared with centre-cards.test.py sit beside this test (the runner puts only the kit's ui on the path)
 sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
-from centre_probes import (PROBE, INSIDE, NAMES, TOML, toml, launch, press_key, centre_x, closed_at_rest, record,
+from centre_probes import (PROBE, INSIDE, NAMES, save_toml, toml, launch, press_key, centre_x, closed_at_rest, record,
                            shrinks, steps)
 
 # The content is drawn as the outline's fill and nowhere else: the one path's fillItem is a texture provider that
@@ -147,7 +147,7 @@ if not check(isinstance(probe, dict) and "sig" in probe, "the probe reads the is
     done()
 
 for name, row in ROWS:
-    TOML.write_text(toml(row))
+    save_toml(toml(row))
     want = {**{"centreUneven": True, "centreStep": True, "centreSysinfo": True, "centreAudio": True},
             **row.get("centre-island", {})}
     ms = row.get("sleepybar", {}).get("islandAnimMs", 800)
@@ -193,7 +193,7 @@ for name, row in ROWS:
 
 # input only where the island is drawn: closed and stepped, the empty corner under a side's bottom edge (inside the
 # surface, outside the outline) lets the pointer through, so resting there does not open the island
-TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}}))
+save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
 s.wait(lambda: s.js("Settings.islandAnimMs") == 260, 5)
 s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 0, 3)
 corner = s.js("""(function () {
@@ -258,7 +258,7 @@ Input.move(200, 1300)
 # One clock: the outline only grows while the island opens, also when the volume peek shows at that moment (the
 # peek's own shrink must not pull the clock part in), and a reversal halfway continues from where the outline is,
 # never faster than an opening moves.
-TOML.write_text(toml({}))
+save_toml(toml({}))
 s.wait(lambda: s.js("Settings.islandAnimMs") == 800, 5)
 
 

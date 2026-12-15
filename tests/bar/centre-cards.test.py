@@ -14,7 +14,7 @@ from pathlib import Path
 from ui import Input, check, done, recording_gaps
 # the probes shared with centre-one-shape.test.py sit beside this test (the runner puts only the kit's ui on the path)
 sys.path.insert(0, str(Path(sys.argv[0]).resolve().parent))
-from centre_probes import (PROBE, CLOCKPART, CARD, TOML, toml, launch, press_key, centre_x, closed_at_rest, record,
+from centre_probes import (PROBE, CLOCKPART, CARD, save_toml, toml, launch, press_key, centre_x, closed_at_rest, record,
                            shrinks, steps)
 
 ENV_ERRORS = ("pipewire", "quickshell.network", "Network will not work")   # the sandbox has neither service
@@ -22,7 +22,7 @@ s = launch(sys.argv[1])
 cx = centre_x(s)
 
 # a plain hover opening on the islands' 800 ms clock: its largest frame step is the measure for "without a jump"
-TOML.write_text(toml({}))
+save_toml(toml({}))
 s.wait(lambda: s.js("Settings.islandAnimMs") == 800, 5)
 closed_at_rest(s)
 plain = record(s, "a plain opening", [(cx, 12, 1.4)])
@@ -32,7 +32,7 @@ closed_at_rest(s)
 # the centre island as one deeper part of its one outline (not by the bar, not as a floating card), its content inside
 # the outline, the outline only growing while it opens; a second toggle closes it.
 for layout, left in (("CPU/memory left", "sysinfo"), ("audio left", "audio")):
-    TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": left}}))
+    save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": left}}))
     # (code for the driver never starts with "[": `qs ipc call` splits such an argument; wrapped in a function)
     loaded = s.wait(lambda: s.js("(function () { return [Settings.islandAnimMs, Settings.centreLeft]; })()") == [260, left], 5)
     check(loaded, f"[cards, {layout}] the settings row is loaded")
@@ -79,7 +79,7 @@ HANDOVER = """(function () {
   while (b - a > 0.05) { const m = (a + b) / 2; if (shape.contains(Qt.point(x, m))) a = m; else b = m; }
   return [a, shape.boundingRect.width, shape.boundingRect.height];
 })()"""
-TOML.write_text(toml({"sleepybar": {"islandAnimMs": 800}}))
+save_toml(toml({"sleepybar": {"islandAnimMs": 800}}))
 s.wait(lambda: s.js("Settings.islandAnimMs") == 800, 5)
 for name in ("audio", "sysinfo"):
     closed_at_rest(s)
@@ -117,7 +117,7 @@ closed_at_rest(s)
 # A card in a hidden slot has nothing to hang from, so it is refused: the toggle opens nothing (no dropdown open,
 # nothing current), the outline does not change, and the shell log gets exactly one line saying so; nothing else.
 for name, key in (("audio", "centreAudio"), ("sysinfo", "centreSysinfo")):
-    TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
+    save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
     s.wait(lambda: s.js(f"Settings.{key}") is False, 5)
     closed_at_rest(s)
     before_box = s.js(CLOCKPART)
@@ -137,7 +137,7 @@ for name, key in (("audio", "centreAudio"), ("sysinfo", "centreSysinfo")):
 # peek row and its outline does not move for one. A peek still within its time when the card closes shows then, for
 # the rest of its time: it ends when it would have ended, not a full time after the card closed. (Caps Lock's peek is
 # held back by neither card, so it serves for both.)
-TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}}))
+save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
 s.wait(lambda: s.js("(function () { return [Settings.islandAnimMs, Settings.centreSysinfo, Settings.centreAudio]; })()") == [260, True, True], 5)
 # [a peek is within its time, the peek row is drawn (its effective visibility: the row's slot hides it)]
 PEEK = "(function () { return [OsdState.shown, Popouts.byName['clock'][0].peek.visible]; })()"
@@ -171,7 +171,7 @@ for name in ("sysinfo", "audio"):
 
 # The flat outline (centreStep off) deepens as a whole for the peek. A card opened while the peek shows makes the peek
 # row give way and hangs where the island ends without it, its content inside the outline.
-TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreStep": False}}))
+save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreStep": False}}))
 s.wait(lambda: s.js("Settings.centreStep") is False, 5)
 closed_at_rest(s)
 s.wait(lambda: s.js("OsdState.shown") is False, 5)
@@ -210,7 +210,7 @@ def new_errors(since):
 
 for gone, keep in (("sysinfo", "audio"), ("audio", "sysinfo")):
     tag = f"{gone} card, its widget made anew"
-    TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": gone}}))
+    save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": gone}}))
     s.wait(lambda: s.js("(function () { return [Settings.centreLeft, Settings.centreStep]; })()") == [gone, True], 5)
     closed_at_rest(s)
     s.call("sleepybar", "toggle", gone)
@@ -218,7 +218,7 @@ for gone, keep in (("sysinfo", "audio"), ("audio", "sysinfo")):
     if not check(s.js(CARD.replace("NAME", gone)).get("open") is True, f"[{tag}] the card is open before the swap"):
         continue
     errs_before = len(s.errors())
-    TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": keep}}))
+    save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreLeft": keep}}))
     s.wait(lambda: s.js("Settings.centreLeft") == keep, 5)
     time.sleep(0.6)
     got = nothing_left()
@@ -233,21 +233,21 @@ for gone, keep in (("sysinfo", "audio"), ("audio", "sysinfo")):
 # so it closes, and nothing is left of it.
 for name, key in (("sysinfo", "centreSysinfo"), ("audio", "centreAudio")):
     tag = f"{name} card, its slot hidden"
-    TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}}))
+    save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
     s.wait(lambda: s.js(f"Settings.{key}") is True, 5)
     closed_at_rest(s)
     s.call("sleepybar", "toggle", name)
     time.sleep(0.6)
     if not check(s.js(CARD.replace("NAME", name)).get("open") is True, f"[{tag}] the card is open before the slot hides"):
         continue
-    TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
+    save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
     s.wait(lambda: s.js(f"Settings.{key}") is False, 5)
     time.sleep(0.6)
     shut = s.js(f"(function () {{ return (Popouts.byName['{name}'] || []).every(d => !d.open); }})()")
     got = nothing_left()
     check(shut is True and left_nothing(got), f"[{tag}] the card closes and nothing is left of it",
           json.dumps({"closed": shut, "current none, depth, under the clock": got}))
-TOML.write_text(toml({"sleepybar": {"islandAnimMs": 260}}))
+save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
 s.wait(lambda: s.js("(function () { return [Settings.centreSysinfo, Settings.centreAudio]; })()") == [True, True], 5)
 
 # Two cards in a row: opening the other slot's card while one is open closes the first and hangs the second under its

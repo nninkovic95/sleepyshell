@@ -172,6 +172,14 @@ CARD = """(function () {
 TOML = RUN / "s/sleepysettings.toml"
 
 
+def save_toml(text):
+    """Write the settings file in one step, as the shell does. write_text empties the file first: a shell that reads it
+    then takes the defaults for a moment, which a frame recording sees as one change too many."""
+    new = TOML.with_name(TOML.name + ".new")
+    new.write_text(text)
+    new.replace(TOML)
+
+
 def toml(row):
     """The run copy's settings file for a row {section: {key: value}}, over the tests' defaults (the islands' clock
     at 800 ms, the peek held 3 s)."""
