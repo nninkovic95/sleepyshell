@@ -16,7 +16,12 @@ RUN pacman -S --noconfirm --needed \
       qt6-base qt6-declarative qt6-svg qt6-wayland qt6-multimedia qt6-shadertools qt6-imageformats mesa gtk3 \
       ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji hicolor-icon-theme adwaita-icon-theme \
       papirus-icon-theme breeze-icons \
-      sway grim lua bubblewrap wayvnc tigervnc python-gobject python-pillow jq git procps-ng util-linux
+      sway grim lua bubblewrap wayvnc tigervnc python-gobject python-pillow jq git procps-ng util-linux \
+ # TRIAL: the first run refused aml's signature. Download it again and say what is wrong with it; the build still fails.
+ || { pacman -Q archlinux-keyring gnupg; cd /tmp; \
+      u="https://archive.archlinux.org/repos/$ARCHIVE_DAY/extra/os/x86_64/aml-1.0.0-1-x86_64.pkg.tar.zst"; \
+      curl -fsSLO "$u"; curl -fsSLO "$u.sig"; sha256sum aml-*; pacman -Si aml | grep SHA-256; \
+      pacman-key --verify aml-*.sig; exit 1; }
 # a normal user whose systemd session starts with the machine, without a login
 RUN useradd -m -u "$KIT_UID" kit && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/kit
 STOPSIGNAL SIGRTMIN+3
