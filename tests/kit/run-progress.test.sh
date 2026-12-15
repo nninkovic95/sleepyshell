@@ -20,8 +20,8 @@ check() {   # check DESCRIPTION CONDITION...
 lines() { printf '%s\n' "$out" | grep -nE "$1" | cut -d: -f1 | head -1; }
 h1=$(lines "^== \[1/2\] $A$")
 h2=$(lines "^== \[2/2\] $B$")
-c1=$(lines "^-- 1 of 2 done: (1 ok, 0 failed|0 ok, 1 failed)$")
-c2=$(lines "^-- 2 of 2 done: [0-2] ok, [0-2] failed$")
+c1=$(lines "^-- \[#{10} {10}\]  50%  1 of 2 done: (1 ok, 0 failed|0 ok, 1 failed), [0-9]+:[0-9]{2}$")
+c2=$(lines "^-- \[#{20}\] 100%  2 of 2 done: [0-2] ok, [0-2] failed, [0-9]+:[0-9]{2}$")
 tot=$(lines "^2 tests, [0-9]+ failed$")
 check "the first test's header shows its place, [1/2]" test -n "$h1"
 check "the second test's header shows its place, [2/2]" test -n "$h2"
@@ -58,7 +58,7 @@ for ci in (False, True):
         finally:
             os.close(master)
     if ci:
-        ok = b"\033" not in data and b"-- 2 of 2 done: 2 ok, 0 failed" in data
+        ok = b"\033" not in data and b"-- [####################] 100%  2 of 2 done: 2 ok, 0 failed" in data
         what = "CI keeps plain progress even on a terminal"
     else:
         ok = all(x in data for x in (b"0% 0/2", b"50% 1/2", b"100% 2/2", b"0 running"))

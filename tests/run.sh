@@ -8,8 +8,8 @@
 #   --watch        share the private test screen live and view-only in a VNC viewer on the desktop (wayvnc on a Unix
 #                  socket in the run folder; the viewer gets no input in and the sandbox no network out)
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
-#   --jobs N, -j N run N tests at a time (default 4); each keeps its own sandbox and run folder, and its lines are
-#                  printed as one block when it ends. --twice and --watch run one test at a time and ignore it
+#   --jobs N, -j N run N tests at a time (default: half the processor's threads, 2 to 6); each keeps its own sandbox
+#                  and run folder, and prints as one block when it ends. --twice and --watch ignore it: one at a time
 #   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
 #                  copying a candidate to tests/refs/ is a separate step, done by hand
@@ -17,7 +17,7 @@
 # A test is <area>/<name>.test.sh (a script that prints PASS/FAIL lines and exits 1 on a failure) or <area>/<name>.test.py
 # (a whole-window test run through common/ui/run-ui.sh). Every other file in an area folder is a helper. Prints each
 # test's PASS/FAIL lines under a header with its place in the run ("== [n/N] area/name"), a progress bar in a terminal or
-# one progress line per test in logs and CI, then one summary line per test in selection order and the
+# one progress line with a bar per test in logs and CI, then one summary line per test in selection order and the
 # totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/common/env.sh"
@@ -48,7 +48,8 @@ if [ -n "$next" ]; then
 fi
 # Keep the viewer and determinism checks serial without warning about an implicit default.
 if [ -z "$JOBS" ] && [ "$TWICE" = 0 ] && [ "${SLEEPYSHELL_WATCH:-}" != 1 ]; then
-    JOBS=4
+    JOBS=$(($(nproc) / 2))
+    JOBS=$((JOBS < 2 ? 2 : JOBS > 6 ? 6 : JOBS))
 fi
 JOBS=${JOBS:-1}
 if ! [[ $JOBS =~ ^[1-9][0-9]{0,8}$ ]]; then
@@ -155,10 +156,15 @@ if [[ -t 1 && -z ${CI:-} && ${TERM:-dumb} != dumb ]]; then
     interactive=1
     shopt -s checkwinsize
 fi
+draw_bar() {   # draw_bar WIDTH: set bar to the share of the tests done, "[####    ]"
+    local filled
+    printf -v filled '%*s' "$(($1 * done_n / ${#tests[@]}))" ''
+    printf -v bar '[%-*s]' "$1" "${filled// /#}"
+}
 progress() {
     (( interactive )) || return 0
     local active=$1 total=${#tests[@]} elapsed=$((SECONDS - started))
-    local width=20 columns=${COLUMNS:-80} filled bar stats
+    local width=20 columns=${COLUMNS:-80} bar stats
     printf -v stats '%3d%% %d/%d  %d ok  %d failed  %d running  %d:%02d' \
         "$((100 * done_n / total))" "$done_n" "$total" "$passed" "$failed" "$active" "$((elapsed / 60))" "$((elapsed % 60))"
     if (( columns < ${#stats} + 14 )); then
@@ -166,9 +172,8 @@ progress() {
     fi
     (( width + ${#stats} + 4 <= columns )) || width=$((columns - ${#stats} - 4))
     if (( width >= 5 )); then
-        filled=$((width * done_n / total))
-        printf -v bar '%*s' "$filled" ''
-        printf '[%-*s] %s' "$width" "${bar// /#}" "$stats"
+        draw_bar "$width"
+        printf '%s %s' "$bar" "$stats"
     else
         printf '%.*s' "$((columns - 1))" "$stats"
     fi
@@ -178,7 +183,7 @@ clear_progress() {
 }
 # report I: print test I's lines (and its header, which one-at-a-time runs print before the test starts), then count it
 report() {
-    local i=$1 t=${tests[$(($1 - 1))]} rc secs n_pass n_fail
+    local i=$1 t=${tests[$(($1 - 1))]} rc secs n_pass n_fail bar elapsed
     clear_progress
     [ "$JOBS" = 1 ] || echo "== [$i/${#tests[@]}] $t"
     cat "$OUT/$i.out" 2>/dev/null
@@ -199,7 +204,11 @@ report() {
         if (( done_n == ${#tests[@]} )); then progress 0; echo; fi
         return 0
     fi
-    echo "-- $done_n of ${#tests[@]} done: $passed ok, $failed failed"
+    # .github/scripts/kit-check.py reads this line
+    draw_bar 20
+    elapsed=$((SECONDS - started))
+    printf -- '-- %s %3d%%  %d of %d done: %d ok, %d failed, %d:%02d\n' "$bar" "$((100 * done_n / ${#tests[@]}))" \
+        "$done_n" "${#tests[@]}" "$passed" "$failed" "$((elapsed / 60))" "$((elapsed % 60))"
 }
 
 # On Ctrl-C or TERM: stop every process this run started, found by PID from run.sh down. A process group would not

@@ -502,7 +502,7 @@ sleepyshell/
 
 - Edit a file; Quickshell reloads the bar. Sleepysettings, Sleepylock and the Keybinds window are separate
   processes, so editing their files never touches the bar.
-- Run `bash tests/run.sh --tree .` for the full kit with four workers. Add `--jobs 1` to run serially.
+- Run `bash tests/run.sh --tree .` for the full kit, several tests at a time. Add `--jobs 1` to run serially.
   Desktop checks run in bubblewrap on private headless Sway displays. The hypridle restart test needs
   a working user systemd session to exercise the lifetime of a real unit with stand-in programs.
   The sandbox checks compare checksums of files the shell could touch before and after each
@@ -579,9 +579,14 @@ When Actions is enabled, pull requests and pushes to `dev` and `main` run portab
 Run them locally with `bash .github/scripts/test-kit.sh`.
 
 Pushes to `dev` and manual runs on `dev` also compile the QML and run the full [kit](tests/README.md).
+To run it on a pull request, add the label `run-kit`. After new commits, remove the label and add it again.
+Only branches of this repository can run it, never forks. The check **Kit** shows the progress on the
+pull request, for example `21/69, 0 failed, 0:48`, and at the end a table of the tests.
+
 This job needs a dedicated, disposable Arch Linux runner labelled `sleepyshell-kit` with the kit
-dependencies, headless Sway and a non-root user systemd session. Restrict the runner group to the
-trusted `tests.yml` workflow on `dev`. Keep personal data and credentials off the runner.
+dependencies, headless Sway and a non-root user systemd session. It runs code
+that is not merged yet: keep personal data and credentials off it, and never use your desktop. Before you
+connect it, set Actions to require approval for workflow runs from all outside contributors.
 Without a matching runner the full job stays queued.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use

@@ -20,26 +20,3 @@ jobs:
           persist-credentials: false
       - name: Check scripts and run portable tests
         run: bash .github/scripts/test-kit.sh
-
-  # Only trusted dev commits may run with a real user manager. Use an isolated,
-  # ephemeral Arch runner restricted to this workflow, never a personal desktop.
-  full-kit:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
-    runs-on: [self-hosted, linux, sleepyshell-kit]
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check the runner session
-        run: |
-          test "$(id -u)" != 0
-          test "${XDG_RUNTIME_DIR:-}" = "/run/user/$(id -u)"
-          test -w "$XDG_RUNTIME_DIR"
-          systemctl --user list-units --no-legend >/dev/null
-          qs --version
-          sway --version
-      - name: Compile and test the checked-out commit
-        run: |
-          bash tests/common/compile.sh .
-          bash tests/run.sh --tree .

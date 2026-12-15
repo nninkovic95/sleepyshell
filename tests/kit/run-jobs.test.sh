@@ -35,8 +35,8 @@ mixed=$(printf '%s\n' "$out" | awk '
     /^(PASS|FAIL) [ab] / { if ($2 != me) bad++ }
     END { print bad + 0 }')
 check "--jobs 2: every PASS/FAIL line sits under its own test's header" test "$mixed" = 0
-c1=$(lines '^-- 1 of 2 done: ')
-c2=$(lines '^-- 2 of 2 done: 2 ok, 0 failed$')
+c1=$(lines '^-- .* 1 of 2 done: ')
+c2=$(lines '^-- .* 2 of 2 done: 2 ok, 0 failed, ')
 check "--jobs 2: the counts go 1 of 2, then 2 of 2" test -n "$c1" -a -n "$c2" -a "${c1:-0}" -lt "${c2:-0}"
 sa=$(lines "^ok +$A ")
 sb=$(lines "^ok +$B ")

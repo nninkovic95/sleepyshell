@@ -81,7 +81,7 @@ Run them from this folder.
 
 | Command | What it does |
 |---|---|
-| `bash run.sh` | Selftest, then every area with up to four tests running at once. |
+| `bash run.sh` | Selftest, then every area with several tests running at once. |
 | `bash run.sh settings` | One area: `settings`, `keys`, `bar`, `lock`, `kit`, `install`. |
 | `bash run.sh settings/export-asks.test.py` | One test. |
 | `bash run.sh --jobs 2 …` | Two tests at a time. Use `-j 1` for a serial run. Each test still has its own sandbox and run folder. |
@@ -104,12 +104,12 @@ In a terminal the progress bar updates as files finish. It shows completed files
 failures, active workers and elapsed time. CI, redirected output and basic terminals keep
 one progress line per file with no terminal controls.
 
-The default is four workers. `--jobs N` sets the limit. Workers start the longest files first, by the
+The default is half the processor's threads, at least two and at most six. `--jobs N` sets the limit. Workers start the longest files first, by the
 times of earlier passing runs in `jobs/times` (git-ignored). Files without a time follow, one from each area in turn.
 Each test prints as one block when it ends. Its header shows its original position in the run
 (`== [3/37] bar/islands.test.py`). The summary lists the tests in selection order and ends with the totals.
 `--twice` and `--watch` use one worker even if you specify more. Ctrl-C stops the tests started by this run.
-Each worker checks the real files independently, so four workers can read them at once.
+Each worker checks the real files independently, so several workers can read them at once.
 `kit/run-progress.test.sh` checks terminal and CI output. `kit/run-jobs.test.sh` checks scheduling,
 interruption and cleanup across concurrent runs.
 

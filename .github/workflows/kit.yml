@@ -1,0 +1,48 @@
+# The full kit: on every push to dev, and on a pull request when it gets the label run-kit.
+name: Kit
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Runs unmerged code with a real user manager: an isolated, disposable Arch runner, never a personal desktop.
+  # Only branches of this repository, never a fork's.
+  full-kit:
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.label.name == 'run-kit'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      || github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    runs-on: [self-hosted, linux, sleepyshell-kit]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: write # the check "Kit" with the live progress
+    env:
+      # The branch's newest commit, not GitHub's trial merge: the check belongs to the commit that was tested.
+      KIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.KIT_SHA }}
+          persist-credentials: false
+      - name: Check the runner session
+        run: |
+          test "$(id -u)" != 0
+          test "${XDG_RUNTIME_DIR:-}" = "/run/user/$(id -u)"
+          test -w "$XDG_RUNTIME_DIR"
+          systemctl --user list-units --no-legend >/dev/null
+          qs --version
+          sway --version
+      - name: Compile the checked-out commit
+        run: bash tests/common/compile.sh .
+      - name: Run the kit
+        env:
+          KIT_TOKEN: ${{ github.token }}
+        run: exec python3 -I -B .github/scripts/kit-check.py bash tests/run.sh --tree .
