@@ -26,7 +26,7 @@ s = Shell.launch(tree, "sleepysettings.qml")
 
 def answer(title_part, button, timeout=10):
     """Wait for the question whose title holds title_part, return what it shows, press button."""
-    if not s.wait(lambda: s.visible(contains=title_part), timeout):
+    if not s.wait_visible(contains=title_part, timeout=timeout):
         return None
     d = s.dialog() or {"lines": [], "texts": []}
     s.dialog_button(button)

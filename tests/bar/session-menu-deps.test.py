@@ -14,8 +14,8 @@ def ran(word):
 
 
 hypr_event("custom>>sleepyshell:toggle:session")
-check(s.wait(lambda: s.visible(text="Log out")), "the session menu opens")
-check(s.wait(lambda: s.js("Deps.needs(['uwsm'])") == "Needs uwsm (not installed)"), "Deps reports uwsm missing", "")
+check(s.wait_visible(text="Log out"), "the session menu opens")
+check(s.until("Deps.needs(['uwsm']) === 'Needs uwsm (not installed)'"), "Deps reports uwsm missing", "")
 
 item = s.settled(text="Log out")
 Input.move(*s.centre(item))
@@ -29,7 +29,7 @@ check(idle and not ran("uwsm"), "and runs nothing", f"{ran('uwsm')}")
 Input.key("escape")
 s.wait(lambda: s.js(MENU + ".open") is False)
 hypr_event("custom>>sleepyshell:toggle:session")
-check(s.wait(lambda: s.visible(text="Log out")), "the menu opens again")
+check(s.wait_visible(text="Log out"), "the menu opens again")
 said = s.seen("find({contains: 'uwsm'}).length", lambda: Input.key("e"))
 check(said is not None and s.js(MENU + ".open") is True and not ran("uwsm"), "the Log out key says so too and runs nothing", f"{ran('uwsm')}")
 

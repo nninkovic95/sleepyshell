@@ -13,7 +13,7 @@ MENU = "Popouts.byName['session'][0]"
 
 def open_menu():
     hypr_event("custom>>sleepyshell:toggle:session")
-    return s.wait(lambda: s.visible(text="Shut down"))
+    return s.wait_visible(text="Shut down")
 
 
 def ran(word):
@@ -24,11 +24,11 @@ check(open_menu(), "the session menu opens from Hyprland's custom event")
 
 # the menu takes the press and the release (`held` changes twice); a command would have closed it (SessionMenu.qml, run)
 for label, cmd in (("Shut down", "poweroff"), ("Reboot", "reboot")):
-    took = s.changed(MENU, "held", 2, lambda: s.click(text=label, settle=0))
+    took = s.changed(MENU, "held", 2, lambda: s.click(text=label, rest=False))
     check(took and s.js(MENU + ".open") is True and not ran(cmd), f"a quick click on {label} runs nothing", f"{ran(cmd)}")
 # the line leaves after 1.8 s (hintTimer), so the shell itself looks for it
 said = s.seen("find({contains: 'Hold to'}).length && " + MENU + ".hint === 'Hold to log out'",
-              lambda: s.click(text="Log out", settle=0))
+              lambda: s.click(text="Log out", rest=False))
 check(said is not None, "the menu says to hold")
 check(s.js(MENU + ".open") is True and not ran("uwsm"), "a quick click on Log out runs nothing", f"{ran('uwsm')}")
 
@@ -46,7 +46,7 @@ check(s.wait(lambda: ran("suspend")), "Sleep runs at a click")
 check(not ran("poweroff") and not ran("uwsm") and len(ran("reboot")) == 1, "and still nothing else ran", f"{commands()[-3:]}")
 check(open_menu(), "and opens again")
 Input.key("escape")
-check(s.wait(lambda: not s.visible(text="Shut down")), "Escape closes the menu")
+check(s.wait_gone(text="Shut down"), "Escape closes the menu")
 env_errors = ("pipewire", "quickshell.network", "Network will not work")
 errs = [e for e in s.errors() if not any(x in e for x in env_errors)]
 check(not errs, "no QML errors (besides the sandbox's missing PipeWire and NetworkManager)", "; ".join(errs[:3]))

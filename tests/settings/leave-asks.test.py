@@ -33,7 +33,7 @@ check(s.wait_gone(contains="Centre island changes not applied") and s.js("win.ta
 s.tab("Sleepybar", expect=False)
 s.wait_visible(contains="Centre island changes not applied")
 s.dialog_button("Discard")
-check(s.wait(lambda: s.js("win.tab") == "bar"), "Discard moves on to the clicked tab")
+check(s.until("win.tab === 'bar'"), "Discard moves on to the clicked tab")
 check("showDate" not in s.staged() and written("showDate") is None, "Discard drops the draft and writes nothing", f"{s.staged()}")
 
 # Ctrl+S applies the open tab

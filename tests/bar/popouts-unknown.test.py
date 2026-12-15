@@ -44,6 +44,6 @@ errs = [e for e in s.errors()[errors_before:] if not any(x in e for x in env_err
 check(not errs, "no exception or QML error from the refused calls", "; ".join(errs[:3]))
 
 s.call("sleepybar", "toggle", "session")
-check(s.wait(lambda: s.visible(text="Shut down")), "a real popup still opens afterwards")
+check(s.wait_visible(text="Shut down"), "a real popup still opens afterwards")
 check(len(refusals()) == len(lines), "a real name is not refused")
 done()

@@ -53,7 +53,7 @@ check(s.wait(lambda: any("can't be named" in t for t in pill()), 4), "with no an
       f"{pill()}")
 check(s.js("InputShow.reporterMissing") is True, "and remembers that the reporter is missing")
 hypr_event("custom>>sleepyshell:keyreport:ready")
-check(s.wait(lambda: s.js("InputShow.reporterMissing") is False), "the reporter's answer clears it")
+check(s.until("InputShow.reporterMissing === false"), "the reporter's answer clears it")
 
 hypr_event("custom>>sleepyshell:keypress:64:p:Return")
 check(s.wait(lambda: "Super + Enter" in pill()), "a reported keybind shows by name", f"{pill()}")
@@ -150,7 +150,7 @@ errs = [e for e in s.errors() if not any(x in e for x in env_errors)]
 # a new palette (fed through Theme.apply, the function a theme run's palette file goes through): the icons take its
 # accent (primary_container) exactly as given
 s.js("""Theme.apply('{"surface_container_highest": "#e6e0e9", "primary_container": "#dde1ff", "error_container": "#ffdad6"}')""")
-took = s.wait(lambda: s.js("String(Theme.accent)") == "#dde1ff", 5)
+took = s.until("String(Theme.accent) === '#dde1ff'", 5)
 icon = (pill_parts("CapsIndicator") or {}).get("icon")
 check(took and icon == "#dde1ff", "the icons take the palette's accent (primary_container) exactly", f"accent {s.js('String(Theme.accent)')}, icon {icon}")
 check(not errs, "no QML errors", "; ".join(errs[:3]))

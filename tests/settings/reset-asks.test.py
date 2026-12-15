@@ -28,7 +28,7 @@ check(TOML.read_text() == before, "nothing is written before Apply")
 for label in ("Sleepybar", "Centre island"):  # the two tabs Reset all changed; Discard is per tab
     s.tab(label)
     s.button("Discard")
-    s.wait(lambda: s.js("win.current.dirty") is False, 3)
+    s.until("win.current.dirty === false", 3)
 check(s.wait(lambda: not s.staged()) and s.stored("showDate") is False, "Discard brings the user's values back", f"{s.staged()}")
 
 # one tab: the picker defaults to the first tab, Sleepybar

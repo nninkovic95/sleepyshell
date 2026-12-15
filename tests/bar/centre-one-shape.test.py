@@ -185,18 +185,18 @@ for name, row in ROWS:
         if phase == "open":
             inside(f"[{name}] open")
     press_key()
-    shown = s.wait(lambda: s.js("(function () { const c = Popouts.byName['clock'][0]; return c.showPeek && c.peek.visible; })()") is True, 2)
+    shown = s.until("(function () { const c = Popouts.byName['clock'][0]; return c.showPeek && c.peek.visible; })()", 2)
     if check(shown, f"[{name}] a key press shows the volume peek row"):
         time.sleep(ms / 1000 + 0.3)   # the outline grows for the peek on the islands' clock
         inside(f"[{name}] closed with the volume peek")
-    s.wait(lambda: s.js("OsdState.shown") is False, 5)
+    s.until("OsdState.shown === false", 5)
     time.sleep(0.4)
 
 # input only where the island is drawn: closed and stepped, the empty corner under a side's bottom edge (inside the
 # surface, outside the outline) lets the pointer through, so resting there does not open the island
 save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
-s.wait(lambda: s.js("Settings.islandAnimMs") == 260, 5)
-s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 0, 3)
+s.until("Settings.islandAnimMs === 260", 5)
+s.until("Popouts.byName['clock'][0].progress === 0", 3)
 corner = s.js("""(function () {
   const c = Popouts.byName["clock"][0];
   let shape = null;
@@ -216,7 +216,7 @@ if check(corner is not None, "the closed, stepped island has an empty corner und
           json.dumps(corner))
 # hover sweep, default settings: each lifting item in turn, sampled through the lift's ease and at rest
 Input.move(cx, 12)
-opened = s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 1, 3)
+opened = s.until("Popouts.byName['clock'][0].progress === 1", 3)
 targets = s.js(TARGETS) if opened else []
 if check(opened and len(targets) >= 5, f"hover sweep: the open island has lifting items to hover ({len(targets)})"):
     problems, missed = {}, []
@@ -252,7 +252,7 @@ if check(opened and len(targets) >= 5, f"hover sweep: the open island has liftin
     if check(under_side is not None, "the open island has an empty corner under a side column inside its surface",
              json.dumps(under_side)):
         Input.move(under_side[0], under_side[1] + 2)
-        closed = s.wait(lambda: s.js("Popouts.byName['clock'][0].open") is False, under_side[2] / 1000 + 1.5)
+        closed = s.until("Popouts.byName['clock'][0].open === false", under_side[2] / 1000 + 1.5)
         check(closed, "resting the pointer in that corner closes the open island", json.dumps(under_side))
 Input.move(200, 1300)
 
@@ -260,7 +260,7 @@ Input.move(200, 1300)
 # peek's own shrink must not pull the clock part in), and a reversal halfway continues from where the outline is,
 # never faster than an opening moves.
 save_toml(toml({}))
-s.wait(lambda: s.js("Settings.islandAnimMs") == 800, 5)
+s.until("Settings.islandAnimMs === 800", 5)
 
 
 closed_at_rest(s)
@@ -272,14 +272,14 @@ moving = len({round(r[2][0], 1) for r in plain})
 check(moving >= 20, f"one clock, opening: the outline moves over many frames ({moving} distinct depths)")
 closed_at_rest(s)
 press_key()
-if check(s.wait(lambda: s.js("Popouts.byName['clock'][0].showPeek") is True, 2), "one clock: a key press shows the volume peek"):
+if check(s.until("Popouts.byName['clock'][0].showPeek", 2), "one clock: a key press shows the volume peek"):
     time.sleep(0.6)
     peek = record(s, "one clock, opening during the peek", [(cx, 12, 1.4)])
     bad = shrinks(peek)
     check(not bad, f"one clock, opening while the volume peek shows: the outline only grows ({len(peek)} frames)",
           "; ".join(bad[:4]))
 closed_at_rest(s)
-s.wait(lambda: s.js("OsdState.shown") is False, 5)
+s.until("OsdState.shown === false", 5)
 # leaving starts the close after the hover-close delay: leave so the turn comes about halfway through the 800 ms
 leave = max(0.05, 0.4 - s.js("Settings.hoverCloseMs") / 1000)
 back = record(s, "one clock, reversing halfway", [(cx, 12, leave), (200, 1300, 1.6)])

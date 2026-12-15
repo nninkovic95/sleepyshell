@@ -50,10 +50,10 @@ for name in ("notifications", "updates", "privacy"):
     if not check(hidden is False, f"toggle {name}: its widget is hidden", json.dumps(hidden)):
         continue
     s.call("sleepybar", "toggle", name)
-    opened = s.wait(lambda: s.js(f"(function () {{ const d = Popouts.byName['{name}'][0]; return d.open && Popouts.current === d && d.panel.visible && d.panel.height > 0; }})()") is True, 2)
+    opened = s.until(f"(function () {{ const d = Popouts.byName['{name}'][0]; return d.open && Popouts.current === d && d.panel.visible && d.panel.height > 0; }})()", 2)
     check(opened, f"toggle {name}: the popup opens while its widget is hidden")
     s.call("sleepybar", "toggle", name)
-    check(s.wait(lambda: s.js(f"Popouts.byName['{name}'][0].open") is False, 2), f"toggle {name}: a second toggle closes it")
+    check(s.until(f"Popouts.byName['{name}'][0].open === false", 2), f"toggle {name}: a second toggle closes it")
     time.sleep(0.4)
 
 # ... and an open side popup stays open when its widget hides: the updates button leaves the bar once nothing is
@@ -68,7 +68,7 @@ if check(s.js(UPD)[2] == "", "updates: pacman, paru and fakeroot are there, so t
         s.call("sleepybar", "toggle", "updates")
         # The links exist before the animated panel accepts clicks at their coordinates.
         ready = "Popouts.byName['updates'][0].open && Popouts.byName['updates'][0].progress === 1"
-        check(s.wait(lambda: s.js(ready) is True, 2), "updates: the dropdown finishes opening")
+        check(s.until(ready, 2), "updates: the dropdown finishes opening")
         # a package row has a "changes" link: the Arch page for an official repository package, the AUR page for an
         # AUR package; a package of another repository and a name pacman would not accept get none
         links = sorted(s.find(text="changes"), key=lambda e: e["y"])

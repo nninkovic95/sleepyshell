@@ -37,7 +37,7 @@ check(not s.visible(props={"isSpecial": True}), "no special slot while no specia
 before = island_width()
 
 subprocess.run(["hyprctl", "dispatch", 'hl.dsp.workspace.toggle_special("scratch")'], capture_output=True)
-check(s.wait(lambda: s.visible(props={"isSpecial": True})), "opening the special workspace \"scratch\" adds a slot")
+check(s.wait_visible(props={"isSpecial": True}), "opening the special workspace \"scratch\" adds a slot")
 if s.visible(props={"isSpecial": True}):
     slot = s.one(props={"isSpecial": True})
     others = s.js("sleepytestDriver.scan().items.map(e => e.obj).filter(o => o.wsId !== undefined && !o.isSpecial && o.visible)"
@@ -51,7 +51,7 @@ if s.visible(props={"isSpecial": True}):
     s.click(props={"isSpecial": True})
     check(s.wait(lambda: len([c for c in commands() if c.startswith("HYPR") and 'toggle_special("scratch")' in c]) >= 2),
           "a click on the slot asks Hyprland to hide \"scratch\"", json.dumps([c for c in commands() if "special" in c]))
-    check(s.wait(lambda: not s.visible(props={"isSpecial": True})), "once hidden the slot goes")
+    check(s.wait_gone(props={"isSpecial": True}), "once hidden the slot goes")
     check(s.wait(lambda: island_width() <= before + 1), "the island shrinks back", json.dumps([before, island_width()]))
     check(s.wait(lambda: disc_on() == 1 and ws_focused(1) is True), "the disc returns to workspace 1", json.dumps(disc_on()))
 

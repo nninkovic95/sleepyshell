@@ -17,22 +17,22 @@ check(surface and surface[0]["width"] == 2560 and surface[0]["height"] == 1440, 
 
 # the password field on the lock's screen, read in the shell
 FIELD = "scan().items.map(i => i.obj).find(o => String(o).startsWith('QQuickTextInput'))"
-check(s.wait(lambda: s.js(f"{FIELD}.activeFocus") is True), "the password field has the keyboard focus",
+check(s.until(f"{FIELD}.activeFocus"), "the password field has the keyboard focus",
       f"{s.js(f'(o => [o.focus, o.activeFocus, o.Window.active])({FIELD})')}")
 
 Input.key("enter")
 Input.key("escape")
 # keys arrive in order: when the x is in the field, the Enter and the Escape before it were handled
 Input.type("x")
-check(s.wait(lambda: s.js(f"{FIELD}.text") == "x"), "typed text arrives in the field")
+check(s.until(f"{FIELD}.text === 'x'"), "typed text arrives in the field")
 Input.key("escape")
-check(s.wait(lambda: s.js(f"{FIELD}.text") == ""), "Escape empties the field")
+check(s.until(f"{FIELD}.text === ''"), "Escape empties the field")
 check(calls() == 0, "Enter and Escape on an empty field never reach PAM", f"{calls()} checks")
 check(s.proc.poll() is None, "the lock stays")
 
 Input.type("not-the-password")
 Input.key("enter")
-check(s.wait(lambda: s.visible(text="Wrong password")), "a wrong password is refused with a message")
+check(s.wait_visible(text="Wrong password"), "a wrong password is refused with a message")
 check(calls() == 1 and s.proc.poll() is None, "one check, and the lock stays", f"{calls()} checks")
 
 Input.type("sleepytest-pass")

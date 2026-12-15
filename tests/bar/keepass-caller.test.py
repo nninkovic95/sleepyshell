@@ -33,7 +33,7 @@ check(s.wait(lambda: notify("KeePassXC", "Plain reader", 'Entry "A" from databas
       "the bar answers on the bus")
 check(s.wait(lambda: label("Plain reader") == "sleepytest-reader  ·  KeePassXC"),
       "a reader with no desktop entry is named by its command, before KeePassXC", repr(label("Plain reader")))
-check(s.wait(lambda: s.visible(text="sleepytest-reader")), "and the card shows it as its title")
+check(s.wait_visible(text="sleepytest-reader"), "and the card shows it as its title")
 
 # the format KeePassXC 2.8 really sends: no entry name, no PID
 notify("KeePassXC", "No pid", "1 entry was used by /usr/bin/secret-tool")

@@ -6,7 +6,7 @@ import time
 from ui import Shell, Input, check, done
 
 s = Shell.launch(sys.argv[1], "sleepykeys.qml")
-check(s.wait(lambda: s.visible(text="Open the terminal")), "the list shows the config's binds", f"{[e['text'] for e in s.find(type='QQuickText')][:30]}")
+check(s.wait_visible(text="Open the terminal"), "the list shows the config's binds", f"{[e['text'] for e in s.find(type='QQuickText')][:30]}")
 check(s.visible(text="Close the focused window") and s.visible(contains="Workspace 1"), "every group is listed")
 s.click(contains="Search keybinds")
 Input.type("terminal")
@@ -14,7 +14,7 @@ check(s.wait(lambda: s.visible(text="Open the terminal") and not s.visible(text=
       "typing in the search narrows the list")
 Input.key("ctrl", "a")
 Input.key("backspace")
-check(s.wait(lambda: s.visible(text="Close the focused window")), "clearing the search shows every bind again")
+check(s.wait_visible(text="Close the focused window"), "clearing the search shows every bind again")
 Input.key("escape")
 time.sleep(0.3)
 if s.proc.poll() is None:

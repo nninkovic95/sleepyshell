@@ -21,19 +21,19 @@ def notify(summary, body, critical=False, app="Sleepytest"):
 
 s = Shell.launch(sys.argv[1], "shell.qml", name="bar")
 check(s.wait(lambda: notify("Hello from a test", "First body")), "the bar answers on the notification bus")
-check(s.wait(lambda: s.visible(text="Hello from a test")), "the notification shows as a popup")
+check(s.wait_visible(text="Hello from a test"), "the notification shows as a popup")
 check(s.visible(contains="First body"), "with its body")
 check(s.visible(contains="Sleepytest"), "and the name of the app that sent it")
 notify("From a script", "Script body", app="notify-send")
-check(s.wait(lambda: s.visible(text="From a script")), "a script's notification shows as a popup")
+check(s.wait_visible(text="From a script"), "a script's notification shows as a popup")
 check(not s.visible(contains="notify-send"), "without the sending tool's own name in place of an app name")
 
 # do not disturb from the control centre
 times = [e for e in s.find(type="QQuickText") if len(e["text"]) in (4, 5) and e["text"][-3] == ":"]
 Input.click(*s.centre(min(times, key=lambda e: e["y"])))
-check(s.wait(lambda: s.visible(text="Do not disturb")), "the control centre opens with its Do not disturb tile")
+check(s.wait_visible(text="Do not disturb"), "the control centre opens with its Do not disturb tile")
 s.click(text="Do not disturb", top=True)
-check(s.wait(lambda: s.js("Settings.stored('dnd')") is True), "the tile turns do not disturb on and saves it")
+check(s.until("Settings.stored('dnd')"), "the tile turns do not disturb on and saves it")
 Input.move(1280, 1000)
 time.sleep(1.5)
 
@@ -41,7 +41,7 @@ check(notify("Quiet one", "Should not pop up"), "the quiet notification reaches 
 time.sleep(1.5)
 check(not s.visible(text="Quiet one"), "under do not disturb a normal notification shows no popup")
 notify("Urgent one", "Critical still shows", critical=True)
-check(s.wait(lambda: s.visible(text="Urgent one")), "a critical notification still pops up")
+check(s.wait_visible(text="Urgent one"), "a critical notification still pops up")
 
 env_errors = ("pipewire", "quickshell.network", "Network will not work")
 errs = [e for e in s.errors() if not any(x in e for x in env_errors)]

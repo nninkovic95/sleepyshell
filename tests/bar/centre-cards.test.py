@@ -24,7 +24,7 @@ cx = centre_x(s)
 
 # a plain hover opening on the islands' 800 ms clock: its largest frame step is the measure for "without a jump"
 save_toml(toml({}))
-s.wait(lambda: s.js("Settings.islandAnimMs") == 800, 5)
+s.until("Settings.islandAnimMs === 800", 5)
 closed_at_rest(s)
 plain = record(s, "a plain opening", [(cx, 12, 1.4)])
 closed_at_rest(s)
@@ -61,7 +61,7 @@ for layout, left in (("CPU/memory left", "sysinfo"), ("audio left", "audio")):
         bad = shrinks(rows) if moved > 1 else ["the outline did not move"]
         check(not bad, f"[{tag}] the outline grows to take the card, and only grows ({len(rows)} frames)", "; ".join(bad[:3]))
         s.call("sleepybar", "toggle", name)
-        closed = s.wait(lambda: s.js(f"(Popouts.byName['{name}'] || []).every(d => !d.open)") is True, 2)
+        closed = s.until(f"(Popouts.byName['{name}'] || []).every(d => !d.open)", 2)
         check(closed, f"[{tag}] a second toggle closes it")
         time.sleep(0.6)
 
@@ -81,7 +81,7 @@ HANDOVER = """(function () {
   return [a, shape.boundingRect.width, shape.boundingRect.height];
 })()"""
 save_toml(toml({"sleepybar": {"islandAnimMs": 800}}))
-s.wait(lambda: s.js("Settings.islandAnimMs") == 800, 5)
+s.until("Settings.islandAnimMs === 800", 5)
 for name in ("audio", "sysinfo"):
     closed_at_rest(s)
     s.call("sleepybar", "toggle", name)
@@ -119,7 +119,7 @@ closed_at_rest(s)
 # nothing current), the outline does not change, and the shell log gets exactly one line saying so; nothing else.
 for name, key in (("audio", "centreAudio"), ("sysinfo", "centreSysinfo")):
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
-    s.wait(lambda: s.js(f"Settings.{key}") is False, 5)
+    s.until(f"Settings.{key} === false", 5)
     closed_at_rest(s)
     before_box = s.js(CLOCKPART)
     lines_before = len(s.log.read_text(errors="replace").splitlines())
@@ -145,7 +145,7 @@ PEEK = "(function () { return [OsdState.shown, Popouts.byName['clock'][0].peek.v
 for name in ("sysinfo", "audio"):
     tag = f"peek with the {name} card"
     closed_at_rest(s)
-    s.wait(lambda: s.js("OsdState.shown") is False, 5)
+    s.until("OsdState.shown === false", 5)
     s.call("sleepybar", "toggle", name)
     time.sleep(0.5)
     box = s.js(CLOCKPART)
@@ -173,9 +173,9 @@ for name in ("sysinfo", "audio"):
 # The flat outline (centreStep off) deepens as a whole for the peek. A card opened while the peek shows makes the peek
 # row give way and hangs where the island ends without it, its content inside the outline.
 save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {"centreStep": False}}))
-s.wait(lambda: s.js("Settings.centreStep") is False, 5)
+s.until("Settings.centreStep === false", 5)
 closed_at_rest(s)
-s.wait(lambda: s.js("OsdState.shown") is False, 5)
+s.until("OsdState.shown === false", 5)
 press_key()
 if check(s.wait(lambda: s.js(PEEK)[1] is True, 2), "[flat, card during the peek] a key press shows the peek row"):
     time.sleep(0.4)   # the outline grows for the peek
@@ -187,8 +187,8 @@ if check(s.wait(lambda: s.js(PEEK)[1] is True, 2), "[flat, card during the peek]
     check(got.get("open") is True and not got.get("outside"), "[flat, card during the peek] its content lies inside the outline",
           json.dumps(got.get("outside"))[:300])
     s.call("sleepybar", "toggle", "sysinfo")
-    s.wait(lambda: s.js("(Popouts.byName['sysinfo'] || []).every(d => !d.open)") is True, 2)
-s.wait(lambda: s.js("OsdState.shown") is False, 5)
+    s.until("(Popouts.byName['sysinfo'] || []).every(d => !d.open)", 2)
+s.until("OsdState.shown === false", 5)
 
 # A card whose widget goes away while it is open (swapping centreLeft makes both slots' widgets anew) leaves nothing
 # behind: no popup is current, the outline is no deeper than the closed island (its bounding box ends at the bottom
@@ -227,7 +227,7 @@ for gone, keep in (("sysinfo", "audio"), ("audio", "sysinfo")):
     bad = new_errors(errs_before)
     check(not bad, f"[{tag}] the shell log gets no error", "; ".join(bad[:2])[:300])
     Input.move(cx, 12)
-    check(s.wait(lambda: s.js("Popouts.byName['clock'][0].open") is True, 2), f"[{tag}] hovering the clock opens the island")
+    check(s.until("Popouts.byName['clock'][0].open", 2), f"[{tag}] hovering the clock opens the island")
     closed_at_rest(s)
 
 # A card whose slot is hidden while it is open (centreSysinfo / centreAudio turned off) has nothing left to hang from,
@@ -235,14 +235,14 @@ for gone, keep in (("sysinfo", "audio"), ("audio", "sysinfo")):
 for name, key in (("sysinfo", "centreSysinfo"), ("audio", "centreAudio")):
     tag = f"{name} card, its slot hidden"
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}}))
-    s.wait(lambda: s.js(f"Settings.{key}") is True, 5)
+    s.until(f"Settings.{key}", 5)
     closed_at_rest(s)
     s.call("sleepybar", "toggle", name)
     time.sleep(0.6)
     if not check(s.js(CARD.replace("NAME", name)).get("open") is True, f"[{tag}] the card is open before the slot hides"):
         continue
     save_toml(toml({"sleepybar": {"islandAnimMs": 260}, "centre-island": {key: False}}))
-    s.wait(lambda: s.js(f"Settings.{key}") is False, 5)
+    s.until(f"Settings.{key} === false", 5)
     time.sleep(0.6)
     shut = s.js(f"(function () {{ return (Popouts.byName['{name}'] || []).every(d => !d.open); }})()")
     got = nothing_left()
@@ -258,7 +258,7 @@ s.call("sleepybar", "toggle", "audio")
 time.sleep(0.6)
 alone = s.js(CLOCKPART)
 s.call("sleepybar", "toggle", "audio")
-s.wait(lambda: s.js("(Popouts.byName['audio'] || []).every(d => !d.open)") is True, 2)
+s.until("(Popouts.byName['audio'] || []).every(d => !d.open)", 2)
 time.sleep(0.6)
 s.call("sleepybar", "toggle", "sysinfo")
 time.sleep(0.6)
@@ -275,7 +275,7 @@ now = s.js(CLOCKPART)
 check(all(abs(a - b) < 0.06 for a, b in zip(alone, now)), "[two cards in a row] the outline is the same as with that card alone",
       json.dumps([alone, now]))
 s.call("sleepybar", "toggle", "audio")
-s.wait(lambda: s.js("(Popouts.byName['audio'] || []).every(d => !d.open)") is True, 2)
+s.until("(Popouts.byName['audio'] || []).every(d => !d.open)", 2)
 
 # A reload with a card open (a file of the shell changed on disk) tears the card down with everything else: the shell
 # log gets no error, and the island comes back closed with no card.

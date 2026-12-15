@@ -23,7 +23,7 @@ check(off is not None and off < 0.6, "the LED switching off hides the indicator 
 on = s.seen("CapsLock.on && find({type: 'CapsIndicator'}).length", lambda: led.write_text("1\n"))
 check(on is not None and on < 0.6, "the LED switching on shows it within half a second, with no event sent", f"{on} s")
 check(not [c for c in commands() if "capslock" in c.lower()], "no Hyprland event or command was involved")
-check(s.wait(lambda: s.js("OsdState.capsLast") is True, 2), "the change flashes the Caps Lock line")
+check(s.until("OsdState.capsLast", 2), "the change flashes the Caps Lock line")
 
 env_errors = ("pipewire", "quickshell.network", "Network will not work")
 errs = [e for e in s.errors() if not any(x in e for x in env_errors)]

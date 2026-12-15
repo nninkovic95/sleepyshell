@@ -16,7 +16,7 @@ backups = lambda name: sorted(p.name for p in HOME.iterdir() if p.name.startswit
 
 s = Shell.launch(sys.argv[1], "sleepysettings.qml")
 s.click(text="Keybinds")
-check(s.wait(lambda: s.js("win.tab") == "keybinds"), "the Keybinds tab opens from the sidebar")
+check(s.until("win.tab === 'keybinds'"), "the Keybinds tab opens from the sidebar")
 
 
 def export_to_default_name():

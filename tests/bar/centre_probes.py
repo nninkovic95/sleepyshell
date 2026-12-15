@@ -225,7 +225,7 @@ def centre_x(s):
 
 def closed_at_rest(s):
     Input.move(200, 1300)
-    s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 0, 4)
+    s.until("Popouts.byName['clock'][0].progress === 0", 4)
     time.sleep(0.4)
 
 

@@ -34,7 +34,7 @@ def sections():
 
 
 def apply_and_check(section, key, want, what):
-    check(s.visible(type="BarButton", text="Apply"), f"{what}: the Apply bar shows")
+    check(s.wait_visible(type="BarButton", text="Apply", timeout=3), f"{what}: the Apply bar shows")
     s.apply()
     check(s.wait(lambda: written(section, key) == want), f"{what}: Apply writes {key} = {want!r}",
           f"file has {written(section, key)!r}; tab busy={s.js('win.current.busy')} running={s.js('win.current.running')} "

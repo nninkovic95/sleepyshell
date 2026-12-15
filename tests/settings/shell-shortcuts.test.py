@@ -40,7 +40,7 @@ Input.click(*s.centre(field))
 Input.key("super", "q")
 time.sleep(0.3)
 Input.click(*s.centre(row_item("Click circles", type="BarButton", text="Set key")))
-check(s.wait(lambda: s.visible(contains="already bound")), "a key that is already bound is refused")
+check(s.wait_visible(contains="already bound"), "a key that is already bound is refused")
 
 # the suggestion, set and applied
 Input.click(*s.centre(row_item("Keybind overlay", type="BarButton", text="Set key")))
@@ -50,7 +50,7 @@ check(s.wait(lambda: binds_file.exists() and want in binds_file.read_text()), "S
       binds_file.read_text() if binds_file.exists() else "no file")
 
 # the reporter's line
-check(s.wait(lambda: s.visible(contains="doesn't load the key reporter")), "the notice says Hyprland does not load the key reporter")
+check(s.wait_visible(contains="doesn't load the key reporter"), "the notice says Hyprland does not load the key reporter")
 s.click(type="BarButton", text="Set up", inside={"objectName": "keyreportNotice"})
 check(s.wait_visible(contains="Add this line to hyprland.lua?"), "Set up asks first")
 d = s.dialog()
@@ -68,6 +68,6 @@ check(lines[first_code] == expected_line and "\n".join(lines[:first_code] + line
       "exactly that line, above the first statement, and nothing else changed", "\n".join(lines[:4]))
 b = backups(main)
 check(len(b) == 1 and (main.parent / b[0]).read_text() == before, "one backup of hyprland.lua", f"{b}")
-check(s.wait(lambda: not s.visible(contains="doesn't load the key reporter"), 8), "the notice goes once the line is there")
+check(s.wait_gone(contains="doesn't load the key reporter", timeout=8), "the notice goes once the line is there")
 check(not s.errors(), "no QML errors", "; ".join(s.errors()[:3]))
 done()

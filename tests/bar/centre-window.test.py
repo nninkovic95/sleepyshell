@@ -78,7 +78,7 @@ OPEN = "Popouts.byName['clock'][0].open"
 
 s = launch(sys.argv[1])
 save_toml(toml({"sleepybar": {"corners": "default"}}))
-check(s.wait(lambda: s.js("Theme.islandRadius") == 14, 5), "the standard corners are loaded (island radius 14)")
+check(s.until("Theme.islandRadius === 14", 5), "the standard corners are loaded (island radius 14)")
 closed_at_rest(s)
 
 # ---- a corner roundness change while closed ----
@@ -125,7 +125,7 @@ if check("topLeft" in sides and "topRight" in sides and sides["topLeft"]["target
     close_s = s.js("Settings.hoverCloseMs") / 1000 + 1.5
     for name, (x, y) in {**over, **gaps}.items():
         Input.move(round(cx), 12)
-        if not check(s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 1, 3), f"open, before the {name}: hovering the clock opens the island"):
+        if not check(s.until("Popouts.byName['clock'][0].progress === 1", 3), f"open, before the {name}: hovering the clock opens the island"):
             continue
         # open, the island is wider: a gap point is taken again from the open outline
         if name in gaps:
@@ -159,7 +159,7 @@ REGION = """(function () {
 for state in ("closed", "open"):
     if state == "open":
         Input.move(round(centre_x(s)), 12)
-        s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 1, 3)
+        s.until("Popouts.byName['clock'][0].progress === 1", 3)
     got = s.js(REGION)
     check(isinstance(got, dict) and got["rects"] >= 1 and not got["outside"],
           f"{state}: the window's input region covers only the drawn island", json.dumps(got)[:300])
@@ -185,7 +185,7 @@ if "topLeft" in sides:
     check(s.js(OPEN) is False, "pointer kept by the window, closed: resting beside the island does not open it",
           json.dumps(gap))
     Input.move(round(centre_x(s)), 12)
-    if check(s.wait(lambda: s.js("Popouts.byName['clock'][0].progress") == 1, 3), "pointer kept by the window: hovering the clock opens the island"):
+    if check(s.until("Popouts.byName['clock'][0].progress === 1", 3), "pointer kept by the window: hovering the clock opens the island"):
         now = s.js(PLACES)
         gap = (round((sides["topLeft"]["x1"] + now["L"]) / 2), 6)
         Input.move(*gap)

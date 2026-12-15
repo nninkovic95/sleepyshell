@@ -7,7 +7,7 @@ import time
 from ui import Shell, Input, check, done, shot, compare, floating_rects, RUN
 
 s = Shell.launch(sys.argv[1], "sleepysettings.qml")
-s.wait(lambda: s.js("win.tab") == "bar")
+s.until("win.tab === 'bar'")
 Input.move(2500, 1400)
 time.sleep(1.5)  # opening animations end
 rect = floating_rects(s.proc.pid)[0][1]

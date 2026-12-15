@@ -79,7 +79,7 @@ def entry(name):
 
 
 Input.move(centre_x(s), 12)
-check(s.wait(lambda: s.visible(text="Keyboard")), "hovering the clock opens the control centre with the Keyboard tool")
+check(s.wait_visible(text="Keyboard"), "hovering the clock opens the control centre with the Keyboard tool")
 # the tool's own click (a pointer click on a centre island tool does not land reliably on the test screen; the
 # MenuItem it goes through is shared by every tool): it must run the Keyboard action
 fired = s.js("""(function () { const c = Popouts.byName["clock"][0];
@@ -90,8 +90,8 @@ fired = s.js("""(function () { const c = Popouts.byName["clock"][0];
   m.clicked();
   return true; })()""")
 check(fired, "the Keyboard tool is a control centre item")
-check(s.wait(lambda: s.visible(objectName="osk-key-k")), "the tool opens the keyboard")
-check(s.wait(lambda: not s.visible(text="Keyboard")), "and closes the control centre")
+check(s.wait_visible(objectName="osk-key-k"), "the tool opens the keyboard")
+check(s.wait_gone(text="Keyboard"), "and closes the control centre")
 Input.move(400, 500)
 
 for k in ("k", "shift", "h", "ctrl", "c", "x", "-", "rshift", "1", "space", "backspace", "shift", "tab", "enter",
@@ -217,27 +217,27 @@ check(s.wait(lambda: sent() == want, 5), "numpad keys reach wtype; with Num Lock
 check(not s.visible(objectName="osk-menu"), "the menu is not open after the right clicks on keys and the drag")
 w0 = panel()[2]
 space_menu()
-check(s.wait(lambda: s.visible(objectName="osk-menu")), "a right click between the keys opens the keyboard's menu")
+check(s.wait_visible(objectName="osk-menu"), "a right click between the keys opens the keyboard's menu")
 entry("size-l")
 w1 = panel()[2]
-check(s.wait(lambda: not s.visible(objectName="osk-menu")), "choosing an entry closes the menu")
+check(s.wait_gone(objectName="osk-menu"), "choosing an entry closes the menu")
 space_menu()
 entry("size-m")
 check(w1 > w0 and panel()[2] == w0, "the menu's L makes it larger, M brings it back", f"{w0} {w1} {panel()[2]}")
 space_menu()
 x, y, w, h = panel()
 Input.click(x + 4, y + h - 4)   # a left click between the keys, away from the menu
-check(s.wait(lambda: not s.visible(objectName="osk-menu")), "a left click on the keyboard closes the menu unused")
+check(s.wait_gone(objectName="osk-menu"), "a left click on the keyboard closes the menu unused")
 check(sent() == want, "the menu types nothing", f"{sent()[len(want):]}")
 
 # the menu's Help: a card with what Fn does with each key, and the other things a click can do
 space_menu()
 entry("help")
-check(s.wait(lambda: s.visible(objectName="osk-help")), "the menu's Help shows the help card")
+check(s.wait_visible(objectName="osk-help"), "the menu's Help shows the help card")
 check(s.visible(text="Fn + F1 – F12") and s.visible(text="Fn + Ins / Home / PgUp / Del"),
       "it lists Fn with the F keys and the lighting keys")
 s.click(objectName="osk-help")
-check(s.wait(lambda: not s.visible(objectName="osk-help")), "a click on the card closes it")
+check(s.wait_gone(objectName="osk-help"), "a click on the card closes it")
 check(sent() == want, "the help types nothing", f"{sent()[len(want):]}")
 placed = panel()[:2]
 space_menu()
@@ -246,21 +246,21 @@ check(s.wait(lambda: not s.visible(objectName="osk-key-k") and panel()[2] < 100)
 drag(300, 100)
 check(panel()[:2] != placed, "the small button can be dragged away", f"{placed} -> {panel()[:2]}")
 s.click(objectName="osk-panel")
-check(s.wait(lambda: s.visible(objectName="osk-key-k")), "a click on the button brings the keyboard back")
+check(s.wait_visible(objectName="osk-key-k"), "a click on the button brings the keyboard back")
 check(panel()[:2] == placed, "where it was before it was minimised", f"{placed} -> {panel()[:2]}")
 space_menu()
 entry("close")
-check(s.wait(lambda: not s.visible(objectName="osk-key-k")), "the menu's Close closes the keyboard")
+check(s.wait_gone(objectName="osk-key-k"), "the menu's Close closes the keyboard")
 hypr_event("custom>>sleepyshell:toggle:keyboard")
-check(s.wait(lambda: s.visible(objectName="osk-key-k")), "Hyprland's toggle:keyboard event opens it again")
+check(s.wait_visible(objectName="osk-key-k"), "Hyprland's toggle:keyboard event opens it again")
 key("fn")
 key("esc")
-check(s.wait(lambda: not s.visible(objectName="osk-key-k")), "Fn+Esc closes it")
+check(s.wait_gone(objectName="osk-key-k"), "Fn+Esc closes it")
 check(sent() == want, "and types no Escape", f"{sent()[len(want):]}")
 hypr_event("custom>>sleepyshell:toggle:keyboard")
-check(s.wait(lambda: s.visible(objectName="osk-key-k")), "the event opens it again")
+check(s.wait_visible(objectName="osk-key-k"), "the event opens it again")
 hypr_event("custom>>sleepyshell:toggle:keyboard")
-check(s.wait(lambda: not s.visible(objectName="osk-key-k")), "and closes it")
+check(s.wait_gone(objectName="osk-key-k"), "and closes it")
 
 errs = [e for e in s.errors() if not any(x in e for x in ENV_ERRORS)]
 check(not errs, "no QML errors (besides the sandbox's missing PipeWire and NetworkManager)", "; ".join(errs[:3]))

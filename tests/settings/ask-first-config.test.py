@@ -30,7 +30,7 @@ s = Shell.launch(sys.argv[1], "sleepysettings.qml")
 
 
 def answer(title_part, button, timeout=10):
-    if not s.wait(lambda: s.visible(contains=title_part), timeout):
+    if not s.wait_visible(contains=title_part, timeout=timeout):
         return None
     d = s.dialog() or {"lines": [], "texts": []}
     s.dialog_button(button)
@@ -45,7 +45,7 @@ before = main.read_text()
 s.tab("Keybinds")
 check(s.wait_visible(text="Set up in Config"), "the Keybinds tab says Hyprland does not load the keybinds file")
 s.button("Set up in Config", top=True)  # Your keybinds and Shell shortcuts both use the file
-check(s.wait(lambda: s.js("win.tab") == "files"), "Set up in Config opens the Config tab")
+check(s.until("win.tab === 'files'"), "Set up in Config opens the Config tab")
 time.sleep(0.5)
 s.button("Set up", top=True)
 d = answer("Add this line to hyprland.lua?", "Cancel")
@@ -65,7 +65,7 @@ programs = HYPR / "modules/programs.lua"
 before = programs.read_text()
 s.tab("Apps")
 s.call("sleepysettings", "stage", "defaultTerminal", "foot")
-s.wait(lambda: s.visible(type="BarButton", text="Apply"))
+s.wait_visible(type="BarButton", text="Apply")
 s.apply()
 d = answer("Change programs.lua to match?", "Cancel")
 check(d is not None, "Apply of a new terminal asks before changing programs.lua")

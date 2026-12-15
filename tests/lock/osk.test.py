@@ -20,12 +20,12 @@ check(not s.visible(objectName="osk-key-k"), "the keyboard starts closed")
 toggle = s.wait(lambda: s.find(objectName="osk-toggle"))
 check(bool(toggle), "a keyboard button shows under the field")
 s.click(objectName="osk-toggle")
-check(s.wait(lambda: s.visible(objectName="osk-key-k"), 3), "the button opens the keyboard")
+check(s.wait_visible(objectName="osk-key-k", timeout=3), "the button opens the keyboard")
 
 # a wrong one first: "k", then a stray "z" taken back with Backspace
 for k in ("k", "z", "backspace", "enter"):
     key(k)
-check(s.wait(lambda: s.visible(text="Wrong password")), "the on-screen Enter sends the typed text and a wrong one is refused")
+check(s.wait_visible(text="Wrong password"), "the on-screen Enter sends the typed text and a wrong one is refused")
 check(calls() == 1 and s.proc.poll() is None, "one check, and the lock stays", f"{calls()} checks")
 
 # Shift is one-shot: S then k; the symbols page for 7 and !, back to letters for x

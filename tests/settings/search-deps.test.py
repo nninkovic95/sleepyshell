@@ -15,10 +15,10 @@ check(s.wait(lambda: s.js("win.query") != ""), "typing goes into the search box"
 listed = s.wait(lambda: [p["key"] for p in s.js("win.navPages.map(p => ({ key: p.key }))") or []])
 check(listed == ["centre"], "the sidebar lists only the tab with the row", f"{listed}")
 Input.key("enter")
-check(s.wait(lambda: s.js("win.tab") == "centre"), "Enter opens that tab", s.js("win.tab"))
+check(s.until("win.tab === 'centre'"), "Enter opens that tab", s.js("win.tab"))
 check(s.reveal(props={"key": "clockFont"}), "the row is shown")
 Input.key("escape")
-check(s.wait(lambda: s.js("win.query") == ""), "Escape clears the search")
+check(s.until("win.query === ''"), "Escape clears the search")
 
 # a missing program
 s.js("Deps.fakeMissing = ['matugen']")

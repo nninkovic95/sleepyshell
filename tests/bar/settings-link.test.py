@@ -24,7 +24,7 @@ bar = Shell.launch(sys.argv[1], "shell.qml", name="bar")
 time.sleep(1)  # the bar opens its settings socket a moment after it starts
 win = Shell.launch(sys.argv[1], "sleepysettings.qml", name="window")
 check(win.wait(lambda: win.js("Settings.linked"), 10), "the window links to the bar")
-check(win.wait(lambda: not win.visible(objectName="linkNote")), "the 'Bar not running' note is gone")
+check(win.wait_gone(objectName="linkNote"), "the 'Bar not running' note is gone")
 
 dot_h = lambda: (bar.find(props={"wsId": 1}) or [{"h": None}])[0]["h"]
 start = dot_h()

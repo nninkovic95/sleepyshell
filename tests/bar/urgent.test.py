@@ -39,7 +39,7 @@ check(not s.visible(text="Quiet one"), "under do not disturb a normal app's noti
 check(chimes() == [], "and plays no sound")
 
 notify("LibreWolf", "A website says hi", "A web page's notification", "{'desktop-entry': <'librewolf'>}", timeout="1500")
-check(s.wait(lambda: s.visible(text="A website says hi")), "LibreWolf's notification pops up under do not disturb")
+check(s.wait_visible(text="A website says hi"), "LibreWolf's notification pops up under do not disturb")
 check(s.visible(objectName="urgentChip"), "with the Urgent chip")
 check(s.wait(lambda: len(chimes()) == 1), "it plays the sound")
 check(chimes()[:1] == [["-P", '{ application.name = "Sleepy Shell" }', "--volume", "1.33100", "--", SOUND]],
@@ -51,12 +51,12 @@ check(len(chimes()) == 1, "the sound played once", json.dumps(chimes()))
 
 time.sleep(1)  # the stand-in player has exited: the next chime is not merged into the first
 notify("Sleepytest", "Critical one", "Not on the list but critical", "{'urgency': <byte 2>}")
-check(s.wait(lambda: s.visible(text="Critical one")), "a critical notification from an app not on the list pops up")
+check(s.wait_visible(text="Critical one"), "a critical notification from an app not on the list pops up")
 check(s.wait(lambda: len(chimes()) == 2), "and plays the sound too")
 
 time.sleep(1)
 notify("LibreWolf", "Muted one", "Asks for no sound", "{'desktop-entry': <'librewolf'>, 'suppress-sound': <true>}")
-check(s.wait(lambda: s.visible(text="Muted one")), "an urgent one that asks for no sound still pops up")
+check(s.wait_visible(text="Muted one"), "an urgent one that asks for no sound still pops up")
 time.sleep(1)
 check(len(chimes()) == 2, "but plays nothing", json.dumps(chimes()))
 
@@ -72,17 +72,17 @@ if check(s.wait(lambda: s.log.read_text(errors="replace").count("Configuration L
 
 # the sound switched off (saved the way the settings window's Apply does)
 s.js("Settings.commitValues({ urgentSound: false })")
-check(s.wait(lambda: s.js("Settings.urgentSound") is False), "the sound is switched off")
+check(s.until("Settings.urgentSound === false"), "the sound is switched off")
 notify("LibreWolf", "Silent one", "Sound off", "{'desktop-entry': <'librewolf'>}")
-check(s.wait(lambda: s.visible(text="Silent one")), "an urgent one still pops up with the sound off")
+check(s.wait_visible(text="Silent one"), "an urgent one still pops up with the sound off")
 time.sleep(1)
 check(len(chimes()) == 2, "and plays nothing", json.dumps(chimes()))
 
 # the Urgent look: a preset, a look written out by hand, and one that cannot be read
 s.js("Settings.commitValues({ urgentLook: 'edge' })")
-check(s.wait(lambda: not s.visible(objectName="urgentChip")), "the Edge only look drops the Urgent chip")
+check(s.wait_gone(objectName="urgentChip"), "the Edge only look drops the Urgent chip")
 s.js("Settings.commitValues({ urgentLook: 'tint 30, edge 6, chip' })")
-check(s.wait(lambda: s.visible(objectName="urgentChip")), "a look written out with chip shows the chip again")
+check(s.wait_visible(objectName="urgentChip"), "a look written out with chip shows the chip again")
 style = s.js("Notifs.urgentStyle") or {}
 check(style.get("tint") == 30 and style.get("edge") == 6, "and its tint and edge are read", json.dumps(style))
 check((s.js("Notifs.lookParts('nonsense')") or {}).get("chip") is True, "a look that cannot be read falls back to the full one")

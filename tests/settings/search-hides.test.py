@@ -10,7 +10,7 @@ start = s.js("win.tab")
 # typed only: the window follows the search to Centre, and clearing the search puts the first tab back
 s.click(contains="Search settings")
 Input.type("clock font")
-check(s.wait(lambda: s.js("win.tab") == "centre") and start != "centre", "typing moves the window to the Centre tab",
+check(s.until("win.tab === 'centre'") and start != "centre", "typing moves the window to the Centre tab",
       f"from {start!r} to {s.js('win.tab')!r}")
 Input.key("escape")
 check(s.wait(lambda: s.js("win.query") == "" and s.js("win.tab") == start), "clearing a typed search puts the first tab back",
@@ -21,14 +21,14 @@ s.click(contains="Search settings")
 Input.type("clock font")
 check(s.wait(lambda: s.js("win.query") != ""), "typing goes into the search box", s.js("win.query"))
 Input.key("enter")
-check(s.wait(lambda: s.js("win.tab") == "centre"), "Enter opens the Centre tab", s.js("win.tab"))
+check(s.until("win.tab === 'centre'"), "Enter opens the Centre tab", s.js("win.tab"))
 check(s.reveal(props={"key": "clockFont"}) is not None, "the matching row is shown")
 check(s.wait(lambda: not s.find(props={"key": "clockSize"})), "a row that does not match is hidden",
       f"{[e['text'] for e in s.find(props={'key': 'clockSize'})]}")
 check(not s.find(props={"key": "showDate"}), "another row that does not match is hidden")
 
 Input.key("escape")
-check(s.wait(lambda: s.js("win.query") == ""), "Escape clears the search")
+check(s.until("win.query === ''"), "Escape clears the search")
 check(not s.wait(lambda: s.js("win.tab") != "centre", timeout=1.5), "the tab Enter chose stays open", s.js("win.tab"))
 check(s.wait(lambda: s.reveal(props={"key": "clockSize"}) is not None), "an empty search shows the rows again")
 check(not s.errors(), "no QML errors", "; ".join(s.errors()[:3]))
