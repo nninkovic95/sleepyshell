@@ -5,7 +5,7 @@ loads anything from here. It runs on any machine: every path comes from the kit'
 XDG variables, never from a user name or a fixed home folder.
 
 The shell folder is also the repository root, so the kit knows which files are the repository's and not
-the shell's (`REPO_DIRS` and `REPO_FILES` in `common/env.sh`: `.git`, `.github/`, `tests/`, `docs/`,
+the shell's (`REPO_DIRS` and `REPO_FILES` in `common/env.sh`: `.git`, `.github/`, `.agents/`, `tests/`, `docs/`,
 `gallery/`, `assets/`, `tools/`, the root documents): it never copies, compiles, diffs, deploys, removes
 or backs them up.
 
