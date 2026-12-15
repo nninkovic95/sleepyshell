@@ -11,12 +11,13 @@ from ui import Shell, Input, check, done, pam_stack
 pam = pam_stack("sleepytest-pass")
 calls = lambda: len((pam / "calls").read_text().splitlines()) if (pam / "calls").exists() else 0
 s = Shell.launch(sys.argv[1], "sleepylock.qml", name="lock", pam=pam)
-surface = s.until("((a) => a.length && a)(scan().wins.map(w => w.info).filter(w => w.kind === 'lock' && w.visible))")
-check(surface and surface[0]["width"] == 2560 and surface[0]["height"] == 1440, "the lock takes the session and covers the screen",
-      f"{surface}")
+surface = s.until("scan().wins.some(w => w.info.kind === 'lock' && w.info.visible"
+                  " && w.info.width === 2560 && w.info.height === 1440)")
+check(surface, "the lock takes the session and covers the screen", str(s.windows()))
 
 # the password field on the lock's screen, read in the shell
 FIELD = "scan().items.map(i => i.obj).find(o => String(o).startsWith('QQuickTextInput'))"
+LOCK = "scan().items.map(i => i.obj).find(o => o.context && o.context.unlockInProgress !== undefined).context"
 check(s.until(f"{FIELD}.activeFocus"), "the password field has the keyboard focus",
       f"{s.js(f'(o => [o.focus, o.activeFocus, o.Window.active])({FIELD})')}")
 
@@ -31,11 +32,17 @@ check(calls() == 0, "Enter and Escape on an empty field never reach PAM", f"{cal
 check(s.proc.poll() is None, "the lock stays")
 
 Input.type("not-the-password")
-Input.key("enter")
+check(s.until(f"{FIELD}.text === 'not-the-password'"), "the wrong test password reaches the field")
+refused = s.told(LOCK, "showFailureChanged", f"{LOCK}.showFailure && !{LOCK}.unlockInProgress",
+                 lambda: Input.key("enter"))
+check(refused, "the lock reports a failed check",
+      s.js(f"'still checking: ' + {LOCK}.unlockInProgress + ', typed in the field: ' + {FIELD}.text.length") + f", PAM ran {calls()} times")
 check(s.wait_visible(text="Wrong password"), "a wrong password is refused with a message")
 check(calls() == 1 and s.proc.poll() is None, "one check, and the lock stays", f"{calls()} checks")
 
+check(s.until(f"{FIELD}.activeFocus && !{FIELD}.readOnly && {FIELD}.text === ''"), "the field is ready for another attempt")
 Input.type("sleepytest-pass")
+check(s.until(f"{FIELD}.text === 'sleepytest-pass'"), "the correct test password reaches the field")
 Input.key("enter")
 check(s.exited(10) and s.proc.returncode == 0, "the right password unlocks and the lock ends with 0",
       f"exit {s.proc.poll()}")
