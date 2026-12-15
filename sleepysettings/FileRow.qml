@@ -108,7 +108,9 @@ Item {
 
     Layout.fillWidth: true
     implicitHeight: body.implicitHeight + 10
-    // hidden while the search does not find it
+    // hidden while the search does not find it. `visible` is always a binding (see SettingRow, #58): a Binding restores
+    // a plain value as it read it, which is false on a hidden tab
+    visible: row.searchHit
     Binding {
         target: row
         property: "visible"
