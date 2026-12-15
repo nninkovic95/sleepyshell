@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh [--twice] [--watch] [--update-refs] [--no-selftest] [AREA|TEST...]: run the suite, or some areas or tests.
+# run.sh [--jobs N] [--twice] [--watch] [--update-refs] [--no-selftest] [AREA|TEST...]: run the suite, or some areas or tests.
 #
 #   bash tests/run.sh                       selftest, then every test of every area
 #   bash tests/run.sh settings              one area (a folder: settings, keys, bar, lock, kit, install)
@@ -8,6 +8,8 @@
 #   --watch        share the private test screen live and view-only in a VNC viewer on the desktop (wayvnc on a Unix
 #                  socket in the run folder; the viewer gets no input in and the sandbox no network out)
 #   --tree PATH    test that tree (a candidate copy) instead of the live shell
+#   --jobs N, -j N run N tests at a time (default 1); each keeps its own sandbox and run folder, and its lines are
+#                  printed as one block when it ends. --twice and --watch run one test at a time and ignore it
 #   TEST_TIMEOUT   seconds a shell test (*.test.sh) may run before it is stopped and fails (default 300)
 #   --update-refs  keep each screenshot check's image in tests/jobs/failed/ as a candidate reference instead of comparing;
 #                  copying a candidate to tests/refs/ is a separate step, done by hand
@@ -15,30 +17,38 @@
 # A test is <area>/<name>.test.sh (a script that prints PASS/FAIL lines and exits 1 on a failure) or <area>/<name>.test.py
 # (a whole-window test run through common/ui/run-ui.sh). Every other file in an area folder is a helper. Prints each
 # test's PASS/FAIL lines under a header with its place in the run ("== [n/N] area/name"), a line after each test with
-# the tests done so far ("-- n of N done: k ok, f failed"), then one summary line per test and the totals; exits 1 if
-# any test failed.
+# the tests done so far ("-- n of N done: k ok, f failed"), then one summary line per test, in run order, and the
+# totals; exits 1 if any test failed. With --jobs above 1 the tests print in the order they end.
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/common/env.sh"
 AREAS=(settings keys bar lock kit install)
-TWICE=0 SELFTEST=1 TREE=
+TWICE=0 SELFTEST=1 TREE= JOBS=1
 args=()
-next_is_tree=0
+next=
 for a in "$@"; do
-    if [ "$next_is_tree" = 1 ]; then
-        TREE=$(readlink -f "$a")
-        next_is_tree=0
-        continue
-    fi
+    case "$next" in
+        tree) TREE=$(readlink -f "$a"); next=; continue ;;
+        jobs) JOBS=$a; next=; continue ;;
+    esac
     case "$a" in
-        --tree) next_is_tree=1 ;;
+        --tree) next=tree ;;
+        --jobs|-j) next=jobs ;;
         --twice) TWICE=1 ;;
         --watch) export SLEEPYSHELL_WATCH=1 ;;
         --update-refs) export SLEEPYSHELL_UPDATE_REFS=1 ;;
         --no-selftest) SELFTEST=0 ;;
-        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) args+=("$a") ;;
     esac
 done
+case "$JOBS" in
+    '' | *[!0-9]* | 0*) echo "run: --jobs needs a number of 1 or more"; exit 2 ;;
+esac
+if [ "$JOBS" -gt 1 ] && { [ "$TWICE" = 1 ] || [ "${SLEEPYSHELL_WATCH:-}" = 1 ]; }; then
+    # --twice compares two runs of one test, --watch has one viewer: both stay one test at a time
+    echo "run: --twice and --watch run one test at a time; --jobs $JOBS is ignored"
+    JOBS=1
+fi
 [ "${#args[@]}" -gt 0 ] || args=("${AREAS[@]}")
 
 tests=()
@@ -80,40 +90,105 @@ one() {
     esac
 }
 
+# each test's results go to files in OUT, so a test that runs beside others prints as one block when it ends
+OUT=$(mktemp -d "${TMPDIR:-/tmp}/sleepyshell-run.XXXXXX") || exit 1
+trap 'rm -rf -- "$OUT"' EXIT
+
+# run_test I TEST: run TEST (twice with --twice) and keep OUT/I.out (its lines), OUT/I.first (the first run's lines,
+# which the counts use), OUT/I.rc (its exit status) and OUT/I.secs (its seconds)
+run_test() {
+    local i=$1 t=$2 start=$SECONDS out out2 rc rc2 a b
+    out=$(one "$t" 2>&1)
+    rc=$?
+    printf '%s\n' "$out" >"$OUT/$i.first"
+    {
+        printf '%s\n' "$out"
+        if [ "$TWICE" = 1 ]; then
+            echo "== [$i/${#tests[@]}] $t (second run)"
+            out2=$(one "$t" 2>&1)
+            rc2=$?
+            printf '%s\n' "$out2"
+            a=$(echo "$out" | grep -E '^(PASS|FAIL) ' | sed 's/: .*//')
+            b=$(echo "$out2" | grep -E '^(PASS|FAIL) ' | sed 's/: .*//')
+            [ "$a" = "$b" ] || { echo "FAIL $t gave different results on the second run"; rc=1; }
+            [ "$rc2" = 0 ] || rc=1
+        fi
+    } >"$OUT/$i.out"
+    echo "$rc" >"$OUT/$i.rc"
+    echo $((SECONDS - start)) >"$OUT/$i.secs"
+}
+
 summary=()
 failed=0
 passed=0
-i=0
-for t in "${tests[@]}"; do
-    # where a long run is: the test's place in the run, and after it the tests done so far
-    i=$((i + 1))
-    echo "== [$i/${#tests[@]}] $t"
-    start=$SECONDS
-    out=$(one "$t" 2>&1)
-    rc=$?
-    echo "$out"
-    if [ "$TWICE" = 1 ]; then
-        echo "== [$i/${#tests[@]}] $t (second run)"
-        out2=$(one "$t" 2>&1)
-        rc2=$?
-        echo "$out2"
-        a=$(echo "$out" | grep -E '^(PASS|FAIL) ' | sed 's/: .*//')
-        b=$(echo "$out2" | grep -E '^(PASS|FAIL) ' | sed 's/: .*//')
-        [ "$a" = "$b" ] || { echo "FAIL $t gave different results on the second run"; rc=1; }
-        [ "$rc2" = 0 ] || rc=1
-    fi
-    n_pass=$(echo "$out" | grep -c '^PASS ')
-    n_fail=$(echo "$out" | grep -c '^FAIL ')
-    secs=$((SECONDS - start))
-    if [ "$rc" = 0 ] && [ "$n_fail" = 0 ] && [ "$n_pass" -gt 0 ]; then
-        summary+=("ok      $t ($n_pass checks, ${secs}s)")
+done_n=0
+# report I: print test I's lines (and its header, which one-at-a-time runs print before the test starts), then count it
+report() {
+    local i=$1 t=${tests[$(($1 - 1))]} rc secs n_pass n_fail
+    [ "$JOBS" = 1 ] || echo "== [$i/${#tests[@]}] $t"
+    cat "$OUT/$i.out" 2>/dev/null
+    rc=$(cat "$OUT/$i.rc" 2>/dev/null)
+    secs=$(cat "$OUT/$i.secs" 2>/dev/null)
+    n_pass=$(grep -c '^PASS ' "$OUT/$i.first" 2>/dev/null)
+    n_fail=$(grep -c '^FAIL ' "$OUT/$i.first" 2>/dev/null)
+    if [ "${rc:-1}" = 0 ] && [ "${n_fail:-0}" = 0 ] && [ "${n_pass:-0}" -gt 0 ]; then
+        summary[i]="ok      $t ($n_pass checks, ${secs:-?}s)"
         passed=$((passed + 1))
     else
-        summary+=("FAILED  $t ($n_pass passed, $n_fail failed, ${secs}s)")
+        summary[i]="FAILED  $t (${n_pass:-0} passed, ${n_fail:-0} failed, ${secs:-?}s)"
         failed=$((failed + 1))
     fi
-    echo "-- $i of ${#tests[@]} done: $passed ok, $failed failed"
-done
+    done_n=$((done_n + 1))
+    echo "-- $done_n of ${#tests[@]} done: $passed ok, $failed failed"
+}
+
+# On Ctrl-C or TERM: stop every process this run started, found by PID from run.sh down. A process group would not
+# do: background jobs ignore Ctrl-C, and timeout (shell tests) puts each test in a group of its own. The tests run
+# their EXIT traps and clean up their run folders; the run waits for them and ends.
+descendants() {   # descendants PID: every process below PID
+    local c
+    for c in $(pgrep -P "$1"); do
+        echo "$c"
+        descendants "$c"
+    done
+}
+stop_run() {
+    trap '' INT TERM
+    local _
+    for _ in 1 2; do kill -TERM $(descendants $$) 2>/dev/null; sleep 0.2; done
+    wait
+    exit 130
+}
+trap stop_run INT TERM
+
+if [ "$JOBS" = 1 ]; then
+    i=0
+    for t in "${tests[@]}"; do
+        # where a long run is: the test's place in the run, and after it the tests done so far
+        i=$((i + 1))
+        echo "== [$i/${#tests[@]}] $t"
+        run_test "$i" "$t" &   # a job, so a stop does not wait for the test to end
+        wait $!
+        report "$i"
+    done
+else
+    declare -A running=()   # PID of a test's job -> its place in the run
+    reap() {   # wait for one job to end and report it
+        local pid=
+        wait -n -p pid "${!running[@]}"
+        [ -n "$pid" ] || return
+        report "${running[$pid]}"
+        unset "running[$pid]"
+    }
+    i=0
+    for t in "${tests[@]}"; do
+        i=$((i + 1))
+        while [ "${#running[@]}" -ge "$JOBS" ]; do reap; done
+        run_test "$i" "$t" &
+        running[$!]=$i
+    done
+    while [ "${#running[@]}" -gt 0 ]; do reap; done
+fi
 
 echo "== summary"
 printf '%s\n' "${summary[@]}"
