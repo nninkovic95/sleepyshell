@@ -28,7 +28,14 @@ start() {
     [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "kit-machine: only for a GitHub-hosted runner"; exit 2; }
     # Ubuntu refuses user namespaces to programs without an AppArmor profile; Arch, the kit's home, does not
     sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
-    docker build --tag "$NAME" --build-arg ARCHIVE_DAY="$ARCHIVE_DAY" --build-arg KIT_UID="$USER_ID" "$ROOT/.github/kit"
+    # the package archive sometimes stops sending; a new try keeps the build steps that are already done
+    local try
+    for try in 1 2 3; do
+        docker build --tag "$NAME" --build-arg ARCHIVE_DAY="$ARCHIVE_DAY" --build-arg KIT_UID="$USER_ID" \
+            "$ROOT/.github/kit" && break
+        [ "$try" -lt 3 ] || { echo "kit-machine: the Arch machine could not be built"; exit 1; }
+        sleep 20
+    done
     docker run --detach --name "$NAME" --privileged --cgroupns private --tmpfs /run --tmpfs /tmp \
         --volume "$ROOT:$REPO" "$NAME" >/dev/null
     local v name want have
