@@ -23,9 +23,10 @@ matugen and awww (or swww, its old name: whichever is installed).
 
 A preset skips matugen: the script reads matugen's config (templates, [config.custom] and the
 "custom" table of its import_json_files), replaces {{colors.<role>.default.hex}} and
-{{custom.<key>}} in every template itself and writes each output_path atomically. The variant
-defaults to the first one of the Theme tab's dark/light mode. An unknown placeholder stops the run
-before anything is written. THEME_SETTINGS (a .toml, or a .json by its suffix) and THEME_MATUGEN_CONFIG point it at other files (tests).
+{{custom.<key>}} in every template itself and writes each output_path atomically (a link is written through: the
+link stays and the file it points to is replaced). The variant defaults to the first one of the Theme tab's
+dark/light mode. An unknown placeholder, or an output_path that is a link to a missing file, stops the run before
+anything is written. THEME_SETTINGS (a .toml, or a .json by its suffix) and THEME_MATUGEN_CONFIG point it at other files (tests).
 A settings file that exists but does not parse stops every run but --list-presets (exit 9, with a notification
 saying why): the wallpaper and the colours would otherwise come from the defaults.
 """
@@ -41,10 +42,13 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import xdgdirs  # noqa: E402
+
 SETTINGS = Path(os.environ.get("THEME_SETTINGS") or Path(__file__).resolve().parent.parent / "sleepysettings.toml")
 PRESETS = Path(__file__).resolve().parent.parent / "themes"
 MATUGEN_CONFIG = Path(os.environ.get("THEME_MATUGEN_CONFIG") or "~/.config/matugen/config.toml").expanduser()
-LAST = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "theme-last-source"
+LAST = xdgdirs.cache_home() / "theme-last-source"
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
 # a settings file that does not parse: nothing is changed (the defaults would be applied)
 EXIT_BROKEN = 9
@@ -265,6 +269,18 @@ def pick_preset(spec, mode):
     return fam, var, roles
 
 
+# The colour roles the shell's palette file (colors.json) carries, listed once here; the template
+# templates/quickshell/colors.json has the same names, and Theme.qml's roleMap reads a part of them
+# (tests/settings/palette-roles.test.sh checks the three agree). corner_radius is the one optional extra.
+PALETTE_ROLES = (
+    "surface", "surface_container", "surface_container_high", "surface_container_highest",
+    "on_surface", "on_surface_variant", "outline", "outline_variant",
+    "primary", "on_primary", "primary_container", "on_primary_container",
+    "secondary_container", "on_secondary_container",
+    "error", "error_container", "on_error_container",
+)
+PALETTE_OPTIONAL = ("corner_radius",)
+
 PLACEHOLDER = re.compile(r"\{\{\s*(?:colors\.([A-Za-z0-9_]+)\.default\.hex|custom\.([A-Za-z0-9_]+))\s*\}\}")
 
 
@@ -319,18 +335,34 @@ def render(text, roles, custom, where):
     return out, problems
 
 
+class LinkNowhere(OSError):
+    """A write refused because its path is a link to a file that does not exist."""
+
+
+def write_target(path):
+    """The file an atomic write to path replaces (shared by appearance.py and defaultapps.py). A link is followed: a
+    config kept as a link (into a dotfiles repository, say) stays a link and the file it points to gets the text, and
+    the temporary file goes beside that file, the only folder where the rename is atomic. A link that leads nowhere
+    raises LinkNowhere instead of making its file: where it points may be a repository that is not there."""
+    path = Path(path)
+    if os.path.islink(path) and not os.path.exists(path):
+        raise LinkNowhere(f"{path} is a link to {os.path.realpath(path)}, which does not exist, so it was left alone")
+    return Path(os.path.realpath(path))
+
+
 def write_atomic(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
+    real = write_target(path)
     try:
-        mode = path.stat().st_mode & 0o777
+        mode = real.stat().st_mode & 0o777
     except OSError:
         mode = 0o644
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".")
+    fd, tmp = tempfile.mkstemp(dir=real.parent, prefix="." + real.name + ".")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(text)
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        os.replace(tmp, real)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -359,10 +391,17 @@ def apply_preset(spec, cfg, dry):
     colors_path = Path(os.path.expanduser("~/.local/state/quickshell/colors.json"))
     if not any(d == colors_path for _, d, _ in jobs) and not any(
             d.name == "colors.json" and d.parent.name == "quickshell" for _, d, _ in jobs):
-        body = dict(roles)
-        if "corner_radius" in custom:
-            body["corner_radius"] = custom["corner_radius"]
+        body = {k: roles[k] for k in PALETTE_ROLES if k in roles}
+        for k in PALETTE_OPTIONAL:
+            if k in custom:
+                body[k] = custom[k]
         jobs.append(("quickshell", colors_path, json.dumps(body, indent=2) + "\n"))
+    # a link that leads nowhere stops the run before any file is written, not halfway through
+    for name, dest, _ in jobs:
+        try:
+            write_target(dest)
+        except LinkNowhere as exc:
+            problems.append(f"{name}: {exc}")
     if problems:
         print("theme: nothing written:", file=sys.stderr)
         for p in problems:

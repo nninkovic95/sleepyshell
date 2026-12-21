@@ -10,10 +10,28 @@ import qs.services
 // A layer surface on the overlay layer (namespace sleepyshell-popup, which has the blur rule); only
 // the column takes input. Hidden while the notifications dropdown is open. Toasts time out into
 // the list (Notifs.unpop); hovering one holds its timer.
+// Every screen's bar has one of these, but only the one on the toast screen (MonitorPolicy) admits
+// toasts and runs their timers; the others hold none. With a set of timers on every screen a hidden
+// copy timed out a toast the pointer held on the shown one.
 PanelWindow {
     id: root
     required property var bar
     readonly property bool dropdownOpen: Popouts.current !== null && Popouts.current.name === "notifications"
+    readonly property bool active: MonitorPolicy.isToastScreen(bar.screen)
+    // a screen that stops being the toast screen lets its toasts go; the new one takes up the waiting
+    // ones (their own timers start over there)
+    onActiveChanged: {
+        if (active) {
+            if (Notifs.popups.length > 0 && !admit.running)
+                admit.start();
+            return;
+        }
+        admit.stop();
+        admitted = [];
+        held = [];
+        holdQueue = [];
+        compactHover = false;
+    }
     // Toasts are let in one at a time, oldest first, so several that arrive together stack one
     // after another instead of appearing at once. `admitted` is newest first like Notifs.popups; one that
     // leaves Notifs.popups (timed out, dismissed) leaves here at once.
@@ -29,7 +47,7 @@ PanelWindow {
     property var held: []
     // the pointer on a compact row (below) holds the chain as well
     property bool compactHover: false
-    readonly property bool frozen: held.length > 0 || compactHover
+    readonly property bool frozen: active && (held.length > 0 || compactHover)
     // Arrivals while the chain is frozen join its far end as compact rows, oldest first, three at
     // most plus "+N more" ;
     // when the pointer leaves they come in as full toasts one by one.
@@ -68,7 +86,7 @@ PanelWindow {
         function onPopupsChanged() {
             root.admitted = root.admitted.filter(n => Notifs.popups.includes(n));
             root.held = root.held.filter(n => Notifs.popups.includes(n));
-            if (Notifs.popups.some(n => !root.admitted.includes(n)) && !admit.running)
+            if (root.active && Notifs.popups.some(n => !root.admitted.includes(n)) && !admit.running)
                 admit.start();
         }
     }
@@ -79,6 +97,10 @@ PanelWindow {
         repeat: true
         triggeredOnStart: true
         onTriggered: {
+            if (!root.active) {
+                stop();
+                return;
+            }
             // While a toast is under the pointer the stack holds still: a new arrival pushed the
             // hovered card from under the pointer, its hover ended and it timed out
             // (seen with notifications arriving mid-hover). They wait their turn.
@@ -116,7 +138,26 @@ PanelWindow {
 
     screen: bar.screen
     // only on the focused monitor (the main one when the focused one has no bar)
-    visible: shownList.length > 0 && !dropdownOpen && MonitorPolicy.isToastScreen(bar.screen)
+    readonly property bool wanted: active && shownList.length > 0 && !dropdownOpen
+    // Shown at once, hidden a beat late: the toasts are taken off the surface first (the stack's
+    // opacity) and the surface unmaps once the compositor has that empty frame. Unmapped at once, the
+    // compositor kept the last frame, toasts and all, on screen over the opening dropdown for a moment.
+    property bool mapped: false
+    onWantedChanged: {
+        if (wanted) {
+            unmap.stop();
+            mapped = true;
+        } else {
+            unmap.restart();
+        }
+    }
+    Component.onCompleted: mapped = wanted
+    Timer {
+        id: unmap
+        interval: 150
+        onTriggered: root.mapped = root.wanted
+    }
+    visible: mapped
     color: "transparent"
     anchors.top: true
     anchors.right: true
@@ -145,6 +186,8 @@ PanelWindow {
         id: stack
         x: root.pad
         y: root.pad
+        // off the surface at once when the dropdown opens (see `mapped`)
+        opacity: root.dropdownOpen ? 0 : 1
         // the window's set width, not its live one: that reads 0 while the surface is hidden or
         // being shown again, and the merged pill centred itself off the left edge (logged x -88)
         width: root.implicitWidth - 2 * root.pad
@@ -195,13 +238,22 @@ PanelWindow {
                 // expireTimeout is in milliseconds as the app sent it (`notify-send --expire-time=3000`
                 // arrives as 3000; read as seconds, Hyprshot's 5000 kept its
                 // toast up for 83 minutes); <= 0 means no time given, so 5 s. Urgent ones stay
-                // until dismissed.
+                // until dismissed. notif turns null a moment before a dismissed card goes.
                 Timer {
-                    interval: card.notif.expireTimeout > 0 ? card.notif.expireTimeout : 5000
+                    id: expiry
+                    interval: (card.notif?.expireTimeout ?? 0) > 0 ? card.notif.expireTimeout : 5000
                     // every toast's timer waits while any toast is hovered: one timing out above
                     // the hovered card moved it up the chain
-                    running: !card.urgent && !card.hovered && !root.frozen
+                    running: !!card.notif && !card.urgent && !card.hovered && !root.frozen
                     onTriggered: Notifs.unpop(card.notif)
+                }
+                // its app updated it (replaces_id): a full time again for what it says now
+                Connections {
+                    target: Notifs
+                    function onReplaced(n) {
+                        if (n === card.notif && expiry.running)
+                            expiry.restart();
+                    }
                 }
                 onHoveredChanged: root.hold(card.notif, hovered)
 
