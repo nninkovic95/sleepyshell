@@ -12,8 +12,7 @@ Linux and Arch-based distributions; the installer refuses anything else.
 
 **Built to be modified.** sleepyshell is plain QML and Python with no build step: every widget is a folder,
 every settings tab is a file, every setting is one line in a schema, and the bar reloads itself when you save.
-A test kit in the repository lets you compile, preview and deploy a change with a backup and an automatic
-rollback, so breaking your own desktop is hard. See [Make it yours](#make-it-yours).
+See [Make it yours](#make-it-yours).
 
 **It asks before it touches your files.** The shell writes its own files, and changes a file of yours only
 after showing you exactly what will change, with a backup kept. See [Security](#security).
@@ -327,8 +326,6 @@ everything else works.
 | wtype (optional) | The on-screen keyboard (the Keyboard tool, once switched on) |
 | A terminal, file manager, editor and browser (optional) | Your own choice, set in the Apps tab (the installer offers kitty, the tab's default terminal); the file manager (a terminal one such as Yazi works) opens Show in folder for screenshots. A missing one is reported, never assumed |
 
-The test kit (`tests/`, for development) also needs sway, grim and lua, and its watch mode wayvnc and tigervnc.
-
 ## Install
 
 For Hyprland only: 0.55 or newer with `hyprland.lua`, on Arch Linux or an Arch-based distribution. Clone the
@@ -431,8 +428,7 @@ Everything below is a normal edit of a text file, picked up by the running shell
   sentence in `services/SettingsDocs.js` (it becomes the comment in the settings file) and one row in the tab's
   file (`NumberRow`, `ChoiceRow`, `SwitchRow`, each with a label, an info tip and search tags). Staging, live
   preview, Apply, Discard, revert-to-default, search and the file write come for free. Then
-  `tools/default-settings.sh` renders the settings file the installer ships again (a test of the kit fails until
-  it matches the schema).
+  `tools/default-settings.sh` renders the settings file the installer ships again.
 - **Add a widget.** A folder under `sleepybar/widgets/` with the piece that sits on the bar and its dropdown.
   Register it by name in `sleepybar/islands/Sleepyright.qml` and add the name and its label to
   `services/Settings.qml`; it then appears in the Right island tab where it can be reordered and hidden. A
@@ -455,9 +451,6 @@ Everything below is a normal edit of a text file, picked up by the running shell
 - **Hot reload and separate processes.** Quickshell reloads the bar when a file changes. Sleepysettings,
   Sleepylock and the Keybinds window are their own processes, and the bar never loads their files, so a mistake
   in one of them cannot take down the bar or unlock a locked session.
-- **Try it safely.** `tests/common/compile.sh` compiles every file in a sandbox, `tests/preview.sh` runs a copy as
-  the real bar and falls back if it does not load, and `tests/deploy.sh` copies a change into place with a
-  backup, verifies it and rolls back by itself. See [Development](#development).
 
 ## Repository layout
 
@@ -489,12 +482,11 @@ sleepyshell/
 ├── scripts/               Python and shell helpers
 ├── themes/, templates/    community colour themes, the bar's colours template, folder-icon templates
 ├── data/                  the Material icon index, Hyprland's default binds, the default settings
-├── tests/                 the test kit: sandbox, compile gate, preview, deploy, focused tests
 ├── gallery/               the gallery: the slideshow and a full-size screenshot of each feature
 ├── assets/                the clips (animated WebP) and the screenshots
 ├── tools/                 merge-dev.sh (dev into main without the dev-only paths), the installer's helper,
 │                          default-settings.sh (renders data/default-settings.toml from the schema)
-├── .github/               test workflows and git hooks
+├── .github/               workflows and git hooks
 └── SECURITY.md            the security policy: reporting, and what the shell trusts, runs and writes
 ```
 
@@ -502,14 +494,6 @@ sleepyshell/
 
 - Edit a file; Quickshell reloads the bar. Sleepysettings, Sleepylock and the Keybinds window are separate
   processes, so editing their files never touches the bar.
-- Run `bash tests/run.sh --tree .` for the full kit, several tests at a time. Add `--jobs 1` to run serially.
-  Desktop checks run in bubblewrap on private headless Sway displays. The hypridle restart test needs
-  a working user systemd session to exercise the lifetime of a real unit with stand-in programs.
-  The sandbox checks compare checksums of files the shell could touch before and after each
-  run. `bash tests/common/selftest.sh` proves the isolation on your machine; `bash tests/common/compile.sh .`
-  compiles every file; `bash tests/preview.sh start <copy>` runs a copy as the bar;
-  `bash tests/deploy.sh apply <copy>` puts it in place with a backup and an automatic rollback. The kit's own
-  [README](tests/README.md) has the details.
 - Branches: work happens on `dev`; `main` is what users get. Paths listed in `.github/dev-only` would exist only
   on `dev` and never reach `main`; the list holds only a placeholder at the moment. `tools/merge-dev.sh` is the
   only way between the two: it merges `dev` into `main` without the listed paths, and first brings any commit
@@ -563,31 +547,13 @@ an AUR helper, after its summary. The full list of what it reads, runs and write
 
 ### How the shell is checked
 
-- **Before it reaches a desktop:** every change is compiled in the sandboxed test kit (see
-  [Development](#development)), tested in a copy of the shell, and deployed with a backup and an automatic
-  rollback. Security fixes come with focused tests, for example: a notification with a web address is never
-  fetched, a second copy of the shell cannot reach the running bar's settings, the lock survives a restart of
-  hypridle, a hanging password check is stopped, and the two writers above ask before they replace a file.
 - **By hand:** the risky parts (notifications, the lock screen, the settings socket and file, the scripts that
   write files) were read in adversarial review passes looking for ways to misuse them, and every change is tested
   on a real desktop before it stays.
 
 ### Continuous integration
 
-The workflows run tests only. They do not publish releases, deploy the shell or call an AI service.
-When Actions is enabled, pull requests and pushes to `dev` and `main` run portable checks on Ubuntu.
-Run them locally with `bash .github/scripts/test-kit.sh`.
-
-Pushes to `dev` and manual runs on `dev` also compile the QML and run the full [kit](tests/README.md).
-To run it on a pull request, add the label `run-kit`. After new commits, remove the label and add it again.
-Only branches of this repository can run it, never forks. The check **Kit** shows the progress on the
-pull request, for example `21/69, 0 failed, 0:48`, and at the end a table of the tests.
-
-This job needs a dedicated, disposable Arch Linux runner labelled `sleepyshell-kit` with the kit
-dependencies, headless Sway and a non-root user systemd session. It runs code
-that is not merged yet: keep personal data and credentials off it, and never use your desktop. Before you
-connect it, set Actions to require approval for workflow runs from all outside contributors.
-Without a matching runner the full job stays queued.
+The workflows do not run tests at the moment.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
 the repository's **Security** tab (**Report a vulnerability**), as described in [SECURITY.md](SECURITY.md).
@@ -607,6 +573,5 @@ History starts at 2026-11-03: the first commit is a snapshot of earlier work. I 
 sleepyshell is mostly created using AI. Claude Code writes the code; I don't know QML or JavaScript well, and
 this page doesn't pretend otherwise.
 
-I designed the shell and decided every feature, every setting and every "not planned". A test kit previews and
-deploys changes with a backup and rollback. The decisions and the responsibility are mine. Bug reports and
+I designed the shell and decided every feature, every setting and every "not planned". The decisions and the responsibility are mine. Bug reports and
 contributions are welcome, with or without AI.
