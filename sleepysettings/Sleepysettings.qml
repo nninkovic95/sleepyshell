@@ -698,6 +698,7 @@ FloatingWindow {
             Text {
                 objectName: "setupDone"
                 visible: FileChecks.setupNote.text !== "" && FileChecks.setupNote.ok
+                textFormat: Text.PlainText
                 text: FileChecks.setupNote.text
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize - 1

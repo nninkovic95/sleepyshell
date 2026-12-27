@@ -35,7 +35,7 @@ Flow {
             if (!fa.tooltip || !fa.problem)
                 return;
             if (hovered)
-                fa.tooltip.show(mainBtn, fa.problem.action === "create" ? Settings.tilde(fa.problem.path) : fa.problem.action === "setup" ? "Adds " + fa.problem.requireLine + " to " + Settings.tilde(HyprConfig.main) + ", after you confirm" : fa.problem.action === "openSettings" ? Settings.tilde(Settings.path) : fa.problem.text, false);
+                fa.tooltip.show(mainBtn, fa.problem.action === "create" ? Settings.tilde(fa.problem.path).replace(/</g, "&lt;") : fa.problem.action === "setup" ? "Adds " + String(fa.problem.requireLine).replace(/</g, "&lt;") + " to " + Settings.tilde(HyprConfig.main).replace(/</g, "&lt;") + ", after you confirm" : fa.problem.action === "openSettings" ? Settings.tilde(Settings.path).replace(/</g, "&lt;") : fa.problem.text, false);
             else
                 fa.tooltip.hide(mainBtn);
         }
