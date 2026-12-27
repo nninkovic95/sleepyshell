@@ -134,7 +134,7 @@ Item {
                         return;
                     }
                     if (hovered)
-                        ed.tooltip.show(tile, tile.needsText, true);
+                        ed.tooltip.show(tile, FileChecks.esc(tile.needsText), true);
                     else
                         ed.tooltip.hide(tile);
                 }

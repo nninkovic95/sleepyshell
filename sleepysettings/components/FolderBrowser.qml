@@ -487,6 +487,7 @@ Item {
                 Layout.fillWidth: true
                 visible: fb.newFile && text !== ""
                 wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
                 text: fb.pickName === "" ? "Type a file name, or click a file." : !fb.validName(fb.pickName) ? "A file name has no slash and is not . or .." : fb.kindOfName(fb.pickName) < 0 ? "That name is a folder here." : fb.createError !== "" ? fb.createError : ""
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize - 2

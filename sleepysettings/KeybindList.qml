@@ -41,7 +41,7 @@ ListView {
                 if (!list.tooltip || row.isHeader || !row.modelData.file)
                     return;
                 if (hovered)
-                    list.tooltip.show(row, Settings.tilde(row.modelData.file).replace(/</g, "&lt;") + (row.modelData.line ? ":" + row.modelData.line : ""), false);
+                    list.tooltip.show(row, FileChecks.esc(Settings.tilde(row.modelData.file)) + (row.modelData.line ? ":" + row.modelData.line : ""), false);
                 else
                     list.tooltip.hide(row);
             }
