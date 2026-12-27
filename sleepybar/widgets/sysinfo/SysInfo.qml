@@ -155,7 +155,8 @@ RowLayout {
 
     IslandDropdown {
         id: pop
-        hover: true
+        // without the hover panel it is opened by name only, and then closes on a click outside
+        hover: root.hoverPanel
         name: "sysinfo"
         fixedWidth: 300
         anchorItem: root
