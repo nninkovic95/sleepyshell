@@ -7,7 +7,7 @@
 
 .github/ratchet.txt holds the old findings, one "count category file" per line. More findings than that fail, and so
 does a syntax error in a .qml or .py file. --shrink never raises a count; --staged also refuses a list whose total for
-a category went up. A renamed file keeps its counts.
+a category went up. After "git mv", run --shrink and stage the list: it moves the file's counts to the new name.
 The category "import" is left out: qmllint cannot resolve Quickshell's "qs" modules.
 """
 import collections, json, os, pathlib, subprocess, sys, tempfile
@@ -34,6 +34,22 @@ def write(counts):
     head = "# Old linter findings, held by .github/scripts/ratchet.py. Counts only go down: fix, then run it with --shrink.\n"
     rows = [f"{n} {category} {name}\n" for (name, category), n in sorted(counts.items()) if n > 0]
     pathlib.Path(LIST).write_text(head + "".join(rows))
+
+
+def staged_changes():
+    """The staged files that still exist, and {new name: old name} of the renamed ones."""
+    files, renamed = [], {}
+    fields = iter(git("diff", "--cached", "--name-status", "-M", "-z", "--diff-filter=ACMRT").split("\0"))
+    for status in fields:
+        if not status:
+            break
+        name = next(fields)
+        if status[0] in "RC":
+            old, name = name, next(fields)
+            if status[0] == "R":
+                renamed[name] = old
+        files.append(name)
+    return files, renamed
 
 
 def lint(files, root):
@@ -74,20 +90,9 @@ def main():
     if len(sys.argv) > 2 or mode not in ("", "--staged", "--shrink"):
         sys.exit(__doc__)
     os.chdir(git("rev-parse", "--show-toplevel").strip())
-    staged, renamed = mode == "--staged", {}
-    if staged:
-        files = []
-        fields = iter(git("diff", "--cached", "--name-status", "-M", "-z", "--diff-filter=ACMRT").split("\0"))
-        for status in fields:
-            if not status:
-                break
-            name = next(fields)
-            if status[0] in "RC":
-                old, name = name, next(fields)
-                if status[0] == "R":
-                    renamed[name] = old
-            files.append(name)
-    else:
+    staged = mode == "--staged"
+    files, renamed = staged_changes()
+    if not staged:
         files = [f for f in git("ls-files", "-z").split("\0") if f and os.path.isfile(f)]
     qml = [f for f in files if f.endswith(".qml")]
     py = [f for f in files if f.endswith(".py")]
@@ -109,7 +114,13 @@ def main():
     if mode == "--shrink":
         if errors:
             sys.exit("ratchet: fix these first:\n  " + "\n  ".join(errors))
-        write(counts if old is None else {k: min(n, counts[k]) for k, n in old.items()})
+        if old is not None:
+            now = {before: name for name, before in renamed.items()}
+            moved = collections.Counter()
+            for (name, category), n in old.items():
+                moved[now.get(name, name), category] += n
+            counts = {k: min(n, counts[k]) for k, n in moved.items()}
+        write(counts)
         print(f"ratchet: {LIST} written")
         return 0
     if old is None:
@@ -124,8 +135,15 @@ def main():
                     counter[category] += n
             errors += [f"{LIST}: {c} went up from {was[c]} to {n}" for c, n in sorted(now.items()) if n > was[c]]
 
+    if staged:
+        listed = {name for name, _ in old}
+        stale = [f"{before} -> {name}" for name, before in sorted(renamed.items()) if before in listed]
+        if stale:
+            sys.exit(f"ratchet: renamed, but {LIST} has the old name. Run ratchet.py --shrink and stage the list:\n  "
+                     + "\n  ".join(stale))
+
     for (name, category), n in sorted(counts.items()):
-        allowed = max(old[name, category], old[renamed.get(name, name), category])
+        allowed = old[name, category]
         if n > allowed:
             errors.append(f"{name}: {n} x {category}, {allowed} allowed. All of them:")
             errors += ["    " + line for line in where[name, category]]
