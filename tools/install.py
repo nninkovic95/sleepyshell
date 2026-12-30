@@ -145,7 +145,9 @@ def plan(theming, screenshots=False):
     if theming and (not colors.is_absolute() or any(ord(c) < 32 or ord(c) == 127 for c in str(colors))):
         sys.exit(f"pathColors in your settings file is {str(colors)!r}, which is not a full path (one that starts with / or "
                  "~/), so it is not known which file the theme would rewrite. Correct it, or leave the theme part out.")
-    binds_path = theme.shell_path(st["pathCustombinds"] or settingsfile.DEFAULTS["pathCustombinds"])
+    # the default names ~/.config, and means the folder that Hyprland reads (Settings.placeOf)
+    chosen = st["pathCustombinds"] not in ("", settingsfile.DEFAULTS["pathCustombinds"])
+    binds_path = theme.shell_path(st["pathCustombinds"]) if chosen else HYPR / "modules" / "sleepybinds.lua"
     own = {str(MODULE.resolve()) if MODULE.exists() else str(MODULE)}
     files = [f for f in d.get("files", []) if not f.get("missing")]
     loaded = {str(Path(f["path"]).resolve()) for f in files}

@@ -409,14 +409,14 @@ Singleton {
         const s = String(v ?? "").trim();
         return s === "" || root.expand(s) === root.expand("~/.config/hypr/hypridle.conf");
     }
-    readonly property string pathMonitors: expand(stored("pathMonitors"))
-    readonly property string pathCustombinds: expand(stored("pathCustombinds"))
+    readonly property string pathMonitors: placeOf("pathMonitors", stored("pathMonitors"))
+    readonly property string pathCustombinds: placeOf("pathCustombinds", stored("pathCustombinds"))
     readonly property var keybindExtraFiles: asList(stored("keybindExtraFiles")).map(p => expand(p))
     readonly property var keybindNotes: live("keybindNotes") ?? ({})
     // the old key (see the adapter): only Keybinds.migrate reads it
     readonly property string legacyPathBinds: expand(adapter.pathBinds)
     readonly property string pathColors: expand(stored("pathColors"))
-    readonly property string pathVoxtype: expand(stored("pathVoxtype"))
+    readonly property string pathVoxtype: placeOf("pathVoxtype", stored("pathVoxtype"))
     // ---- BEGIN apps ----
     // applied values only: a launch must not follow a draft
     readonly property string defaultTerminal: stored("defaultTerminal")
@@ -1006,6 +1006,18 @@ Singleton {
     // a path with ~ for the home folder written out
     function expand(p) {
         return String(p).replace(/^~(?=\/|$)/, Quickshell.env("HOME"));
+    }
+
+    // the file that the value v of a path setting means. The defaults say ~/.config, but Hyprland and Voxtype read
+    // $XDG_CONFIG_HOME when it is set; a path the user chose is taken as it is
+    function placeOf(k, v) {
+        const text = String(v);
+        return expand(text === schema[k]?.def ? text.replace(/^~\/\.config(?=\/)/, Xdg.configHome) : text);
+    }
+
+    // the default of a path setting, as the Config tab shows it
+    function defaultPlace(k) {
+        return schema[k] ? tilde(placeOf(k, schema[k].def)) : "";
     }
 
     // the file name of a path

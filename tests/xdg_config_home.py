@@ -64,9 +64,9 @@ def installer_plan(tmp, env, folder):
         return False, done.stderr
     plan = json.loads(done.stdout)
     base = tmp / folder
-    got = [plan["matugen"]["path"], plan["link"], plan["matugen"]["outputs"][0]["path"]]
+    got = [plan["matugen"]["path"], plan["link"], plan["matugen"]["outputs"][0]["path"], plan["binds"]["path"]]
     want = [str(base / "matugen" / "config.toml"), str(base / "quickshell" / "sleepyshell"),
-            str(tmp / ("xdg.out" if folder == "xdg" else "home.out"))]
+            str(tmp / ("xdg.out" if folder == "xdg" else "home.out")), str(base / "hypr" / "modules" / "sleepybinds.lua")]
     return got == want, f"got {got}"
 
 
