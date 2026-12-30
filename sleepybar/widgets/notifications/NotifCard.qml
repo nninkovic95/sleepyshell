@@ -369,22 +369,9 @@ Item {
                         }
                     }
 
-                    Repeater {
+                    NotifActions {
                         model: root.extraActions
-
-                        BarButton {
-                            onHoveredChanged: root.buttonHovers += hovered ? 1 : -1
-                            // a hovered button destroyed by a rebuild must give its count back
-                            Component.onDestruction: if (hovered)
-                                root.buttonHovers -= 1
-                            required property var modelData
-                            text: Notifs.actionLabel(modelData) // qmllint disable unqualified
-                            glued: false
-                            hpad: 10
-                            bg: Theme.tileBg
-                            // invoking closes a non-resident notification by itself; a dismiss on top logged a warning
-                            onClicked: modelData.invoke()
-                        }
+                        onHoverCounted: step => root.buttonHovers += step
                     }
 
                     Repeater {

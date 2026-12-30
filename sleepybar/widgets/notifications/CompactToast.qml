@@ -8,12 +8,14 @@ import qs.services
 
 // A toast without room for a full card (NotifPopups): one line, or a pill with only the icon and the title when the
 // lines are full too. One that arrived while a toast was hovered starts like this, so the hovered card does not move.
-// A click opens it like a full card.
+// A click opens it like a full card. A line has the card's action buttons under it; a pill has no room for them.
 Rectangle {
     id: row
     required property var notif
     property bool pill: false
-    readonly property bool hovered: mouse.containsMouse
+    property int buttonHovers: 0
+    readonly property bool hovered: mouse.containsMouse || buttonHovers > 0
+    readonly property var extraActions: pill ? [] : Notifs.buttonsOf(notif) // qmllint disable unqualified
     readonly property bool urgent: Notifs.isUrgent(notif)
     // the local icons this notification can show, best first, like NotifCard: an image that fails to
     // load gives way to the app's icon, and with none left the bell shows
@@ -23,15 +25,30 @@ Rectangle {
     readonly property string iconList: JSON.stringify(iconSources)
     onIconListChanged: iconTry = 0
     readonly property string iconSource: iconSources[iconTry] ?? ""
-    implicitHeight: pill ? 30 : 34
+    implicitHeight: pill ? 30 : 34 + (buttons.visible ? buttons.height + 6 : 0)
     radius: pill ? height / 2 : Theme.radiusMd
     // tinted like an urgent card when the Urgent look tints them (NotifCard)
     color: Qt.tint(Qt.tint(Theme.popupBg, urgent && Notifs.urgentStyle.tint > 0 ? Qt.alpha(Theme.urgent, Notifs.urgentStyle.tint / 100) : "transparent"), hovered ? Theme.hoverBg : "transparent")
     border.width: urgent ? 1 : 0
     border.color: Theme.urgent
 
-    RowLayout {
+    MouseArea {
+        id: mouse
         anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            Notifs.activate(row.notif);
+            Notifs.unpop(row.notif);
+        }
+    }
+
+    RowLayout {
+        id: line
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: row.pill ? 30 : 34
         anchors.leftMargin: 10
         anchors.rightMargin: 10
         spacing: 8
@@ -85,14 +102,20 @@ Rectangle {
         }
     }
 
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            Notifs.activate(row.notif);
-            Notifs.unpop(row.notif);
+    // under the title, past the icon
+    Flow {
+        id: buttons
+        visible: row.extraActions.length > 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: line.bottom
+        anchors.leftMargin: 36
+        anchors.rightMargin: 10
+        spacing: 6
+
+        NotifActions { // qmllint disable required
+            model: row.extraActions
+            onHoverCounted: step => row.buttonHovers += step
         }
     }
 }
