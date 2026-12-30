@@ -1398,8 +1398,8 @@ Singleton {
             return;
         let text = root.render();
         // from the disk, not from what was loaded: the theme may have written it since
-        disk.reload();
-        const palette = disk.loaded ? root.paletteText(disk.text()) : "";
+        root.replaced = root.diskText();
+        const palette = root.paletteText(root.replaced);
         if (palette !== "")
             text += "\n" + palette;
         // FileView drops a write of the text it already holds, also one that failed, and then answers nothing: a blank
@@ -1407,6 +1407,16 @@ Singleton {
         if (text === file.text())
             text += "\n";
         file.setText(text);
+    }
+
+    // what writeFile is about to replace, to see afterwards if it was replaced
+    property string replaced: ""
+
+    // the file's text right now, "" without a file
+    function diskText() {
+        disk.reload();
+        const text = disk.text();   // waits for the load, so `loaded` is right only after it
+        return disk.loaded ? text : "";
     }
 
     // no sleepysettings.toml: a settings.json beside it is migrated, once per process
@@ -1445,6 +1455,29 @@ Singleton {
         root.applyFound(found, extra);
         root.migrating = true;
         root.writeFile();
+    }
+
+    // not saved. A value with a draft goes back to what the file holds, so it is unapplied again (the draft
+    // carries it, Discard forgets it). One without (the bell, setNow, a migration) stays in use, and the next
+    // commit writes it (`stale`); `migrating` stays set, so settings.json is renamed after that write only.
+    function notWritten(why) {
+        const commits = root.saving;
+        const keys = [].concat(...commits.map(c => c.keys));
+        const was = Object.assign({}, root.before);
+        root.saving = [];
+        root.stale = true;
+        root.saveError = "Could not write " + root.path;
+        console.warn("settings: could not write", root.path + ":", why);
+        const drafts = keys.filter(k => root.pending.hasOwnProperty(k));
+        for (const k of drafts) {
+            if (was.hasOwnProperty(k))
+                root.assign(k, was[k]);
+            delete was[k];
+        }
+        root.before = was;   // the rest still differ from the file
+        root.notSaved(keys, drafts, "write", root.writeFailedText);
+        for (const c of commits)
+            root.answered(c.keys, "write", c.by);
     }
 
     // sleepysettings.toml's first save done: the JSON is renamed (never deleted); -n so an older .bak is not overwritten
@@ -1515,6 +1548,13 @@ Singleton {
             recheck.restart();
         }
         onSaved: {
+            // FileView also says saved when the last step failed, on a full disk: the old text is then still there. Any
+            // other text than ours is a later write by someone else.
+            const now = root.diskText();
+            if (now === root.replaced && now !== text()) {
+                root.notWritten("the disk still has the old text");
+                return;
+            }
             root.onDisk = text();
             root.saveError = "";
             const commits = root.saving;
@@ -1532,28 +1572,7 @@ Singleton {
             for (const c of commits)
                 root.answered(c.keys, "", c.by);
         }
-        // not saved. A value with a draft goes back to what the file holds, so it is unapplied again (the draft
-        // carries it, Discard forgets it). One without (the bell, setNow, a migration) stays in use, and the next
-        // commit writes it (`stale`); `migrating` stays set, so settings.json is renamed after that write only.
-        onSaveFailed: error => {
-            const commits = root.saving;
-            const keys = [].concat(...commits.map(c => c.keys));
-            const was = Object.assign({}, root.before);
-            root.saving = [];
-            root.stale = true;
-            root.saveError = "Could not write " + root.path;
-            console.warn("settings: could not write", root.path, error);
-            const drafts = keys.filter(k => root.pending.hasOwnProperty(k));
-            for (const k of drafts) {
-                if (was.hasOwnProperty(k))
-                    root.assign(k, was[k]);
-                delete was[k];
-            }
-            root.before = was;   // the rest still differ from the file
-            root.notSaved(keys, drafts, "write", root.writeFailedText);
-            for (const c of commits)
-                root.answered(c.keys, "write", c.by);
-        }
+        onSaveFailed: error => root.notWritten(FileViewError.toString(error))
     }
     // ---- END toml ----
 
