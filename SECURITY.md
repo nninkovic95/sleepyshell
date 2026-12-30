@@ -256,7 +256,8 @@ the installer's helpers need it.
 - **New files of its own:** the link `~/.config/quickshell/sleepyshell` to the clone; `sleepysettings.toml` from
   `data/default-settings.toml` when there is no settings file (an old `settings.json` is left for the shell to
   migrate); `~/.config/hypr/modules/sleepyshell.lua` (starts the shell, its window and layer rules, and the
-  shell's keys where they are free); `sleepybinds.lua` and `hypridle.conf` when they do not exist; matugen's
+  shell's keys where they are free); `sleepybinds.lua` and `hypridle.conf` when they do not exist (the module
+  loads the keybinds file only when its name has nothing but letters, digits, `_` and `-`); matugen's
   `config.toml` when there is none.
 - **Files of the user's, each only after a question that shows the change, with a copy kept first:** an
   existing `~/.config/quickshell/sleepyshell` (moved aside, never deleted); a `sleepyshell.lua` the installer did

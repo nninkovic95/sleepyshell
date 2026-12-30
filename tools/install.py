@@ -13,7 +13,8 @@
                                   prints {"ok", "backups": [{"path", "backup"}], "missing": [path]}
   install.py sha PATH             the sha256 of PATH's content, or "none" when it does not exist
   install.py notes PLAN           the sentences the final report gives for what plan found and left alone: programs the
-                                  config starts that do the shell's jobs, keys that were already bound
+                                  config starts that do the shell's jobs, keys that were already bound, a
+                                  keybinds file that is not loaded
 
 `plan` reads (never writes): the Hyprland Lua config through scripts/hyprconf.py discover (whether the installer's module
 is loaded, which of its keys are already bound, what the config already starts; when it cannot be read, plan says so on
@@ -187,20 +188,18 @@ def plan(theming, screenshots=False):
             keys.append({"combo": " + ".join(mods + [key]), "what": what, "line": line})
 
     # the Keybinds tab's file: made with the Keybinds window's key when it does not exist yet
-    binds_req = None
-    try:
-        rel = binds_path.relative_to(HYPR).with_suffix("")
-        binds_req = ".".join(rel.parts)
-    except ValueError:
-        pass
+    # the name goes into Lua code: only one that the Keybinds tab's own rule allows (letters, digits, _ and -)
+    hyprconf = hyprconf_module()
+    require, binds_why = hyprconf.new_line_for(binds_path, HYPR, HYPR, "lua")
+    binds_req = ".".join(binds_path.relative_to(HYPR).with_suffix("").parts) if require else None
     kw_hit = bound.get(combo(KEYS_WINDOW[0], KEYS_WINDOW[1]))
     # any key that already opens the Keybinds window (the Keybinds tab's own, or one of the user's) is enough
     kw_set = any('"sleepyshell:keybinds"' in b.get("raw", "") for b in d.get("binds", []))
     if kw_set:
         kw_hit = None
     # a new file gets the header the Keybinds tab writes, so the tab knows the file as its own
-    header = binds_header()
-    binds = {"path": str(binds_path), "exists": binds_path.exists(), "require": binds_req,
+    header = hyprconf.BINDS_HEADER
+    binds = {"path": str(binds_path), "exists": binds_path.exists(), "require": binds_req, "why": binds_why,
              "text": header + (KEYS_WINDOW[2] + "\n" if not kw_hit and not kw_set else ""),
              "loaded": str(binds_path.resolve()) in loaded_elsewhere if binds_path.exists() else False,
              "keysWindow": None if kw_hit or kw_set else {"combo": "SUPER + slash", "line": KEYS_WINDOW[2]},
@@ -235,13 +234,13 @@ def plan(theming, screenshots=False):
             "themeCache": str(theme.LAST)}
 
 
-def binds_header():
-    """BINDS_HEADER of scripts/hyprconf.py (the Keybinds tab writes the same lines into a new file)."""
+def hyprconf_module():
+    """scripts/hyprconf.py: the Keybinds tab uses its header for a new file and its rule for a file's name."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("hyprconf", SHELL / "scripts" / "hyprconf.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.BINDS_HEADER
+    return mod
 
 
 def notes(plan_path):
@@ -255,7 +254,11 @@ def notes(plan_path):
     for t in d["module"]["taken"]:
         out.append(f"{t['combo']} is already bound ({t['action'] or 'your bind'}, {t['file']} line {t['line']}), so "
                    f"{t['what']} got no key. Change your bind, or add a key for it in your own config.")
-    t = d["binds"]["keysWindowTaken"]
+    b = d["binds"]
+    if not b["require"] and not b["loaded"]:
+        out.append(f"The shell's module does not load your keybinds file {b['path']}: {b['why']}. Give it another name or "
+                   "place (Sleepysettings, Config tab), or load it in your own config.")
+    t = b["keysWindowTaken"]
     if t:
         out.append(f"SUPER + slash is already bound ({t['action'] or 'your bind'}), so the Keybinds window got no key. "
                    "Set one in Sleepysettings, Keybinds tab, Shell shortcuts.")

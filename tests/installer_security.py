@@ -133,6 +133,45 @@ class HyprlandConfig(Box):
         self.assertIn("== Summary ==", self.sh(ASK + "main", "\n").decode())
 
 
+class KeybindsFile(Box):
+    """The name of the keybinds file (pathCustombinds) goes into the module as a plain name or not at all."""
+    def module(self, name):
+        src = self.t / "src"
+        if not src.exists():
+            shutil.copytree(REPO, src, ignore=shutil.ignore_patterns(".git", "tests"))
+        (src / "sleepysettings.toml").write_text(f"[files]\npathCustombinds = '~/.config/hypr/{name}'\n")
+        out = self.sh('python3 -I -B "$SRC/tools/install.py" plan >"$PLAN"; jget module.text; echo "NAME <$(jget binds.require)>"\n'
+                      'echo NOTES; python3 -I -B "$SRC/tools/install.py" notes "$PLAN"', src=src).decode()
+        text, _, notes = out.partition("NOTES\n")
+        return text, notes
+
+    def test_plain_names_are_loaded(self):
+        for name, wanted in (("modules/sleepybinds.lua", "modules.sleepybinds"), ("my-keys_2.lua", "my-keys_2")):
+            with self.subTest(name):
+                text, notes = self.module(name)
+                self.assertIn(f'\nrequire("{wanted}")\n', text)
+                self.assertIn(f"NAME <{wanted}>", text)
+                self.assertNotIn("keybinds file", notes)
+
+    def test_other_names_are_left_out_and_reported(self):
+        for name in ('a") print("x") --.lua', "a b.lua", "a.b.lua", "../a.lua", "a.txt"):
+            with self.subTest(name):
+                text, notes = self.module(name)
+                self.assertNotIn("require(", text)
+                self.assertNotIn("print(", text)
+                self.assertIn("NAME <>", text)
+                self.assertIn("keybinds file", notes)
+                self.assertIn(name.removeprefix("../"), notes)
+
+    def test_a_file_the_config_loads_itself_is_not_reported(self):
+        hypr = self.t / "home/.config/hypr"
+        (hypr / "a b.lua").write_text("")
+        (hypr / "hyprland.lua").write_text('require("a b")\n')
+        text, notes = self.module("a b.lua")
+        self.assertNotIn("require(", text)
+        self.assertNotIn("keybinds file", notes)
+
+
 class LockBeforeSleep(Box):
     def questions(self, picker="\n", **env):
         out = self.sh(ASK + "main", picker, **env).decode()
