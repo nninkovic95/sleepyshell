@@ -7,24 +7,23 @@ import qs.services
 import qs.components
 
 // Dropdown under a bar item. It hangs from the island the way the islands hang from the screen edge:
-// square top flush with the island's bottom edge, inverted fillets outside the top corners where the
-// island continues above them, rounded bottom. Children go into a ColumnLayout.
+// inverted fillets where it leaves the island's bottom edge, rounded bottom. Children go into a ColumnLayout.
 // Refused while its widget is hidden (one line in the log). Closes when its widget hides or closes it, when
 // something else tells Popouts it opened (one open at a time), on Escape and on a click outside (not a hover panel).
 //
-// One shape with its island: the panel is drawn in its island's layer surface, not in a surface of its own: the
+// One shape with its island: the island's outline covers the panel (IslandShape.qml), which draws no fill of its
+// own unless it floats. The panel is in its island's layer surface, not in a surface of its own: the
 // bar's (Sleepybar.qml, `dropLayer`) under a side island, the centre island's own under one of its slots. Two
 // surfaces meant two fills and two blurs meeting at a seam, and with a translucent fill whatever lay behind each
 // (wallpaper above, a window below) showed as a line along the join. The bar grows its surface down while a side
 // island's dropdown is shown and takes input on the panel (Sleepybar.qml, "dropdowns"); this item only holds the
 // state and the geometry and is never drawn itself.
 //
-// Styled like the centre island's control centre (GrowingIsland.qml): the same fill, the same padding,
+// Styled like the centre island's control centre (GrowingIsland.qml): the same padding,
 // and it grows down from the island on the islands' one clock instead of appearing at once. The island it
 // hangs from is found once at open and asked through the island host contract (SideIsland.qml's header);
 // the island widens itself, the dropdown follows its sides. An island that draws the panel itself
-// (`drawsPanel`, the centre island: the card is one deeper part of its one outline) takes the content into its
-// own layer, and this item draws no fill. Under an island set to "float" the panel floats a few pixels below it
+// (`drawsPanel`, the centre island) takes the content into its own layer. Under an island set to "float" the panel floats a few pixels below it
 // as a rounded card.
 //   hover: true    a hover panel: the anchor opens it and closes it after leaving both; no focus grab
 // While one that is no hover panel is open, its surface takes the keyboard; a hover panel takes no keys.
@@ -78,7 +77,7 @@ Item {
     // Under an island that does not extend (a side island with dropdownFit "float") the panel floats a few pixels
     // below it as a rounded card.
     readonly property bool floating: island !== null && !island.canExtend
-    // the island draws the panel's fill and places it (see the header)
+    // the island places the panel in its own window (see the header)
     readonly property bool hostDraws: island !== null && island.drawsPanel
     // The panel's sides follow the island's extension: it grows out of the island's straight bottom edge and shrinks back
     // into it on the island's own clock, so no part of it sticks out past a narrowing island.
@@ -181,6 +180,8 @@ Item {
             releaseIsland();
         if (bar)
             bar.dropHidden(root);
+        if (island && island.forgetPanel)
+            island.forgetPanel(root);
     }
 
     // ---- open and close ----
@@ -251,8 +252,10 @@ Item {
         height: root.hostDraws ? root.fullH : Math.round(root.fullH * root.progress)
 
         Highlight {
+            objectName: "dropdownFill"
             anchors.fill: parent
-            visible: !root.hostDraws
+            // only where the island's outline does not cover the panel
+            visible: !(root.island && root.island.drawsFill)
             radius: root.fillet
             // the fillets shrink with the panel, so none is left hanging once the panel is gone
             fillet: Math.min(root.fillet, height)

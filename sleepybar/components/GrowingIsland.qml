@@ -274,6 +274,7 @@ PanelWindow {
         readonly property var hostWindow: root
         readonly property real hangY: root.sky.cardY
         readonly property bool canExtend: true
+        readonly property bool drawsFill: true
         readonly property bool drawsPanel: true
         readonly property Item dropLayer: dropLayerItem
         // the card takes the side of the slot it sits under; its place comes back on screen
