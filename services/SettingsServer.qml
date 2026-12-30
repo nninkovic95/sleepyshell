@@ -119,16 +119,17 @@ QtObject {
     }
 
     // `from`: the socket the line came from
+    // the text of a message stays out of the log: it can hold the user's own commands
     function receive(line, from = client) {
         let m;
         try {
             m = JSON.parse(line);
         } catch (e) {
-            console.warn("settings: unreadable message from the window:", line);
+            console.warn("settings: unreadable message from the window,", line.length, "characters");
             return;
         }
         if (m === null || typeof m !== "object") {
-            console.warn("settings: unreadable message from the window:", line);
+            console.warn("settings: unreadable message from the window,", line.length, "characters");
             return;
         }
         switch (m.type) {
@@ -167,7 +168,7 @@ QtObject {
             Chime.play();
             break;
         default:
-            console.warn("settings: unknown message from the window:", line);
+            console.warn("settings: unknown message from the window,", line.length, "characters");
         }
     }
 

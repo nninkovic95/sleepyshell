@@ -15,6 +15,7 @@ import qs.services
 import Quickshell.Io
 import qs.sleepysettings
 import qs.components
+import "sleepysettings/Customs.js" as Customs
 
 ShellRoot {
     id: root
@@ -61,10 +62,10 @@ ShellRoot {
 
         // only plain keys (a number within its range, a boolean, a string); list and object keys
         // (customTools, keybindExtraFiles, toolOverrides) are refused, a raw string there would be
-        // written as-is and lose the list on the next read
+        // written as-is and lose the list on the next read. A value that runs a program is refused too
         function stage(key: string, value: string): void {
             const entry = Settings.schema[key];
-            if (!entry || typeof entry.def === "object")
+            if (!entry || typeof entry.def === "object" || Customs.startsProgram(key, value))
                 return;
             let v = value;
             if (typeof entry.def === "boolean") {

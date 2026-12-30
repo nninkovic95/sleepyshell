@@ -94,7 +94,9 @@ database, read only. "Update now" opens a terminal running `scripts/update.sh` (
 prompt belongs to that terminal and the shell never sees it. The update check syncs a private copy of the
 package databases under `$XDG_RUNTIME_DIR` (without it, in a fresh `mktemp -d` folder removed after the check); a lock there keeps
 two checks from running at once, and a query that fails is never counted as "nothing pending".
-The shell itself makes no network connections.
+The Shell opens no network connection itself. The update check does, through pacman and paru: 20 seconds after the start and
+then every 30 minutes by default. It asks the Arch mirrors, and paru asks the AUR about the packages that came from there. It runs only while
+the Updates widget is on the bar.
 
 ## Boundaries between the parts
 
@@ -107,8 +109,8 @@ run a command of the caller's choosing.
   `clearNotifications()` clears the notification list, and `recording(on)` shows or hides the right island's
   recording dot. The dot is only what a recorder says: any caller can show it, or hide it while a recording runs.
 - Sleepysettings, while it runs (target `sleepysettings`): `close()`, `tab(name)`, `stage(key,
-  value)` and `discard()`. `stage` takes plain settings only (a number is clamped to its range; lists and tables
-  are refused) and only stages them: the bar previews them, and nothing is written until the user presses Apply.
+  value)` and `discard()`. `stage` takes plain settings only (a number is clamped to its range; lists, tables
+  and settings that name a program to run are refused) and only stages them: the bar previews them, and nothing is written until the user presses Apply.
 - The Keybinds window, while it runs (target `sleepykeys`): `close()`.
 - Custom events through Hyprland's socket: `sleepyshell:toggle:<name>`, `sleepyshell:sleepylock`,
   `sleepyshell:capslock`, `sleepyshell:keybinds`, `sleepyshell:keys`, `sleepyshell:clicks`,
@@ -132,7 +134,7 @@ after all). The socket is opened under the resolved path. A check that cannot ru
 parents are not checked, and the check is made once, when the process starts. The
 messages only stage, commit or toggle: `preview`, `commit` (the bar writes `sleepysettings.toml`) and `toggle`
 (open a popup), plus `chime` (play the urgent-notification sound file chosen in the settings, for the Play button). No message can run a command or write a Hyprland file; a commit may store a custom lid or
-battery command, which runs on that event, never on receipt. Every `preview` and `commit` is checked against the
+battery command, the terminal, the apps started at login and tools of the Control centre, which run on that event or click, never on receipt; a preview can show such a tool before it is saved. Every `preview` and `commit` is checked against the
 settings schema before anything is applied: an unknown key or a value of the wrong kind refuses the whole
 message, and numbers are clamped to their range. Any process that can open the socket can change the shell's
 settings, which is why it must stay in the private runtime directory: if `XDG_RUNTIME_DIR` fails the check

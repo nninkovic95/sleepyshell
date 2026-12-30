@@ -285,7 +285,7 @@ def webmail(service, link):
         sys.stderr.write("unknown web mail service: " + service + "\n")
         return 2
     if link and not link.lower().startswith("mailto:"):
-        sys.stderr.write("not a mailto: link: " + link + "\n")
+        sys.stderr.write("not a mailto: link\n")
         return 2
     url = svc["compose"] + urllib.parse.quote(link, safe="") if link else svc["home"]
     # not waited for: xdg-open stays until the browser exits when it has to start it

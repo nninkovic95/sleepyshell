@@ -553,7 +553,8 @@ sleepyshell/
   ```
   `pre-push` refuses a push to `main` that holds a dev-only path; `pre-merge-commit` and `pre-commit` refuse a
   hand-made merge of `dev` into `main` or of `main` into `dev`; `--no-ff` turns every such merge into a merge
-  commit the hooks see, and `pull.ff only` keeps `git pull` a plain fast-forward.
+  commit the hooks see, and `pull.ff only` keeps `git pull` a plain fast-forward. The hooks come from the branch you
+  are on: read `.github/hooks` and `.github/scripts` before you commit on a branch of someone else.
 - Comments say why, not what changed; the history is in git.
 
 ## Security
@@ -587,7 +588,8 @@ on-battery timers. A file you wrote is never touched that way.
 The desktop settings you pick (default apps, icon theme, interface font, light or dark) are applied when you
 press Apply, and the Apply bar names what will be written first. Theming writes the colour files your own
 matugen config lists. The shell never asks for root, never installs anything (install commands are shown,
-never run) and makes no network connections itself; only the installer installs packages, through pacman and
+never run). Its only network use is the update check: pacman and paru ask the Arch mirrors and the AUR every 30 minutes, unless
+you take the Updates widget off the bar. Only the installer installs packages, through pacman and
 an AUR helper, after its summary. The full list of what it reads, runs and writes is in
 [SECURITY.md](SECURITY.md).
 

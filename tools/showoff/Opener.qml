@@ -95,7 +95,6 @@ Singleton {
         } else {
             cmd = ["xdg-open", dir];
         }
-        console.info("showoff: folder default '" + id + "' entry " + (e ? "found" : "missing") + ", running " + JSON.stringify(cmd));
         Quickshell.execDetached(cmd);
     }
 }

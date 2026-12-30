@@ -43,7 +43,7 @@ QtObject {
         try {
             m = JSON.parse(line);
         } catch (e) {
-            console.warn("settings: unreadable message from the bar:", line);
+            console.warn("settings: unreadable message from the bar,", line.length, "characters");
             return;
         }
         switch (m.type) {
@@ -71,7 +71,7 @@ QtObject {
             Battery.lidControl = m.lidControl ?? "";
             break;
         default:
-            console.warn("settings: unknown message from the bar:", line);
+            console.warn("settings: unknown message from the bar,", line.length, "characters");
         }
     }
 
