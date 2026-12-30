@@ -5,24 +5,25 @@ import Quickshell.Io
 // Sends the on-screen keyboard's key presses (sleepybar/popups/keyboard/OskPanel.qml) to the focused window through
 // wtype, over the compositor's virtual keyboard: the panel never takes keyboard focus, so the window typed into keeps
 // it. One wtype call per press, queued so fast presses arrive in order. The arguments are an array, never a shell line.
+// A typed character is never one of them: every user of the machine can read the arguments of a running program.
 Singleton {
     id: root
 
+    // { command, typed }: what still has to run, and what it gets on its input
     property var queue: []
+    readonly property bool busy: proc.running || root.queue.length > 0
     // the keyboard is open or closed for the whole desktop; the focused monitor's panel shows it
     property bool shown: false
 
     // text: one printable character typed as is; key: an XKB key name (Return, BackSpace, Left, …).
     // mods: held for this one press, from ctrl, alt, logo, shift.
     function text(ch, mods) {
-        // wtype reads an argument that starts with "-" as an option, and a lone space as nothing to type
-        if (ch === "-")
-            return root.key("minus", mods);
-        if (ch === " ")
-            return root.key("space", mods);
-        root.send([ch], mods);
+        root.send(["-"], mods, ch);   // "-": wtype reads the text from its input
     }
     function key(name, mods) {
+        // a digit of the number pad is a typed character too; with a modifier it is a shortcut, which needs the key itself
+        if (/^KP_[0-9]$/.test(name) && (mods ?? []).length === 0)
+            return root.text(name.slice(3), mods);
         root.send(["-k", name], mods);
     }
     // a key held and let go as two presses (push-to-talk on Menu): -P presses it, -p lets it go
@@ -30,14 +31,14 @@ Singleton {
         root.send([down ? "-P" : "-p", name], []);
     }
 
-    function send(args, mods) {
+    function send(args, mods, typed) {
         const m = mods ?? [];
         const down = m.reduce((a, x) => a.concat(["-M", x]), []);
         const up = m.reduce((a, x) => a.concat(["-m", x]), []);
         // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever
         if (root.queue.length >= 64)
             return;
-        root.queue.push(["wtype"].concat(down, args, up));
+        root.queue = root.queue.concat([{ command: ["wtype"].concat(down, args, up), typed: typed ?? "" }]);
         if (!proc.running)
             root.next();
     }
@@ -45,12 +46,22 @@ Singleton {
     function next() {
         if (root.queue.length === 0)
             return;
-        proc.command = root.queue.shift();
+        const press = root.queue[0];
+        proc.command = press.command;
+        proc.typed = press.typed;
+        proc.stdinEnabled = true;
         proc.running = true;
+        root.queue = root.queue.slice(1);
     }
 
     Process {
         id: proc
+        property string typed: ""
+        // closed after the character: wtype types once its input has ended
+        onStarted: {
+            write(typed);
+            stdinEnabled = false;
+        }
         // on running, not exited: a wtype that fails to start may send no exit, and the queue must still move on
         onRunningChanged: if (!running)
             root.next()
