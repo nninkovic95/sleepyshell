@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A click opens a file a notification names only when its first bytes say it is an image.
+"""A click opens a file a notification names only when its first bytes say it is an image. An SVG is no image for it.
 
 xdg-open picks the handler by content, so a web page named x.png opened in the browser. Runs
 tests/image_open.qml headless in a throwaway copy of the shell, takes what it would launch from the apps log,
@@ -50,6 +50,8 @@ def main():
             check(False, "the harness said nothing\n" + out)
             return 1
         paths = json.loads(said[0])
+        svg = [line.split("OPENTEST-SVG ", 1)[1] for line in out.splitlines() if "OPENTEST-SVG " in line]
+        check(svg == ['["",1]'], f"an SVG screenshot is no picture, and the click runs the default action: {svg}")
         check(paths[:3] == ["", "", ""], f"a path with a NUL or a control character is refused: {paths[:3]}")
         check(paths[3] == str(files / "good one.png"), "an image path with a space is taken")
 
