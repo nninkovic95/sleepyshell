@@ -292,7 +292,7 @@ page() {
 # ---------------------------------------------------------------------------------------------------------------------
 # The parts. Each: id|label|what it enables|packages|on. "core" is always installed. "on" starts picked; the others start
 # picked only when all their packages are installed already (preset_parts), so a second run keeps what is in use.
-# Not listed: systemd, util-linux, glib2 and pciutils, which Arch's "base" brings.
+# Not listed: systemd, util-linux and pciutils, which Arch's "base" needs, and glib2, which comes with its other packages.
 COMPONENTS=(
     "core|Sleepy Shell|Always installed: Quickshell, the Nerd Font for text and icons, Python 3, polkit for the password prompt, and the clocks' font IBM 3270 (from its own project; see the summary).|quickshell ttf-jetbrains-mono-nerd python polkit|on"
     "theme|Wallpaper theming|Colours from your wallpaper, the wallpaper picker and Shuffle colours.|matugen imagemagick awww"

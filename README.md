@@ -595,7 +595,8 @@ an AUR helper, after its summary. The full list of what it reads, runs and write
 
 ### Continuous integration
 
-The workflows do not run tests at the moment.
+Each pull request is tested: `checks.yml` runs the linter and every test in `tests/`, and repeats the tests that the
+pull request changes 40 times. `scan.yml` looks for signs of a malicious change without running any of it.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
 the repository's **Security** tab (**Report a vulnerability**), as described in [SECURITY.md](SECURITY.md).
