@@ -53,6 +53,17 @@ FloatingWindow {
             check("the wallpaper is decoded at the screen's size, not the file's", image.implicitHeight <= surface.height + 96, true);
         }
 
+        function shows(item, text) {
+            return (item.visible && item.text === text) || Array.from(item.children).some(c => shows(c, text));
+        }
+
+        function test_failure() {
+            fake.failureText = "The account is locked due to 3 failed logins.";
+            fake.showFailure = true;
+            check("the field shows why a check failed", shows(surface, fake.failureText), true);
+            fake.showFailure = false;
+        }
+
         function test_input() {
             Quickshell.clipboardText = "copied";
             type("hunter2");

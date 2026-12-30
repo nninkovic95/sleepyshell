@@ -139,6 +139,8 @@ above, neither end opens the socket; the bar logs one line, Sleepysettings says 
 bar and saves the file itself on Apply, without a live preview. The
 lock's flock file has no such fallback: it is used only inside a runtime directory the user owns, and without
 one the lock starts without it rather than not at all. A flock file that cannot be opened does not stop the lock either.
+The bar starts the lock through `scripts/startlock.sh`; if that script cannot run, the bar starts the lock without the
+flock.
 
 **Passwords.** Sleepylock checks the password with PAM directly, using the `login` service, so `pam_faillock`
 counts wrong attempts like a TTY login. PAM is answered with the password as it was when the check started, so
@@ -158,7 +160,8 @@ listens to logind's `Lock` and `Unlock` only for its own session (it asks logind
 and fails closed until it has it), so another session being unlocked leaves it locked. A flock allows one lock
 process at a time. If the compositor does not confirm the lock within 8 s, a watchdog gives up and the lock exits with
 an error. Hyprland hides the session as soon as it is asked and confirms within 5 s, so the session can then be hidden
-without a password field: a new lock (SUPER+L) takes it over. Killing the lock process by hand leaves the compositor's lock in place; a new lock
+without a password field: a new lock (SUPER+L) takes it over. If the compositor ends a lock it had confirmed, the lock
+says in a notification that the screen may not be locked, and ends; it does not lock again by itself. Killing the lock process by hand leaves the compositor's lock in place; a new lock
 process can take it over, and `loginctl unlock-session` from a TTY is the supported way out. When hypridle runs
 as a systemd service, its `lock_cmd` starts the lock in a systemd scope of its own (`systemd-run --user
 --scope`), so a restart of `hypridle.service` (the bar does one when the charger is plugged in or out and the timers differ) does not stop the lock
