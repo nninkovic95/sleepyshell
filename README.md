@@ -286,12 +286,12 @@ All in `scripts/`, standard-library Python unless noted.
   meanwhile) and a keybind export (`export-binds`; an existing file only with `--replace`, after a backup).
 - `ddc.py`: DDC/CI over `/dev/i2c-*` without ddcutil (`list`, `get`, `set`, `caps`, `probe`).
 - `defaultapps.py`: default apps (`scan`, `apply`, `webmail`). `edid.py`: HDR capability from the EDID.
-  `sysinfo.py`: the System tab's data. `filecheck.py`: file state for the Config tab. `gen_icons.py`: the
+  `sysinfo.py`: the System tab's data and the Config tab's versions. `filecheck.py`: file state for the Config tab. `gen_icons.py`: the
   Material icon index from the Nerd Font.
 - `temps.py`: the CPU, GPU and NVMe temperatures for the CPU / memory panel, from hwmon in sysfs (AMD, Intel,
   nouveau and xe sensors, in a fixed order).
 - `checkupdates.sh` (repository and AUR updates against a private database copy) and `update.sh` (the terminal
-  updater, shell). `startlock.sh`: starts the lock screen for the bar, one at a time (shell).
+  updater, shell). `startlock.sh`: starts Sleepylock for the Shell, one at a time (shell).
 </details>
 
 ## Dependencies
@@ -302,8 +302,8 @@ sleepyshell targets Arch Linux and its derivatives.
 
 | Program | Why |
 |---|---|
-| Hyprland with the Lua config (`hyprland.lua`, 0.55 or newer; tested on 0.56.2 and 0.57) | The compositor. The old `hyprland.conf` format is not supported: Sleepysettings reads and writes Lua |
-| Quickshell 0.3 | The runtime for all four programs |
+| Hyprland with the Lua config (`hyprland.lua`, 0.55 or newer) | The compositor. The old `hyprland.conf` format is not supported: Sleepysettings reads and writes Lua |
+| Quickshell 0.3 | The runtime for all four programs. The tested versions of both are in `data/tested-versions.json`; the Config tab compares yours |
 | JetBrainsMono Nerd Font (with the Propo variant) | Text and every icon; without it the icons show as empty boxes |
 
 **Optional.** Each one enables a feature; without it that feature greys out with the reason (or is hidden), and

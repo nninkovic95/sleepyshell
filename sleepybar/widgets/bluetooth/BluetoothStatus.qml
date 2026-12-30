@@ -109,7 +109,7 @@ BarButton {
                 // a connected device keeps the chosen colour, so the state shows before the label is read
                 selected: modelData.connected
                 label: root.stateText(modelData)
-                note: BtBattery.percent(modelData) < 0 ? "" : BtBattery.percent(modelData) + "%"
+                note: BtBattery.note(modelData)
                 onClicked: {
                     menu.open = false;
                     if (modelData.connected)

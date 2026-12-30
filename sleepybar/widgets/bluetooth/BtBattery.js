@@ -8,6 +8,12 @@ function percent(device) {
     return device.connected && device.batteryAvailable ? Math.round(device.battery * 100) : -1;
 }
 
+// the same as text, "" when it reports none
+function note(device) {
+    const p = percent(device);
+    return p < 0 ? "" : p + "%";
+}
+
 // the lowest of them, -1 when no device reports one
 function lowest(devices) {
     return devices.map(percent).reduce((low, p) => p >= 0 && (low < 0 || p < low) ? p : low, -1);

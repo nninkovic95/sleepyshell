@@ -13,11 +13,13 @@ TestCase {
     function test_each_device() {
         compare(BtBattery.percent(device(true, true, 0.456)), 46);
         compare(BtBattery.percent(device(true, true, 0)), 0);
+        compare(BtBattery.note(device(true, true, 0)), "0%");
     }
 
     function test_a_device_that_reports_none_has_none() {
         compare(BtBattery.percent(device(true, false, 0)), -1);
         compare(BtBattery.percent(device(false, true, 0.5)), -1);
+        compare(BtBattery.note(device(true, false, 0)), "");
     }
 
     function test_widget_shows_the_lowest() {
