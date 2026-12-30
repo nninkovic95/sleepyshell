@@ -2191,7 +2191,8 @@ def set_programs(pairs, root_arg=None, dry=False):
 IMPORT_MAX_BYTES = 256 * 1024
 IMPORT_MAX_COMMAND = 2000
 IMPORT_MAX_LINE = 8000      # a bind line of a .conf file, its $variables filled in
-IMPORT_MAX_TEXT = 2_000_000  # all bind lines of a .conf file together, their $variables filled in
+IMPORT_MAX_TEXT = 2_000_000  # all bind lines of a .conf file together, their $variables filled in; in a .lua file, all
+                             # text read for keybinds that turned out to have no end
 IMPORT_MAX_REASON = 300     # why a line is refused: the reason can quote it
 IMPORT_MODS = {"SUPER": "SUPER", "CTRL": "CTRL", "CONTROL": "CTRL", "ALT": "ALT", "SHIFT": "SHIFT"}
 IMPORT_FLAGS = ("locked", "repeating", "release", "mouse")  # the options an imported keybind may carry
@@ -2343,6 +2344,7 @@ def parse_lua_binds(text, resolve):
         return len(clean) if k < 0 else k + 1
 
     i, n = 0, len(clean)
+    room = IMPORT_MAX_TEXT
     while i < n:
         c = clean[i]
         if c in " \t\r\n;":
@@ -2357,6 +2359,11 @@ def parse_lua_binds(text, resolve):
         try:
             node = p.expr()
         except ParseError:
+            # the next line starts over, and what was read here may be the rest of the file
+            room -= p.pos - start
+            if room < 0:
+                err(start, "too many keybinds here are not complete, so the rest of the file was not read")
+                break
             err(start, "the keybind could not be read: it is not a complete hl.bind(...) call")
             i = skip_line(start)
             continue
