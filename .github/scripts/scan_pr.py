@@ -28,10 +28,16 @@ COMMANDS = {
     "a raw network connection from a shell": re.compile(r"/dev/(?:tcp|udp)/|\b(?:nc|ncat|socat)\b[^#\n]*\s(?:-e|-c|exec:)",
                                                         re.I),
 }
+# where a key of a workflow can start: at the line's start, or inside {braces} on one line; not in a comment
+KEY = r"^(?!\s*#)(?:\s*(?:-\s*)?|.*[{,]\s*)[\"']?"
 WORKFLOW = {
-    "an action that is not pinned to a commit": re.compile(r"^\s*(?:-\s*)?uses:\s*(?!\./)(?!\S+@[0-9a-f]{40}(?:\s|$))\S+"),
+    # an empty value counts too: it then stands on the next line
+    "an action that is not pinned to a commit": re.compile(KEY + r"uses[\"']?\s*:\s*(?![\"']?\./)"
+                                                           r"(?![\"']?[^\s\"',{}]+@[0-9a-f]{40}(?:[\s\"',}]|$))(?:\S|$)"),
+    "an image that is not pinned to a digest": re.compile(KEY + r"(?:image[\"']?\s*:|container[\"']?\s*:(?!\s*(?:[{#]|$)))\s*"
+                                                          r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?:\S|$)"),
     "a workflow with the rights of the repository": re.compile(r"\bpull_request_target\b|\bworkflow_run\b"),
-    "a workflow that asks for write rights": re.compile(r"^\s*(?:[\w-]+:\s*write|permissions:\s*write-all)\b"),
+    "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*[\"']?write\b"),
     "text from outside inside a command": re.compile(r"\$\{\{[^}]*github\.(?:head_ref|event\.(?:issue|pull_request|comment|"
                                                     r"review|head_commit)[\w.]*\.(?:title|body|ref|label|message|name))"),
 }
