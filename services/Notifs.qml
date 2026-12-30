@@ -592,8 +592,9 @@ Singleton {
         };
         // only an image file: the app names these paths, and xdg-open would hand a .desktop or
         // script file to its handler just the same (review 4). No control characters: a decoded %00 would
-        // end the name early for whatever opens it, before the extension this looked at
-        const isImage = x => x.startsWith("/") && !/[\x00-\x1f\x7f]/.test(x) && /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(x);
+        // end the name early for whatever opens it, before the extension this looked at.
+        // No SVG: it is text that can hold scripts, and scripts/copyimage.sh neither copies nor opens it
+        const isImage = x => x.startsWith("/") && !/[\x00-\x1f\x7f]/.test(x) && /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(x);
         return [n.image, n.appIcon, hint].map(local).find(isImage) ?? "";
     }
 
