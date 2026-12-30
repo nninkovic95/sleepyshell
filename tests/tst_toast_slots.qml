@@ -15,6 +15,7 @@ TestCase {
         return [
             { tag: "the newest four normal ones", toasts: "n5 n4 n3 n2 n1", max: 4, held: "", shown: "n5 n4 n3 n2", gone: "n1" },
             { tag: "one slot stays free for a normal one", toasts: "n1 u4 u3 u2 u1", max: 4, held: "", shown: "n1 u4 u3 u2", gone: "" },
+            { tag: "more urgent ones than slots: a new normal one still shows", toasts: "n1 u6 u5 u4 u3 u2 u1", max: 4, held: "", shown: "n1 u6 u5 u4", gone: "" },
             { tag: "urgent ones take every slot alone", toasts: "u5 u4 u3 u2 u1", max: 4, held: "", shown: "u5 u4 u3 u2", gone: "" },
             { tag: "a single slot is the urgent one's", toasts: "n1 u1", max: 1, held: "", shown: "u1", gone: "n1" },
             { tag: "the one under the pointer stays", toasts: "n5 n4 n3 n2 n1", max: 4, held: "n1", shown: "n5 n4 n3 n1", gone: "n2" }
@@ -35,6 +36,7 @@ TestCase {
             { tag: "past the lines: pills, the oldest last", toasts: "n9 n8 n7 n6 n5 n4 n3 n2 n1", arrivals: "", rows: "n5 n4 n3", pills: "n2 n1", over: "" },
             { tag: "past the pills: only counted", toasts: "n11 n10 n9 n8 n7 n6 n5 n4 n3 n2 n1", arrivals: "", rows: "n7 n6 n5", pills: "n4 n3 n2", over: "n1" },
             { tag: "a waiting urgent one comes first", toasts: "n3 n2 n1 u4 u3 u2 u1", arrivals: "", rows: "u1 n2 n1", pills: "", over: "" },
+            { tag: "waiting urgent ones past the pills are counted", toasts: "n1 u11 u10 u9 u8 u7 u6 u5 u4 u3 u2 u1", arrivals: "", rows: "u8 u7 u6", pills: "u5 u4 u3", over: "u2 u1" },
             { tag: "arrivals join at the end", toasts: "n5 n4 n3 n2 n1", arrivals: "n6 n7 n8", rows: "n1 n6 n7", pills: "n8", over: "" }
         ];
     }
