@@ -64,6 +64,10 @@ BLUR, STEP = 2500, 800
 DASH = 20
 # a group with an opacity of its own is drawn beside the picture first, and letters are far slower than a shape
 LAYER, LETTERS = 5, 3
+# and each letter is a shape of its own once it has a line around it: most take 17 microseconds, a complex one 255. The
+# most among 135,000 icons and drawings has 1134 of them
+LETTER = 20
+TEXTS = ("text", "tspan", "textArea")
 # pixels of a picture inside the file that Qt goes through in the time of one, each time it draws it
 PIXELS = 1_500_000
 SHAPES = {"path", "line", "polyline", "polygon", "rect", "circle", "ellipse"}
@@ -261,7 +265,7 @@ class Area:
         self.stroked |= any(v != "none" for v in prop(attrs, "stroke"))
         for v in prop(attrs, "stroke-miterlimit"):
             self.miter = max(self.miter, self.size(v))
-        if tag in SHAPES or tag in BUFFERS or tag in ("image", "text", "tspan", "textArea"):
+        if tag in SHAPES or tag in BUFFERS or tag in ("image", *TEXTS):
             self.things.append([part, here, tag, attrs, *self.pens[-1], 0])
 
     def refer(self, part, target, attrs=None):
@@ -272,7 +276,7 @@ class Area:
         self.placed.setdefault(part, []).append((target, here))
 
     def letters(self, count):
-        if self.things and self.things[-1][2] in ("text", "tspan", "textArea"):
+        if self.things and self.things[-1][2] in TEXTS:
             self.things[-1][6] += count
 
     def end(self):
@@ -391,6 +395,7 @@ class Work:
         self.shapes = []           # (part, tag, dash pattern, attributes) of each shape
         self.anywhere = []         # dash patterns that any shape may get
         self.words = False         # is there text?
+        self.inside = [False]      # is each open element text, or in one?
         self.area = Area()
         self.sheet = []            # the text of <style> elements
         self.seen = 0              # everything so far, drawn or not
@@ -416,6 +421,7 @@ class Work:
             self.named.setdefault(name, []).append(at)
             self.kinds.setdefault(name, set()).add(tag)
         self.open.append(at)
+        self.inside.append(self.inside[-1] or tag in TEXTS)
         self.filters.append(at if tag == "filter" else self.filters[-1])
         if tag.startswith("fe") and self.filters[-1] is not None:
             step = BLUR if tag == "feGaussianBlur" else STEP
@@ -425,7 +431,7 @@ class Work:
         # a long text is work as well, and each point of a path far more: a line right across the picture for each
         self.add(1 + sum(len(v) for _, v in plain) // 50
                  + sum(len(NUMBER.findall(v)) for k, v in plain if k in ("d", "points"))
-                 + (LETTERS if tag in ("text", "tspan", "textArea") else 0)
+                 + (LETTERS if tag in TEXTS else 0)
                  + (LAYER if tag not in SHAPES and prop(plain, "opacity") else 0))
         # one marker is drawn at each point of the line
         points = 1 + sum(len(v) for k, v in plain if k in ("d", "points")) // 2
@@ -458,7 +464,7 @@ class Work:
             self.shapes.append((at, tag, size, plain))
         elif tag == "use" and size:
             self.anywhere.append(size)
-        elif tag in ("text", "tspan", "textArea"):
+        elif tag in TEXTS:
             self.words = True
             if size:
                 raise ValueError("dashed letters: their outline is not in the file")
@@ -475,8 +481,14 @@ class Work:
                     raise ValueError("too many dashes")
                 self.parts[part][0] += int(dashes * DASH)
 
+    def text(self, chars):
+        self.area.letters(len(chars))
+        letters = len("".join(chars.split())) if self.inside[-1] else 0
+        self.add(len(chars.strip()) // 50 + len(chars) // 1000 + LETTER * letters)
+
     def end(self):
         self.open.pop()
+        self.inside.pop()
         self.filters.pop()
         self.dashes.pop()
         self.area.end()
@@ -629,8 +641,7 @@ def svg_is_safe(data):
     def text(chars):
         if in_style:
             work.sheet.append(chars)
-        work.area.letters(len(chars))
-        work.add(len(chars.strip()) // 50 + len(chars) // 1000)
+        work.text(chars)
 
     # drawing programs declare their own short names (expat expands them, so what they hold is checked too);
     # one that stands for a file, or that builds other declarations, is not read
