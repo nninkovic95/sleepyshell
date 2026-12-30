@@ -305,7 +305,6 @@ COMPONENTS=(
     "battery|Battery|The battery widget, low battery warnings and the battery details in the Power tab (laptops).|upower"
     "power|Power profiles|The power profile tile and a profile per power source.|power-profiles-daemon"
     "system|System tools|Default apps and opening links, the font list, test notifications and battery warnings.|xdg-utils fontconfig libnotify|on"
-    "logout|Log out|Log out from the session menu.|uwsm"
     "walker|Clipboard button|The clipboard button (walker's clipboard mode).|walker elephant elephant-clipboard"
     "calendar|Calendar|The calendar popup and the Calendar tool.|khal"
     "apps|Mixer and colour picker|The Audio mixer tool and the Colour picker tool.|pwvucontrol hyprpicker"

@@ -327,7 +327,7 @@ everything else works.
 | xdg-utils (optional) | Default apps and opening links |
 | glib2 (`gsettings`), fontconfig (`fc-list`) (optional) | Icon theme, interface font and light or dark for GTK apps |
 | libnotify (`notify-send`) (optional) | Test notifications and battery warnings |
-| uwsm (optional) | Log out from the session menu, and [autostart](#autostart) in systemd units of their own |
+| uwsm (optional) | [Autostart](#autostart) of programs in systemd units of their own |
 | walker with its elephant service (optional) | The clipboard button (walker's clipboard mode; hidden without walker) |
 | khal (optional) | The calendar popup and the Calendar tool (hidden without it) |
 | pwvucontrol, hyprpicker (optional) | The Audio mixer tool, and the Colour picker tool once switched on |

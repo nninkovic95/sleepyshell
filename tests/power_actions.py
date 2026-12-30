@@ -4,8 +4,8 @@
 A charge that jitters one percent above the limit, or a battery without a state, in the last second of the countdown
 dropped the announced suspend without a word. A failed suspend, hibernate or lock was silent too: a closed laptop
 stayed on and unlocked. A battery that appears, as at each start, was taken for an empty one before its percent was
-known. Runs tests/power_actions.qml headless in a throwaway copy of the shell, with stand-ins for systemctl, loginctl
-and notify-send first on PATH: nothing sleeps and nothing is locked. Needs qs. Exits 0 when every step passes.
+known. Runs tests/power_actions.qml headless in a throwaway copy of the shell, with stand-ins for systemctl, loginctl,
+uwsm and notify-send first on PATH: nothing sleeps and nothing is locked. Needs qs. Exits 0 when every step passes.
 
     python3 tests/power_actions.py
 """
@@ -42,6 +42,7 @@ BATTERY = {
     "much higher, then low again": ["said Battery critical", "said Battery critical"],
 }
 SLEEP, LOCK = "systemctl --no-ask-password hibernate", "loginctl lock-session"
+UWSM, OUT = "systemctl --user --quiet is-active wayland-wm@*.service", "loginctl terminate-session "
 SAID = "notify-send -u critical -a Sleepy Shell "
 # what is run, what fails, and every program that has to run then, in order
 COMMANDS = [
@@ -53,6 +54,11 @@ COMMANDS = [
     ("menu 1", "systemctl", ["systemctl suspend", SAID + "Sleep did not work systemctl suspend: no swap"]),
     ("lid hibernate", "", [SLEEP]),
     ("menu 0", "", [LOCK]),
+    # Log out: UWSM ends its own session; in any other one uwsm stop does nothing and says nothing
+    ("menu 2", "", [UWSM, "uwsm stop"]),
+    ("menu 2", "uwsm", [UWSM, "uwsm stop", SAID + "Log out did not work uwsm stop: no swap"]),
+    ("menu 2", "systemctl", [UWSM, OUT]),
+    ("menu 2", "systemctl loginctl", [UWSM, OUT, SAID + "Log out did not work loginctl terminate-session : no swap"]),
 ]
 
 failures = []
@@ -97,7 +103,7 @@ def commands():
         with Shell("power_actions.qml", "sleepybar") as shell:
             seen = shell.dir / "seen"
             os.mkfifo(seen)
-            for name in ("systemctl", "loginctl", "notify-send"):
+            for name in ("systemctl", "loginctl", "uwsm", "notify-send"):
                 failing = f'case " $FAILS " in *" {name} "*) echo "no swap" >&2; exit 1 ;; esac\n'
                 shell.stand_in(name, FAKE + failing)
             # open for both, so the end of one writer is not the end of the file

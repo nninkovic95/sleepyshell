@@ -23,7 +23,14 @@ Singleton {
     // Runs a session command and, when it fails, says so with the command's own reason. thenLock: ask for the lock as
     // well then, so a machine that was to sleep with nobody there is not left open.
     function runOrTell(command, title, thenLock) {
-        Quickshell.execDetached(["sh", "-c", 'title=$1; lock=$2; shift 2; why=$("$@" 2>&1) && exit; if [ "$lock" = yes ]; then loginctl lock-session || why="$why The screen could not be locked either."; fi; notify-send -u critical -a "Sleepy Shell" "$title" "$*: $why"', "sh", title, thenLock ? "yes" : "no", ...command]);
+        Quickshell.execDetached(["sh", "-c", root.runScript, "sh", title, thenLock ? "yes" : "no", ...command]);
+    }
+    readonly property string runScript: 'title=$1; lock=$2; shift 2; why=$("$@" 2>&1) && exit; if [ "$lock" = yes ]; then loginctl lock-session || why="$why The screen could not be locked either."; fi; notify-send -u critical -a "Sleepy Shell" "$title" "$*: $why"'
+
+    // UWSM ends a session that it started, in order. In any other one `uwsm stop` does nothing and says nothing, so there
+    // logind ends the session (this one only, the user's others stay). Asked with the unit: uwsm can be installed and not used.
+    function logOut() {
+        Quickshell.execDetached(["sh", "-c", 'if systemctl --user --quiet is-active "wayland-wm@*.service"; then set -- "$@" uwsm stop; else set -- "$@" loginctl terminate-session ""; fi; ' + root.runScript, "sh", "Log out did not work", "no"]);
     }
 
     // verb: "suspend" | "hibernate", for a closed lid or a critical battery: nobody may be there to type a password, so a

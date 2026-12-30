@@ -14,7 +14,7 @@ import qs.services
 // A much darker backdrop, the cards on one
 // frosted rounded panel with a quiet key footer inside it, the uptime as a caption pill above.
 //
-// An action whose program is missing (`requires`, services/Deps.qml: log out needs uwsm) is dimmed and runs nothing;
+// An action whose program is missing (`requires`, services/Deps.qml) is dimmed and runs nothing;
 // a click or key says what is missing.
 //
 // Log out, reboot and shut down must be held for 600 ms (a ring fills around the icon), so one
@@ -54,8 +54,7 @@ Scope {
             label: "Log out",
             key: "e",
             icon: 0xF0343,
-            cmd: "uwsm stop",
-            requires: ["uwsm"],
+            run: () => PowerActions.logOut(), // qmllint disable unqualified
             danger: true
         },
         {
@@ -91,6 +90,8 @@ Scope {
             return refuse(i);
         held = -1;
         open = false;
+        if (actions[i].run)
+            return actions[i].run();
         PowerActions.runOrTell(actions[i].cmd.split(" "), actions[i].label + " did not work", false); // qmllint disable unqualified
     }
 
