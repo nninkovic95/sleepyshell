@@ -220,7 +220,8 @@ BarButton {
                     const to = Math.max(0, Math.min(notifList.count - 1, notifList.currentIndex + (down ? 1 : -1)));
                     notifList.walkedTo = root.listOrder[to] ?? null;
                     notifList.currentIndex = to;
-                } else if (!notifList.currentItem) {
+                } else if (!notifList.currentItem?.picked) {
+                    // also for the moment in which a card is gone and the list has not moved on yet
                     return;
                 } else if (k === Qt.Key_Delete) {
                     const at = notifList.currentIndex, gone = notifList.walkedTo;
@@ -257,7 +258,7 @@ BarButton {
                 width: ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
                 swipeIndex: index
                 notif: modelData
-                picked: ListView.isCurrentItem
+                picked: ListView.isCurrentItem && modelData !== null && modelData === notifList.walkedTo
                 onActivated: pop.open = false
             }
         }

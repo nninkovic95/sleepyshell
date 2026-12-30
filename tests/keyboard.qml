@@ -19,6 +19,7 @@ ShellRoot {
 
     property var steps: null
     property var waiting: null
+    property bool stepping: false
 
     function check(ok, what) {
         console.log("KEYTEST " + (ok ? "ok " : "FAIL ") + what);
@@ -33,9 +34,12 @@ ShellRoot {
         repeat: true
         interval: 10
         onTriggered: {
-            if (t.waiting && !t.waiting())
+            // sending a key handles events meanwhile, this timer's too: no step starts inside another
+            if (t.stepping || t.waiting && !t.waiting())
                 return;
+            t.stepping = true;
             const step = t.steps.next();
+            t.stepping = false;
             if (step.done) {
                 running = false;
                 console.log("KEYTEST done");
