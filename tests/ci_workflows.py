@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The workflows: actions pinned by commit, no language model, and a changed test of any name is repeated.
+"""The workflows: actions pinned by commit, no language model, checks on every pull request, and a changed
+test of any name is repeated.
 
     python3 -I tests/ci_workflows.py
 
@@ -25,6 +26,10 @@ class Workflows(unittest.TestCase):
     def test_no_workflow_uses_a_language_model(self):
         for f in WORKFLOWS.iterdir():
             self.assertNotRegex(f.read_text(), r"(?i)claude|anthropic|openai|copilot|gemini|\bllm\b", f.name)
+
+    def test_checks_run_on_a_stacked_pull_request_too(self):
+        on = (WORKFLOWS / "checks.yml").read_text().split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual(on.split(), ["pull_request:"], "a filter leaves out a pull request into another branch")
 
     def test_a_changed_test_of_any_name_is_repeated(self):
         step = (WORKFLOWS / "checks.yml").read_text().split("- name: Changed tests, 40 times each\n", 1)[1]

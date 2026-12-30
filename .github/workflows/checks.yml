@@ -1,11 +1,10 @@
-# The tests on each PR into dev or main. No secrets, no API cost.
+# The tests on each PR, also one that is stacked on another PR. No secrets, no API cost.
 # Arch, because the Shell runs there. The image and the package snapshot are pinned, so a test does not turn red because a
 # package changed: take a newer image tag and digest, and set ARCH_SNAPSHOT to the same date.
 name: checks
 
 on:
   pull_request:
-    branches: [dev, main]
 
 permissions: {}
 
