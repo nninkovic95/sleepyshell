@@ -139,9 +139,11 @@ BODY=()
 body_clear() { BODY=(); }
 # say STYLE TEXT...: one paragraph (styles: n plain, b bold, d dim, a accent, g green, y yellow, e red)
 say() {
-    local s=$1
+    local s=$1 t
     shift
-    BODY+=("$s"$'\t'"$*")
+    # names from the user's configs are shown too: a control character in one must not reach the terminal
+    t=${*//[$'\t\n']/ }
+    BODY+=("$s"$'\t'"${t//[[:cntrl:]]/?}")
 }
 blank() { BODY+=("n"$'\t'""); }
 # the body wrapped to width W into WRAPPED (continuation lines keep the paragraph's indent)
@@ -577,7 +579,9 @@ main() {
 
     # what the user's files look like (read only)
     python3 -I -B "$SRC/tools/install.py" plan $(picked theme && echo --theming) $(picked screenshots && echo --screenshots) >"$PLAN" 2>"$WORK/plan.err" || {
-        body_clear; say e "The installer could not read your configuration:"; say n "$(tail -3 "$WORK/plan.err")"; page "Stopped"; return 1
+        body_clear; say e "The installer could not read your configuration:"
+        while IFS= read -r l; do say n "$l"; done < <(tail -3 "$WORK/plan.err")
+        page "Stopped"; return 1
     }
 
     # the link Quickshell finds the shell by
@@ -1307,9 +1311,11 @@ do_start() {
 }
 
 report() {
-    local s file=$STATE_BASE/report-$STAMP.txt
+    local s file=$STATE_BASE/report-$STAMP.txt core=1
+    pacman -T quickshell >/dev/null 2>&1 || core=0
     body_clear
-    if [ ${#FAILED[@]} -eq 0 ]; then say g "Sleepy Shell is installed."; else say e "Sleepy Shell is installed, but some steps failed (below)."; fi
+    if [ "$core" = 0 ]; then say e "Sleepy Shell cannot start yet: Quickshell is not installed. Install the package quickshell, then run install.sh again."
+    elif [ ${#FAILED[@]} -eq 0 ]; then say g "Sleepy Shell is installed."; else say e "Sleepy Shell is installed, but some steps failed (below)."; fi
     blank
     if [ ${#DONE[@]} -gt 0 ]; then say b "Done"; for s in "${DONE[@]}"; do say n "  - $s"; done; blank; fi
     if [ ${#CHANGED[@]} -gt 0 ]; then say b "Your files that changed (each with a copy)"; for s in "${CHANGED[@]}"; do say n "  - $s"; done; blank; fi
@@ -1331,7 +1337,7 @@ report() {
     { local e; for e in "${BODY[@]}"; do printf '%s\n' "${e#*$'\t'}"; done
       printf '\n-- log --\n'; cat "$LOG" 2>/dev/null; } >"$file"
     page "Finished"
-    [ ${#FAILED[@]} -eq 0 ]
+    [ ${#FAILED[@]} -eq 0 ] && [ "$core" = 1 ]
 }
 
 # sourced (tests/installer_security.py): the functions only

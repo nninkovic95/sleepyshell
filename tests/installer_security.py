@@ -337,5 +337,22 @@ class ThemeRun(Box):
         self.assertEqual(self.run_theme('"/dev/null"', "/dev/null"), "RESULT 0 ")
 
 
+class Report(Box):
+    def test_config_text_cannot_drive_the_terminal(self):
+        out = self.sh("say n $'one\\e[2K\\rtwo\\a\\u009b31mthree\\nfour'; plain_body")
+        self.assertIn("one?[2K?two??31mthree four".encode(), out)
+
+    def test_missing_quickshell_is_not_called_installed(self):
+        self.fake("pacman", '[ "$1" != -T ] || { shift; printf "%s\\n" "$@"; exit 127; }')
+        out = self.sh('report; echo "RESULT $?"').decode()
+        self.assertIn("Quickshell is not installed", out)
+        self.assertNotIn("Sleepy Shell is installed", out)
+        self.assertIn("RESULT 1", out)
+        self.fake("pacman", "exit 0")
+        out = self.sh('report; echo "RESULT $?"').decode()
+        self.assertIn("Sleepy Shell is installed.", out)
+        self.assertIn("RESULT 0", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
