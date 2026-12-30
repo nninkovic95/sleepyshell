@@ -56,7 +56,9 @@ def main():
         check(f"Hyprland {hyprland}", lines[1:] == wanted and not errors, out)
 
     record = ("import json, pathlib, sys\n"
-              "pathlib.Path(__file__).with_name('asked').write_text(json.dumps(sys.argv[1:]))\n"
+              # the window's other cards ask the same script other things
+              "if sys.argv[1:2] == ['versions']:\n"
+              "    pathlib.Path(__file__).with_name('asked').write_text(json.dumps(sys.argv[1:]))\n"
               "print('{}')\n")
     lines, errors, asked, out = run("", bar_pid="4242", script=record)
     own = lines[0].removeprefix("CONFIG pid ")
