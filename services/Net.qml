@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
 import "NotifText.js" as NotifText
+import "NetState.js" as NetState
 
 // Network state through Quickshell's NetworkManager backend; NetworkManager's scan list is read directly only for
 // the Wi-Fi link rate, and only while the network dropdown is open.
@@ -17,7 +18,9 @@ Singleton {
     readonly property bool wifiUp: wifi?.connected ?? false
     readonly property bool online: wiredUp || wifiUp
     readonly property var active: wifi ? (wifi.networks.values.find(n => n.connected) ?? null) : null
-    readonly property real strength: active?.signalStrength ?? 0
+    // the network being joined; during a switch the old one is already gone, and that is not "Not connected"
+    readonly property var connecting: wifi ? (wifi.networks.values.find(n => n.state === ConnectionState.Connecting) ?? null) : null
+    readonly property real strength: (connecting ?? active)?.signalStrength ?? 0
 
     // NetworkManager's own internet check, so the shell sends no requests of its own. Unknown (the
     // check is turned off in NetworkManager) counts as online: no warning without a real result.
@@ -25,7 +28,20 @@ Singleton {
     readonly property bool portal: online && Networking.connectivity === NetworkConnectivity.Portal
     readonly property bool noInternet: online && (portal || Networking.connectivity === NetworkConnectivity.Limited || Networking.connectivity === NetworkConnectivity.None)
 
-    readonly property string label: (wiredUp ? "Wired" : wifiUp ? NotifText.name(active?.name ?? "Wi-Fi") : !wifi ? "No Wi-Fi adapter" : wifiEnabled ? "Not connected" : "Wi-Fi off") + (portal ? " · Sign-in needed" : noInternet ? " · No internet" : "")
+    readonly property var facts: ({
+            wiredUp: wiredUp,
+            wifiUp: wifiUp,
+            hasWifi: wifi !== null,
+            wifiEnabled: wifiEnabled,
+            activeName: NotifText.name(active?.name ?? "Wi-Fi"),
+            connecting: connecting !== null,
+            connectingName: NotifText.name(connecting?.name ?? ""),
+            strength: strength,
+            portal: portal,
+            noInternet: noInternet
+        })
+    readonly property string label: NetState.title(facts)
+    readonly property bool showsWifi: NetState.showsWifi(facts)
 
     // connected first, then saved, then by signal in three coarse bands (a raw strength sort
     // reordered the rows on every scan tick, under the pointer), then by name
@@ -35,18 +51,11 @@ Singleton {
     readonly property var networks: wifi ? wifi.networks.values.slice().sort((a, b) => (b.connected - a.connected) || (b.known - a.known) || (band(b.signalStrength) - band(a.signalStrength)) || a.name.localeCompare(b.name)) : []
 
     function strengthGlyph(s) {
-        return s > 0.8 ? 0xF0928 : s > 0.55 ? 0xF0925 : s > 0.3 ? 0xF0922 : 0xF091F;
+        return NetState.strengthGlyph(s);
     }
 
     function glyph() {
-        if (wiredUp)
-            return noInternet ? 0xF0202 : 0xF0200;
-        if (!wifi || !wifiEnabled)
-            return 0xF092D;
-        if (!wifiUp)
-            return 0xF092F;
-        // without internet, the same strength with a "!": each strength glyph's alert variant is the next codepoint
-        return strengthGlyph(strength) + (noInternet ? 1 : 0);
+        return NetState.glyph(facts);
     }
 
     function setWifi(on) {

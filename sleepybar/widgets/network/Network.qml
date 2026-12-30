@@ -11,7 +11,7 @@ import qs.sleepybar.components
 BarButton {
     id: root
     required property var bar
-    readonly property bool onWifi: Net.wifiUp && !Net.wiredUp
+    readonly property bool onWifi: Net.showsWifi
     // figure before the glyph, like the CPU and memory readouts
     readonly property int percent: Math.round(Net.strength * 100)
     text: onWifi ? percent + "%" : ""
