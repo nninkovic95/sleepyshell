@@ -50,7 +50,7 @@ PanelWindow {
         })
     // the other keys: [label, XKB name]; an F key is both by its own name
     readonly property var named: ({
-            esc: ["Esc", "Escape"], tab: ["Tab", "Tab"], enter: ["Enter", "Return"], space: ["", "space"], print: ["Print", "Print"],
+            esc: ["Esc", "Escape"], tab: ["Tab", "Tab"], enter: ["Enter", "Return"], space: [""], print: ["Print", "Print"],
             insert: ["Ins", "Insert"], delete: ["Del", "Delete"], home: ["Home", "Home"], end: ["End", "End"],
             pgup: ["PgUp", "Page_Up"], pgdn: ["PgDn", "Page_Down"], backspace: ["", "BackSpace"],
             left: ["", "Left"], up: ["", "Up"], down: ["", "Down"], right: ["", "Right"],
@@ -95,10 +95,23 @@ PanelWindow {
 
     Component.onCompleted: Popouts.register(name, root)
     Component.onDestruction: Popouts.unregister(name, root)
-    // a closed keyboard comes back with no modifier on
+    // a closed keyboard comes back with no modifier and no Caps on
     onOpenChanged: {
         Osk.shown = open;
         mods = [];
+        caps = false;
+        if (!open)
+            Osk.drop(); // qmllint disable unqualified
+    }
+
+    // a smaller screen keeps a dragged keyboard, and its Close key, on it
+    onWidthChanged: keepOn()
+    onHeightChanged: keepOn()
+    function keepOn() {
+        if (!drag.moved)
+            return;
+        kb.x = Math.max(0, Math.min(kb.x, width - kb.width));
+        kb.y = Math.max(0, Math.min(kb.y, height - kb.height));
     }
 
     // the character a click types, or the key's name
@@ -124,6 +137,8 @@ PanelWindow {
             // a character is already the shifted one
             if (k.length === 1)
                 Osk.text(label(k), mods.filter(m => m !== "shift"));
+            else if (k === "space")
+                Osk.text(" ", mods); // qmllint disable unqualified
             else
                 Osk.key(named[k]?.[1] ?? k, mods);
             mods = [];
@@ -141,6 +156,11 @@ PanelWindow {
         color: Theme.popupBg
 
         MouseArea {
+            id: drag
+            objectName: "osk-drag"
+            // dragged at least once: until then it follows the middle of the screen by itself
+            property bool moved: false
+            onPositionChanged: moved = true
             anchors.fill: parent
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
             drag.target: kb
@@ -265,7 +285,9 @@ PanelWindow {
             repeat: true
             onTriggered: {
                 interval = 50;
-                root.press(key.name, area.withShift);
+                // not faster than wtype runs, or it goes on after the key is let go
+                if (!Osk.busy) // qmllint disable unqualified
+                    root.press(key.name, area.withShift);
             }
             onRunningChanged: if (!running)
                 interval = 400

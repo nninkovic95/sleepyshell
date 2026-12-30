@@ -28,12 +28,18 @@ Singleton {
         root.send([down ? "-P" : "-p", name], []);
     }
 
+    // forgets what still waits, so it is not typed into another window later; a held key is still let go
+    function drop() {
+        root.queue = root.queue.filter(press => ["-P", "-p"].includes(press.command[1]));
+    }
+
     function send(args, mods, typed) {
         const m = mods ?? [];
         const down = m.reduce((a, x) => a.concat(["-M", x]), []);
         const up = m.reduce((a, x) => a.concat(["-m", x]), []);
-        // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever
-        if (root.queue.length >= 64)
+        // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever.
+        // Never the release of a held key: it would stay down.
+        if (root.queue.length >= 64 && args[0] !== "-p")
             return;
         root.queue = root.queue.concat([{ command: ["wtype"].concat(down, args, up), typed: typed ?? "" }]);
         if (!proc.running)

@@ -62,6 +62,17 @@ ShellRoot {
         }
         osk.mods = [];
 
+        // dragged into the corner of a large screen that then gets smaller
+        const drag = t.all(osk, []).find(i => i.objectName === "osk-drag"), kb = drag.parent;
+        osk.width = 1920;
+        t.check(Math.abs(kb.x - (osk.width - kb.width) / 2) <= 1, "it does not open in the middle");
+        drag.moved = true;
+        kb.x = osk.width - kb.width;
+        kb.y = osk.height - kb.height;
+        osk.width = 1280;
+        osk.height = 720;
+        t.check(kb.x >= 0 && kb.y >= 0 && kb.x + kb.width <= 1280 && kb.y + kb.height <= 720, "a smaller screen loses it");
+
         t.click("a");
         t.click("shift");
         t.click("a");
@@ -78,13 +89,35 @@ ShellRoot {
         t.click("shift");
         t.click("shift");   // a second click lets go
         t.click("F5");
+        t.click("space");
         t.click("backspace");
         t.click("menu");
-        t.click("alt");
-        t.click("close");
-        t.check(!osk.open && !Osk.shown && osk.mods.length === 0, "Close leaves something on");
-        ended.running = true;
+        typed.running = true;
     })
+
+    // closed with presses waiting: only the one that already runs is typed
+    Timer {
+        id: typed
+        interval: 20
+        repeat: true
+        onTriggered: if (!Osk.busy) {
+            running = false;
+            t.click("x");
+            for (let i = 0; i < 80; i++)
+                t.click("y");
+            t.click("alt");
+            t.click("caps");
+            t.click("close");
+            t.check(!osk.open && !Osk.shown && osk.mods.length === 0 && !osk.caps, "Close leaves something on");
+            // a queue that is full still takes the release
+            Osk.hold("Menu", true);
+            for (let i = 0; i < 80; i++)
+                Osk.text("z", []);
+            Osk.hold("Menu", false);
+            Osk.drop();
+            ended.running = true;
+        }
+    }
 
     // the last program has run, and the closed keyboard's keys are gone
     Timer {
