@@ -11,6 +11,7 @@ import re
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -40,6 +41,22 @@ QtObject {
             Qt.callLater(() => lock.secure = true);
         } else if (Quickshell.env("LOCKTEST") === "never") {
             return;
+        } else if (Quickshell.env("LOCKTEST") === "ended") {
+            // held, then ended by the compositor
+            lock.secure = true;
+            Qt.callLater(() => lock.locked = false);
+        } else if (Quickshell.env("LOCKTEST") === "blocked") {
+            // pam_faillock says why before it asks for the password, then refuses even the right one
+            lock.secure = true;
+            Qt.callLater(() => {
+                root.currentText = "right";
+                root.tryUnlock();
+                pam.message = "The account is locked due to 3 failed logins.";
+                pam.pamMessage();
+                pam.finish(PamResult.Failed);
+                console.log("LOCKTEST says " + root.failureText);
+                Qt.quit();
+            });
         } else if (Quickshell.env("LOCKTEST") === "again-refused") {
             // held, unlocked by logind and locked again at once: the second one is refused
             lock.secure = times === 1;
@@ -141,10 +158,12 @@ FAKE_BIN = {
     *PreparingForSleep*) echo "(<false>,)" ;;
 esac""",
     "awww": "exit 0",
+    "notify-send": 'echo "$*" >>"$NOTED"',
 }
 
 
-def run(case):
+def run(case, notice=False):
+    """The exit code, the output and what notify-send was given. `notice`: wait for it, it outlives the lock."""
     # the harness is the lock's own entry file, sleepylock.qml
     with Shell("../sleepylock.qml", "sleepylock") as shell:
         entry = shell.root / "shell.qml"
@@ -165,14 +184,18 @@ def run(case):
             shell.stand_in(name, "#!/bin/sh\n" + body + "\n")
 
         # no session bus either, and none that could be started. started here, not with run(): the exit code counts
-        qs = shell.start(env={"LOCKTEST": case, "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"})
+        noted = shell.dir / "noted"
+        qs = shell.start(env={"LOCKTEST": case, "NOTED": str(noted), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"})
         try:
             out = qs.communicate(timeout=60)[0]
             return_code = qs.returncode
         except subprocess.TimeoutExpired:
             os.killpg(qs.pid, signal.SIGKILL)
             return_code, out = None, qs.communicate()[0] + b"\ntimed out\n"
-        return return_code, out.decode(errors="replace")
+        end = time.monotonic() + 30
+        while notice and not (noted.exists() and noted.read_text().endswith("\n")) and time.monotonic() < end:
+            time.sleep(0.02)
+        return return_code, out.decode(errors="replace"), noted.read_text() if noted.exists() else ""
 
 
 def main():
@@ -186,23 +209,29 @@ def main():
             bad = 1
             print("--- full output ---\n" + out)
 
-    code, out = run("taken")
+    code, out, said = run("taken")
     check("a file saved while locked does not reload the lock", "LOCKTEST watching false" in out, out)
-    code, out = run("refused")
-    check("a lock the compositor refused ends in failure, not as an unlock", code == 1, out + f"\nexit {code}")
-    code, out = run("late")
+    code, out, said = run("refused")
+    check("a lock the compositor refused ends in failure, not as an unlock", code == 1 and said == "", out + f"\nexit {code}")
+    code, out, said = run("ended", notice=True)
+    check("a lock the compositor ends is told, once", said.count("\n") == 1 and "may not be locked" in said,
+          out + f"\nexit {code}\nnotified: {said}")
+    code, out, said = run("late")
     check("a lock the compositor confirms late is kept", code == 0 and "LOCKTEST held" in out, out + f"\nexit {code}")
     limit = int(LIMIT.search((ROOT / "sleepylock.qml").read_text()).group(1))
     check("the time limit is longer than Hyprland needs", limit > HYPRLAND_MS, f"{limit} ms")
-    code, out = run("never")
+    code, out, said = run("never")
     check("a lock the compositor never confirms ends in failure", code == 1 and "did not take the lock" in out,
           out + f"\nexit {code}")
-    code, out = run("again-refused")
+    code, out, said = run("again-refused")
     check("a second lock in the same process that is refused ends in failure", code == 1, out + f"\nexit {code}")
-    code, out = run("old-check")
+    code, out, said = run("old-check")
     check("a check from before an unlock does not open the next lock",
           "LOCKTEST checking true" in out and "LOCKTEST locked true" in out, out)
-    code, out = run("broken-pam")
+    code, out, said = run("blocked")
+    check("a blocked account is shown in PAM's words",
+          "LOCKTEST says The account is locked due to 3 failed logins." in out, out)
+    code, out, said = run("broken-pam")
     check("a PAM that does not work is not called a wrong password",
           out.count("LOCKTEST says The password could not be checked") == 2, out)
     return bad
