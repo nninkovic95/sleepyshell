@@ -319,7 +319,7 @@ def shell_word(path):
 def config(s):
     # quoted: the repository may be cloned into a folder whose name has a space or a quote
     plain = lock = f"qs -n -p {shell_word(str(SHELL_DIR / 'sleepylock.qml'))}"
-    # the shell's own launcher (services/SleepylockLauncher.qml) answers the same Lock signal: whichever takes
+    # the shell's own entry point (scripts/startlock.sh) answers the same Lock signal: whichever takes
     # the file first starts the lock, the other exits at once (qs -n alone loses when both start together).
     # -o: the lock's helpers outlive a lock that is killed or crashes, and must not keep the file taken.
     # The file lives only in the user's own runtime folder: in a shared one such as /tmp another user could hold it
