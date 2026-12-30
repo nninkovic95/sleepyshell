@@ -19,6 +19,9 @@ THEMES = {
     "good.toml": 'name = "Good"\n[variants.dark]\nmode = "dark"\nsurface = "#1a2b3c"\n',
     "text.toml": 'variants = "dark"\n',
     "inner.toml": '[variants]\ndark = "dark"\n',
+    # what Python cannot read, or read but not print
+    "nested.toml": "x = " + "[" * 5000 + "]" * 5000 + "\n",
+    "number.toml": "name = 0x" + "f" * 5000 + '\n[variants.dark]\nmode = "dark"\n',
     "date.toml": 'name = 2020-01-01\n[variants.dark]\nmode = "dark"\n',
 }
 
