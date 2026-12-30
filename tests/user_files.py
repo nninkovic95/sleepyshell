@@ -162,6 +162,11 @@ def folder_icons(home):
     check("folders-setup: the mode", mode(real) == 0o600, oct(mode(real)))
     check("folders-setup: a taken name", all(p.read_text() == "planted\n" for p in taken))
     check("folders-setup: the copy", copies(link) == [(old, 0o600)], copies(link))
+    real.write_bytes(b"[config]\r\n# mine\r\n")
+    done = run(home, "scripts/appearance.py", "folders-setup", env={"THEME_MATUGEN_CONFIG": str(link)})
+    text = real.read_bytes()
+    check("folders-setup: the line ends of Windows stay", done.returncode == 0 and text.startswith(b"[config]\r\n# mine\r\n")
+          and len(text) > 20 and text.count(b"\n") == text.count(b"\r\n"), text[:80])
 
 
 def install(home, path, text, **how):

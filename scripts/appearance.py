@@ -433,21 +433,23 @@ def cmd_folders_setup(a):
     if expect and expect != block_sha(snippet()):
         return out({"ok": False, "error": "the entries changed since they were shown, so nothing was written; open the dialog again"}, 6)
     try:
-        old = path.read_text()
+        # not read_text: it would turn the line ends of Windows into others, in the whole file
+        old = path.read_bytes().decode("utf-8")
         theme.tomllib.loads(old)
     except OSError as e:
         return out({"ok": False, "error": f"cannot read the matugen config: {e}"}, 1)
     except ValueError as e:
         return out({"ok": False, "error": f"the matugen config is not valid TOML, left alone: {e}"}, 1)
-    block = snippet()
+    end = "\r\n" if "\r\n" in old else "\n"
+    block = snippet().replace("\n", end)
     if MARK_BEGIN in old and MARK_END in old:
         i = old.index(MARK_BEGIN)
         j = old.index(MARK_END, i) + len(MARK_END)
-        new = old[:i] + block.rstrip("\n") + old[j:]
+        new = old[:i] + block.removesuffix(end) + old[j:]
         if not new.endswith("\n"):
-            new += "\n"
+            new += end
     else:
-        new = old + ("" if old.endswith("\n") or not old else "\n") + "\n" + block
+        new = old + ("" if old.endswith("\n") or not old else end) + end + block
     if new == old:
         return out({"ok": True, "changed": False, "backup": ""})
     try:
