@@ -767,7 +767,7 @@ Singleton {
     function brokenNote(notDone) {
         if (!broken)
             return "";
-        return notDone + ": your settings file has a mistake" + (brokenLine > 0 ? " on line " + brokenLine : "") + ", and the default settings would have been used instead. Fix the file, then try again.";
+        return notDone + ": your settings file " + brokenHow + ", and the default settings would have been used instead. " + brokenFix + ", then try again.";
     }
 
     // The bar runs theme.py and idle.py in the background (the wallpaper picker and timer, a change of power source). It
@@ -781,7 +781,7 @@ Singleton {
         console.warn("settings: " + notDone + " (the settings file does not parse)");
         if (!brokenTold.includes(notDone)) {
             brokenTold = brokenTold.concat([notDone]);
-            Quickshell.execDetached(["notify-send", "-a", "Sleepy Shell", "Your settings file has a mistake", brokenNote(notDone)]);
+            Quickshell.execDetached(["notify-send", "-a", "Sleepy Shell", "Your settings file " + (unreadable ? brokenHow : "has a mistake"), brokenNote(notDone)]);
         }
         return false;
     }
@@ -955,7 +955,10 @@ Singleton {
     property bool stale: false   // the last write failed: the values here may not be on disk
     readonly property string writeFailedText: "Sleepy Shell couldn't write your settings file. Check that you're allowed to change the file and its folder and that the disk isn't full, then Apply again"
 
-    readonly property string damagedText: "your settings file has a mistake" + (brokenLine > 0 ? " on line " + brokenLine : "") + ", so nothing is written to it. Fix the file, then Apply again"
+    // what is wrong with the settings file, and what to do about it
+    readonly property string brokenHow: unreadable ? "can't be read" : "has a mistake" + (brokenLine > 0 ? " on line " + brokenLine : "")
+    readonly property string brokenFix: unreadable ? "Check that you're allowed to read it" : "Fix the file"
+    readonly property string damagedText: "your settings file " + brokenHow + ", so nothing is written to it. " + brokenFix + ", then Apply again"
 
     function setStored(values) {
         const from = writes;
@@ -1093,6 +1096,8 @@ Singleton {
     // renamed settings.json.bak (never deleted).
     property bool broken: false
     property string brokenText: ""
+    // `broken` because the file is there and can't be read
+    property bool unreadable: false
     // where the damaged text was copied ("" until it has been)
     property string brokenCopy: ""
     // the last write failed (a read-only file or folder): "" or what happened
@@ -1204,6 +1209,7 @@ Singleton {
     function clearBroken() {
         root.brokenTold = [];
         root.broken = false;
+        root.unreadable = false;
         root.brokenWhy = "";
         root.brokenLine = 0;
         root.brokenLineText = "";
@@ -1211,12 +1217,13 @@ Singleton {
     }
 
     function setBroken(r, text) {
+        root.unreadable = false;
         root.brokenWhy = r.message;
         root.brokenLine = r.line;
         root.brokenLineText = r.lineText;
         root.brokenText = text;
         root.broken = true;
-        if (root.link !== null)
+        if (root.link !== null && text !== "")
             brokenOut.keep(text);
     }
 
@@ -1539,7 +1546,12 @@ Singleton {
             root.onDisk = text();
             root.loadText(root.onDisk);
         }
-        onLoadFailed: {
+        onLoadFailed: error => {
+            if (error !== FileViewError.FileNotFound) {
+                root.setBroken({ message: FileViewError.toString(error), line: 0, lineText: "" }, "");
+                root.unreadable = true;
+                return;
+            }
             root.clearBroken();
             Qt.callLater(root.tryMigrate);
         }
