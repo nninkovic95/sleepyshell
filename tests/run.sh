@@ -3,12 +3,15 @@
 # A *.py file whose name starts with "_" is a module that tests import, not a test.
 #
 #     tests/run.sh
+#     tests/run.sh save_failure toast_slots ...
 #     tests/run.sh --repeat 40 tests/save_failure.py ...
 #
-# --repeat runs only the named files, 40 times each and 4 at once, and fails when a single run fails: a test that
-# depends on timing passes most of the time. A harness (x.qml beside x.py) counts as its x.py; files that are no test
-# are left out. checks.yml does this for the tests a pull request changes.
-# Runs all of them, one per processor and at most 6 at once, also after a failure, and exits 1 when one failed or when a kind of test is missing.
+# A test is named by its path, or by a short name: save_failure is tests/save_failure.py, toast_slots is
+# tests/tst_toast_slots.qml. A harness (x.qml beside x.py) counts as its x.py. A name that fits no test stops the run.
+# --repeat runs only the named tests, 40 times each and 4 at once, and fails when a single run fails: a test that
+# depends on timing passes most of the time. It leaves out paths that are no test, because checks.yml hands it every
+# file below tests/ that a pull request changes.
+# Without a name it runs all of them, one per processor and at most 6 at once, also after a failure, and exits 1 when one failed or when a kind of test is missing.
 # Not as root: some tests take rights away from a folder, which does not stop root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,19 +29,45 @@ one() {
     esac
 }
 
+# the test file a path or a short name means; nothing when it fits none
+find_test() {
+    local f=${1#"$PWD"/} c
+    local tries=("$f")
+    [[ $f == */* ]] || tries=("tests/$f" "tests/$f.py" "tests/$f.qml" "tests/tst_$f.qml")
+    for c in "${tries[@]}"; do
+        [[ $c == tests/tst_*.qml || $c != *.qml ]] || c=${c%.qml}.py
+        if [[ -f $c && ${c##*/} != _* && ($c == tests/tst_*.qml || $c == tests/*.py) ]]; then
+            echo "$c"
+            return
+        fi
+    done
+}
+
+times=0
 if [[ ${1:-} == --repeat ]]; then
     times=${2:-}
     [[ $times =~ ^[1-9][0-9]*$ ]] || { echo "tests/run.sh: --repeat needs a number" >&2; exit 1; }
     shift 2
-    declare -A picked=()
-    for f in "$@"; do
-        [[ $f == tests/tst_*.qml || $f != *.qml ]] || f=${f%.qml}.py
-        [[ -f $f && ${f##*/} != _* && ($f == tests/tst_*.qml || $f == tests/*.py) ]] && picked[$f]=1
-    done
+fi
+
+declare -A picked=()
+named=()
+for a in "$@"; do
+    t=$(find_test "$a")
+    if [[ -z $t ]]; then
+        ((times)) && [[ $a == */* ]] && continue
+        echo "tests/run.sh: no test named $a" >&2
+        exit 1
+    fi
+    [[ -n ${picked[$t]:-} ]] || named+=("$t")
+    picked[$t]=1
+done
+
+if ((times)); then
     logs=$(mktemp -d)
     trap 'rm -rf -- "$logs"' EXIT
     bad=0
-    for t in "${!picked[@]}"; do
+    for t in "${named[@]}"; do
         rm -f -- "${logs:?}"/*
         for ((i = 1; i <= times; i++)); do
             while (($(jobs -rp | wc -l) >= 4)); do wait -n || true; done
@@ -53,15 +82,22 @@ if [[ ${1:-} == --repeat ]]; then
             cat -- "${lost[0]}"
         fi
     done
-    ((${#picked[@]})) || echo "no test to repeat"
+    ((${#named[@]})) || echo "no test to repeat"
     exit "$bad"
 fi
 
-qml=(tests/tst_*.qml)
-py=(tests/[!_]*.py)
-if ((${#qml[@]} == 0 || ${#py[@]} == 0)); then
-    echo "tests/run.sh: no tst_*.qml or no *.py found in tests/" >&2
-    exit 1
+if ((${#named[@]})); then
+    qml=() py=()
+    for t in "${named[@]}"; do
+        if [[ $t == *.qml ]]; then qml+=("$t"); else py+=("$t"); fi
+    done
+else
+    qml=(tests/tst_*.qml)
+    py=(tests/[!_]*.py)
+    if ((${#qml[@]} == 0 || ${#py[@]} == 0)); then
+        echo "tests/run.sh: no tst_*.qml or no *.py found in tests/" >&2
+        exit 1
+    fi
 fi
 
 # more at once would starve the tests that start Quickshell

@@ -318,6 +318,8 @@ TabPage {
         }
     }
 
+    VersionsSection {}
+
     // Reset: staged, behind a dialog; nothing is written before Apply
     Section {
         title: "Reset"

@@ -72,6 +72,22 @@ ShellRoot {
         Settings.landed(["barHeight"]);
         t.check(win.tab === "left", "saved: it leaves");
         t.check(bar.commits === 4, "one commit for each Apply: " + bar.commits);
+        // every tab that can have something to apply: a refused save shows there and names the setting
+        const tabs = [["bar", "barHeight", 41], ["left", "workspaces", 7], ["centre", "centreStep", false],
+            ["widgets", "rightPadding", 21], ["apps", "polkitAgent", "other"], ["notifications", "toastMax", 9],
+            ["theme", "themeContrast", 0.5], ["idle", "idleDimMin", 9], ["power", "lowBatteryPct", 31],
+            ["display", "nightWarmth", 3100], ["keybinds", "keybindNotes", "note"], ["files", "pathColors", "/tmp/c"]];
+        const withKeys = win.pages.filter(p => p.keys.length > 0).map(p => p.key).sort().join();
+        t.check(withKeys === tabs.map(x => x[0]).sort().join(), "each tab with settings is checked: " + withKeys);
+        for (const [tab, key, value] of tabs) {
+            win.tab = tab;
+            Settings.stage(key, value);
+            applyBar.apply();
+            Settings.refused([key], key, "kind");
+            t.check(note().startsWith("Not saved: ") && note().includes("\u201c" + key + "\u201d"), tab + ": names the setting: " + note());
+            t.check(applyBar.dirtyText.startsWith("Not saved"), tab + ": the Apply bar says so: " + applyBar.dirtyText);
+            Settings.drop([key]);
+        }
         console.log(t.failures ? "UNSAVED DONE with failures" : "UNSAVED PASS");
         Qt.quit();
     })
