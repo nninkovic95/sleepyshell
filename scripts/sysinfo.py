@@ -4,6 +4,10 @@
 Python standard library only. Reads /etc/os-release, /proc, /sys and os.uname; asks hyprctl and qs
 for their versions and lspci for GPU names when they are there, and git which sleepyshell this is. No network details (addresses,
 Wi-Fi names) on purpose: the tab may end up in a screenshot.
+
+`sysinfo.py versions <quickshell program>...` prints only the running Hyprland and Quickshell versions beside the
+tested ones (data/tested-versions.json), for the Config tab. The programs are /proc/<pid>/exe paths, the Shell's
+first: the installed package can be newer than what is still running.
 """
 import json
 import os
@@ -11,6 +15,7 @@ import pwd
 import re
 import shutil
 import subprocess
+import sys
 
 
 def read(path, default=""):
@@ -121,13 +126,29 @@ def displays():
     return [f"{label(m)}: {m['width']}x{m['height']} @ {round(m['refreshRate'])} Hz" for m in mons]
 
 
-def versions():
+def versions(quickshell="qs"):
     try:
         hypr = json.loads(run(["hyprctl", "version", "-j"]) or "{}").get("version", "")
     except ValueError:
         hypr = ""
-    qs = re.search(r"Quickshell (\S+)", run(["qs", "--version"]))
+    qs = re.search(r"Quickshell (\S+)", run([quickshell, "--version"]) if quickshell else "")
     return {"hyprland": hypr, "quickshell": qs.group(1) if qs else ""}
+
+
+def newer(running, tested):
+    """Whether `running` is past `tested`, to as many numbers as `tested` names: 0.57.2 is not newer than 0.57."""
+    numbers = lambda v: [int(n) for n in re.findall(r"\d+", v)]
+    return numbers(running)[:len(numbers(tested))] > numbers(tested)
+
+
+def compared(programs):
+    # only a program that is Quickshell is started: the number of an ended process can be any program's by now
+    quickshell = next((p for p in programs
+                       if os.path.basename(os.path.realpath(p)).removesuffix(" (deleted)") == "quickshell"), "")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "data", "tested-versions.json")
+    tested = json.loads(read(path, "{}"))
+    return {name: {"running": v, "tested": tested.get(name, ""), "newer": bool(tested.get(name)) and newer(v, tested[name])}
+            for name, v in versions(quickshell).items()}
 
 
 def git(*args):
@@ -158,6 +179,9 @@ def sleepyshell():
 
 
 def main():
+    if sys.argv[1:2] == ["versions"]:
+        print(json.dumps(compared(sys.argv[2:])))
+        return
     u = os.uname()
     up = read("/proc/uptime").split()
     print(json.dumps({
