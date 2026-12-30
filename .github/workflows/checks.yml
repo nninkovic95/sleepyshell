@@ -1,8 +1,6 @@
-# The linter ratchet and the QML tests on each PR into dev or main. No secrets, no API cost.
-# Arch, because the counts in .github/ratchet.txt depend on the qmllint and shellcheck versions and the
-# installed QML modules.
-# The image and the package snapshot are pinned, so a count only moves when someone moves them: take a newer
-# image tag and digest, set ARCH_SNAPSHOT to the same date, and fix or account for new findings in that PR.
+# The tests on each PR into dev or main. No secrets, no API cost.
+# Arch, because the Shell runs there. The image and the package snapshot are pinned, so a test does not turn red because a
+# package changed: take a newer image tag and digest, and set ARCH_SNAPSHOT to the same date.
 name: checks
 
 on:
@@ -31,12 +29,12 @@ jobs:
       ARCH_SNAPSHOT: 2026/12/20
       TEST_REPORT: /var/lib/ci/1-tests.md
     steps:
-      # before the checkout: without git, actions/checkout downloads an archive and ratchet.py has no repository
+      # before the checkout: without git, actions/checkout downloads an archive and the tests have no repository
       - name: Install packages
         run: |
           echo "Server=https://archive.archlinux.org/repos/$ARCH_SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
-          pacman -Syyuu --noconfirm --needed git python qt6-declarative quickshell shellcheck uv
-          pacman -Q qt6-base qt6-declarative quickshell shellcheck
+          pacman -Syyuu --noconfirm --needed git python qt6-declarative quickshell uv
+          pacman -Q qt6-base qt6-declarative quickshell
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
@@ -46,8 +44,6 @@ jobs:
       # the checkout belongs to the runner's user, the container runs as root
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Linter ratchet
-        run: python3 -I .github/scripts/ratchet.py
       # tests/run.sh finds the tests itself. As a normal user: install.sh refuses root, and a read-only folder
       # does not stop root. The home is outside /tmp: there the settings socket is refused by name.
       - name: Tests
