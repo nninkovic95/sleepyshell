@@ -5,7 +5,8 @@ import qs.sleepybar
 import qs.sleepybar.popups.session
 
 // The harness of tests/power_actions.py, which copies it as shell.qml into a throwaway shell folder. $POWERTEST is
-// "lid <action>" or "menu <entry>": runs that once, with stand-ins for the programs, and ends. "battery": the charge
+// "lid <action>", "menu <entry>", or "close <monitor>" and "undock <monitor>" for a lid that closes beside that monitor, which
+// is then unplugged: runs that once, with stand-ins for the programs, and ends. "battery": the charge
 // moves while the countdown to the critical action runs; PowerActions is a stand-in that prints. The runner holds the
 // only timeout.
 ShellRoot {
@@ -94,6 +95,23 @@ ShellRoot {
             item.lidAction(t.what[1]); // qmllint disable missing-property
             Qt.callLater(Qt.quit);
         }
+    }
+    Loader {
+        active: t.what[0] === "close" || t.what[0] === "undock"
+        sourceComponent: PowerPolicy {}
+        // qmllint disable missing-property
+        onLoaded: {
+            t.reading({ percent: 80, status: "charging", ac: true });
+            item.inhibitor = "active";
+            item.monitors = ["eDP-1", t.what[1]];
+            item.lid("closed");
+            if (t.what[0] === "undock") {
+                t.reading({ percent: 80, ac: false });
+                item.monitors = ["eDP-1"];
+            }
+            Qt.callLater(Qt.quit);
+        }
+        // qmllint enable missing-property
     }
     Loader {
         active: t.what[0] === "menu"

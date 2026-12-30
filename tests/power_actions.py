@@ -54,6 +54,10 @@ COMMANDS = [
     ("menu 1", "systemctl", ["systemctl suspend", SAID + "Sleep did not work systemctl suspend: no swap"]),
     ("lid hibernate", "", [SLEEP]),
     ("menu 0", "", [LOCK]),
+    # the lid closes, on AC: with another monitor nothing happens until that one is gone, on battery by then
+    ("close eDP-1", "", [LOCK]),
+    ("close HEADLESS-1", "", [LOCK]),
+    ("undock DP-2", "", ["systemctl --no-ask-password suspend"]),
     # Log out: UWSM ends its own session; in any other one uwsm stop does nothing and says nothing
     ("menu 2", "", [UWSM, "uwsm stop"]),
     ("menu 2", "uwsm", [UWSM, "uwsm stop", SAID + "Log out did not work uwsm stop: no swap"]),

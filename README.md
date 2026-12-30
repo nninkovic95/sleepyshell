@@ -215,7 +215,7 @@ clamped to their ranges; several rows take a custom value.
   replaced only after you say yes, with a dated backup.
 - **Power**: the current profile and screen brightness live; battery charge, state, time left, health and
   cycles; profile and lid action when plugged in and on battery (Lock, Sleep, Hibernate, Do nothing or a
-  command); low battery warning and level; critical level and action.
+  command; nothing happens while another monitor is connected); low battery warning and level; critical level and action.
 - **Display**: one card per monitor: resolution, refresh rate, scale, applied to `monitors.lua` with a dated backup
   and a 15 s Keep or Revert countdown; brightness and contrast over DDC/CI with a setup guide when the bus is not reachable.
   Advanced: input source, colour preset, rotation, adaptive sync, 10-bit colour, HDR with SDR brightness and

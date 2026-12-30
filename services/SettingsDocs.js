@@ -165,8 +165,8 @@ var DOCS = {
     criticalAction: "What happens 60 seconds after the critical warning: suspend (sleep), hibernate, none, or cmd: followed by a command that sh -c runs only then.",
     profileAc: "Power profile to switch to when the charger is connected: keep, power-saver, balanced or performance.",
     profileBat: "Power profile to switch to when the charger is unplugged: keep, power-saver, balanced or performance.",
-    lidAc: "What closing the lid does while plugged in: lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then.",
-    lidBat: "What closing the lid does on battery: lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then.",
+    lidAc: "What closing the lid does while plugged in (nothing happens as long as another monitor is connected): lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then.",
+    lidBat: "What closing the lid does on battery (nothing happens as long as another monitor is connected): lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then.",
     // theme
     themeScheme: "matugen's colour scheme, such as scheme-vibrant.",
     themeMode: "dark or light.",
