@@ -265,7 +265,8 @@ the installer's helpers need it.
   lists, named in the question. A file that changed between the question and the write is not written. The
   installer's own module is rewritten on a later run when its text changes, with a copy kept.
 - **Not changed:** other bars, notification daemons, polkit agents or wallpaper programs the config starts, and
-  keys the config already binds; the final report names them instead.
+  keys the config already binds; the final report names them instead. When the Hyprland config, or a file it loads,
+  cannot be read, the installer stops before it changes anything.
 - **The record:** every package installed (explicit or a dependency, repository or AUR), service enabled, link,
   file created, moved or changed, with the copies, goes into `$XDG_STATE_HOME/sleepyshell/install/manifest.tsv`;
   the copies are under `backups/<run>/` beside it, and each run's report is kept there. That folder is for the

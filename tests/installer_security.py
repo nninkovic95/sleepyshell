@@ -94,6 +94,45 @@ class Box(unittest.TestCase):
         return [c for c in (self.t / "calls").read_text().splitlines() if c.split()[0] == name]
 
 
+class HyprlandConfig(Box):
+    """A config that cannot be read is never taken for one without keys and programs."""
+    def copy_with_broken_reader(self):
+        src = self.t / "src"
+        shutil.copytree(REPO, src, ignore=shutil.ignore_patterns(".git", "tests"))
+        reader = src / "scripts/hyprconf.py"
+        text = reader.read_text()
+        self.assertEqual(text.count("def main():\n"), 1)
+        reader.write_text(text.replace("def main():\n", 'def main():\n    raise ValueError("odd text")\n'))
+        return src
+
+    def stopped(self, *why, src=REPO):
+        out = " ".join(self.sh(ASK + "main", "\n", src=src).decode().split())
+        self.assertNotIn("== Summary ==", out)
+        self.assertNotIn("Traceback", out)
+        for text in ("could not read your configuration", "Nothing was changed", *why):
+            self.assertIn(text, out)
+
+    def test_a_loaded_file_without_read_rights_stops(self):
+        hypr = self.t / "home/.config/hypr"
+        (hypr / "hyprland.lua").write_text('require("mine")\n')
+        (hypr / "mine.lua").write_text('hl.bind("SUPER + L", hl.dsp.exec_cmd("mine"))\n')
+        (hypr / "mine.lua").chmod(0)
+        self.stopped("hypr/mine.lua", "Permission denied")
+
+    def test_a_main_file_without_read_rights_stops(self):
+        main = self.t / "home/.config/hypr/hyprland.lua"
+        main.chmod(0)
+        self.stopped("hypr/hyprland.lua", "Permission denied")
+
+    def test_a_reader_that_fails_stops(self):
+        self.stopped("ValueError: odd text", src=self.copy_with_broken_reader())
+
+    def test_a_keybind_that_is_not_understood_does_not_stop(self):
+        (self.t / "home/.config/hypr/hyprland.lua").write_text(
+            'require("not_there")\nhl.bind(some_function(), hl.dsp.exec_cmd("x"))\n')
+        self.assertIn("== Summary ==", self.sh(ASK + "main", "\n").decode())
+
+
 class LockBeforeSleep(Box):
     def questions(self, picker="\n", **env):
         out = self.sh(ASK + "main", picker, **env).decode()

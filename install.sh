@@ -581,6 +581,7 @@ main() {
     python3 -I -B "$SRC/tools/install.py" plan $(picked theme && echo --theming) $(picked screenshots && echo --screenshots) >"$PLAN" 2>"$WORK/plan.err" || {
         body_clear; say e "The installer could not read your configuration:"
         while IFS= read -r l; do say n "$l"; done < <(tail -3 "$WORK/plan.err")
+        blank; say n "Nothing was changed. Fix this, then run install.sh again."
         page "Stopped"; return 1
     }
 
@@ -1249,7 +1250,7 @@ do_theme() {
     local outs=() o list
     command -v matugen >/dev/null && command -v magick >/dev/null || { FAIL_WHY="matugen or ImageMagick is missing"; return 1; }
     # every file a run writes, as the config lists them now (the template may just have been added)
-    python3 -I -B "$SRC/tools/install.py" plan --theming $(picked screenshots && echo --screenshots) >"$WORK/plan2.json" 2>>"$LOG" || { FAIL_WHY="matugen's config could not be read"; return 1; }
+    python3 -I -B "$SRC/tools/install.py" plan --theming $(picked screenshots && echo --screenshots) >"$WORK/plan2.json" 2>>"$LOG" || { FAIL_WHY="your config files could not be read again (the log says why), so the theme did not run"; return 1; }
     [ "$(PLAN=$WORK/plan2.json jget matugen.parses)" = true ] || { FAIL_WHY="matugen's config has a mistake ($(PLAN=$WORK/plan2.json jget matugen.error)), so the theme did not run"; return 1; }
     # what the config writes now (the colours file only when the template is really there)
     while IFS= read -r o; do [ -n "$o" ] && outs+=("$o"); done < <(python3 -I -B -c 'import json,sys

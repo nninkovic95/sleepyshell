@@ -16,7 +16,8 @@
                                   config starts that do the shell's jobs, keys that were already bound
 
 `plan` reads (never writes): the Hyprland Lua config through scripts/hyprconf.py discover (whether the installer's module
-is loaded, which of its keys are already bound, what the config already starts), the matugen config (whether it has a
+is loaded, which of its keys are already bound, what the config already starts; when it cannot be read, plan says so on
+stderr and exits 1), the matugen config (whether it has a
 template that writes the shell's colors.json, every output path a theme run would rewrite), and the shell's settings file
 (the colours and keybinds paths). The module's text and the matugen lines are built here, so the installer shows exactly
 what it writes. Paths: the shell is this file's parent's parent; HOME and XDG_CONFIG_HOME as the session has them (an empty or
@@ -104,14 +105,26 @@ def expand(p):
 
 
 def discover():
-    """hyprconf.py discover, as the shell itself reads the config ({} when it cannot be read)."""
+    """hyprconf.py discover, as the shell itself reads the config. Stops the run when the config, or a file it loads,
+    cannot be read: an empty answer would say that no key is bound and nothing is started."""
     import subprocess
-    r = subprocess.run([sys.executable, "-I", "-B", str(SHELL / "scripts" / "hyprconf.py"), "discover", "--root", str(HYPR)],
-                       capture_output=True, text=True, timeout=60)
+    said = "Your Hyprland config could not be read, so the keys and programs in it are not known: "
     try:
-        return json.loads(r.stdout)
+        r = subprocess.run([sys.executable, "-I", "-B", str(SHELL / "scripts" / "hyprconf.py"), "discover", "--root", str(HYPR)],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        sys.exit(said + "reading it took longer than 60 seconds")
+    try:
+        d = json.loads(r.stdout)
     except ValueError:
-        return {}
+        d = None
+    if not isinstance(d, dict):
+        sys.exit(said + (r.stderr.strip().splitlines() or ["scripts/hyprconf.py gave no answer"])[-1])
+    # line 0 is a whole file; a single keybind that is not understood has its line and is no reason to stop
+    lost = [f"{u['file']} ({u['reason']})" for u in d.get("unreadable", []) if u["line"] == 0]
+    if lost:
+        sys.exit(said + ", ".join(lost))
+    return d
 
 
 def settings():
@@ -211,7 +224,7 @@ def plan(theming, screenshots=False):
     main = d.get("main") or str(HYPR / "hyprland.lua")
     # a require of the module counts even while the module file is missing (a config copied from another machine)
     required = any(str(Path(f["path"]).resolve()) == str(MODULE.resolve()) for f in d.get("files", []))
-    hypr = {"main": main, "format": d.get("format", ""), "readable": bool(d), "requireLine": f'require("{MODULE_NAME}")',
+    hypr = {"main": main, "format": d.get("format", ""), "requireLine": f'require("{MODULE_NAME}")',
             "required": required, "mainSha": sha(main), "conflicts": conflicts,
             "startsHypridle": bool(launched("hypridle")),
             "shellStartedBy": [{"file": e["file"], "line": e["line"]} for e in shell_started]}
