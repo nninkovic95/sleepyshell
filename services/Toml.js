@@ -154,7 +154,7 @@ function parse(input) {
         }
         m = /^[+-]?[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?(?![A-Za-z0-9_.:-])/.exec(rest);
         if (m) {
-            if (/^[+-]?0[0-9]/.test(m[0]))
+            if (/^[+-]?0_?[0-9]/.test(m[0]))
                 throw new Failure(p, "a number cannot start with a zero");
             p += m[0].length;
             return Number(m[0].replace(/_/g, ""));
