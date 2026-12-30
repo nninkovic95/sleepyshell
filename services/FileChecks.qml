@@ -125,7 +125,7 @@ Singleton {
         const k = { hypridle: "pathHypridle", monitors: "pathMonitors", custombinds: "pathCustombinds", colors: "pathColors", wallpaper: "wallpaperDir" }[id];
         if (id === "hypridle" && Settings.isHypridleAuto(Settings.get(k)))
             return root.idleFound ? root.idleFound.active : "";
-        return k ? Settings.expand(String(Settings.get(k))) : root.pathOf(id);
+        return k ? Settings.placeOf(k, Settings.get(k)) : root.pathOf(id);
     }
 
     // every path to ask about: the applied and staged path of each id, and the extra keybind files
