@@ -2,7 +2,7 @@
 """System information for sleepyshell's settings window (System tab), printed as one JSON object.
 
 Python standard library only. Reads /etc/os-release, /proc, /sys and os.uname; asks hyprctl and qs
-for their versions and lspci for GPU names when they are there. No network details (addresses,
+for their versions and lspci for GPU names when they are there, and git which sleepyshell this is. No network details (addresses,
 Wi-Fi names) on purpose: the tab may end up in a screenshot.
 """
 import json
@@ -22,11 +22,11 @@ def read(path, default=""):
         return default
 
 
-def run(cmd):
+def run(cmd, env=None):
     if not shutil.which(cmd[0]):
         return ""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=3).stdout.strip()
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=3, env=env).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
@@ -130,6 +130,33 @@ def versions():
     return {"hyprland": hypr, "quickshell": qs.group(1) if qs else ""}
 
 
+def git(*args):
+    """Asks the Shell's own repository. --git-dir keeps git from going on to a folder above, and the caller's GIT_
+    variables are left out so they name no other one. Only commands that read refs belong here: others run programs
+    that a repository's config names."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    shell = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    return run(["git", "--git-dir", os.path.join(shell, ".git"), *args], env)
+
+
+def sleepyshell():
+    """The release or the Dev commit this Shell is, "" when there is no telling."""
+    commit = git("rev-parse", "-q", "--verify", "HEAD")[:7]
+    if not commit:
+        return ""
+    ref = git("symbolic-ref", "-q", "HEAD")
+    branch = ref.removeprefix("refs/heads/")
+    if branch == "dev":
+        day = git("for-each-ref", "--format=%(committerdate:short)", ref)
+        return f"Dev, commit {commit} of {day}"
+    if branch not in ("main", ""):
+        return f"Branch {branch}, commit {commit}"
+    tags = git("for-each-ref", "--points-at=HEAD", "--sort=-version:refname", "--format=%(refname:lstrip=2)", "refs/tags")
+    release = next((t for t in tags.split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)), "")
+    return release or f"Unknown release ({'Main, ' if branch else ''}commit {commit})"
+
+
 def main():
     u = os.uname()
     up = read("/proc/uptime").split()
@@ -145,6 +172,7 @@ def main():
         "displays": displays(),
         # the login shell from the user database, not $SHELL of whatever started this
         "shell": os.path.basename(pwd.getpwuid(os.getuid()).pw_shell),
+        "sleepyshell": sleepyshell(),
         **versions(),
     }))
 
