@@ -7,7 +7,7 @@
     uv run --script tools/test-coverage.py
 
 Python: the lines that ran (coverage.py). Shell scripts: the lines that ran, from bash's own trace; a command over
-several lines counts as one, so the number is too low. QML has no tool that counts lines: a file counts when a test
+several lines counts as one, and a line without a command (fi, else, }) does not count. QML has no tool that counts lines: a file counts when a test
 really built it, which says that it loads and not that all of it is tested. JavaScript: a file with a tst_*.qml of its own.
 COVERAGE_REPORT names a file that gets the same tables as Markdown.
 The versions of the packages and their hashes are in test-coverage.py.lock.
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 QML_MARK = ("property R10.QtObject coverageMark: R10.QtObject "
             "{ R10.Component.onCompleted: console.log(\"COVERED %s\") }").replace("R10", "CoverageQml")
 TRACE = ("exec {coverage_fd}>>%s/sh-$$; BASH_XTRACEFD=$coverage_fd; "
-         "PS4='+@${BASH_SOURCE[0]##*/}:${LINENO}@ '; set -x")
+         "PS4='+@${BASH_SOURCE-}:${LINENO}@ '; set -x")
 
 
 def tracked():
@@ -40,6 +40,39 @@ def tracked():
 def code_lines(path, comment):
     return {n for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1)
             if line.strip() and not line.strip().startswith(comment)}
+
+
+def shell_commands(path):
+    """{line: the line its command starts on}. Bash names no line that holds only a word such as fi, else or }, the head
+    of a function or one choice of a case, or text of a string, a list or a here-document: no test could reach those."""
+    commands, start, quote, end, more, items = {}, 0, "", "", False, False
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        text = line.strip()
+        if end:
+            commands[n] = start
+            end = "" if text == end else end
+            continue
+        inside = quote or more or items
+        if not inside:
+            if not text or text.startswith("#"):
+                continue
+            start = n
+        commands[n] = start
+        items = not text.endswith(")") if items else not quote and bool(re.search(r"\w=\($", text))
+        plain = re.sub(r"\\.", "", line)
+        for i, c in enumerate(plain):
+            if quote:
+                quote = "" if c == quote else quote
+            elif c in "'\"":
+                quote = c
+            elif c == "#" and (i == 0 or plain[i - 1].isspace()):
+                break
+        more = not quote and line.endswith("\\")
+        here = None if quote else re.search(r"(?<!<)<<-?\s*['\"]?(\w+)", line)
+        end = here[1] if here else ""
+        if not inside and re.fullmatch(r"(fi|done|else|then|do|esac|[{}()]|;;)[ ;})]*(<.*|\|\|.*|>.*|&.*)?|(function )?[\w-]+ ?\(\) \{|[^()$]*\)", text):
+            del commands[n]
+    return commands
 
 
 def product(files, end):
@@ -56,7 +89,7 @@ def mark(copy, files, notes):
             (copy / f).write_text(text)
     for f in product(files, ".sh"):
         lines = (copy / f).read_text().split("\n")
-        if "bash" in lines[0] and lines[1].startswith("#"):
+        if lines[0].endswith(("/sh", "bash")) and lines[1].startswith("#"):
             lines[1] = TRACE % notes
             (copy / f).write_text("\n".join(lines))
 
@@ -100,12 +133,13 @@ def python_rows(copy, files, notes):
 def shell_rows(files, notes):
     ran = {}
     for log in notes.glob("sh-*"):
-        for name, line in re.findall(r"@([\w.-]+):(\d+)@", log.read_text(errors="replace")):
+        for name, line in re.findall(r"@(?:[^@\n]*/)?([\w.-]+):(\d+)@", log.read_text(errors="replace")):
             ran.setdefault(name, set()).add(int(line))
     rows = []
     for f in product(files, ".sh"):
-        want = code_lines(ROOT / f, "#")
-        rows.append((f, len(ran.get(Path(f).name, set()) & want), len(want)))
+        commands = shell_commands(ROOT / f)
+        done = {commands[n] for n in ran.get(Path(f).name, set()) if n in commands}
+        rows.append((f, len(done), len(set(commands.values()))))
     return rows
 
 
@@ -168,7 +202,7 @@ def main():
             out = run_tests(copy, notes)
         qml, not_built = qml_rows(files, notes)
         show(console, "Python: lines that ran", python_rows(copy, files, notes), report)
-        show(console, "Shell scripts: lines that ran, at least", shell_rows(files, notes), report)
+        show(console, "Shell scripts: commands that ran", shell_rows(files, notes), report)
         show(console, "QML: lines in files that a test built", qml, report)
         show(console, "JavaScript: lines in files with a test of their own", js_rows(files), report)
     if not_built:
