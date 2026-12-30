@@ -7,6 +7,7 @@ import qs.components
 // Control-centre tile: glyph, label, status line; click toggles, the chevron expands a detail list.
 // `requires` names the programs it runs (services/Deps.qml): while one is missing the tile is
 // greyed out, its click does nothing and the status line says "Needs ... (not installed)".
+// Tab reaches the tile and its chevron; Enter and Space do what a click does.
 Item {
     id: root
     property int icon: 0
@@ -32,6 +33,15 @@ Item {
     z: surface.z
     opacity: root.available ? 1 : 0.5
 
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
+            return;
+        event.accepted = true;
+        if (root.available && !event.isAutoRepeat)
+            root.clicked();
+    }
+
     // Only the background lifts (the chevron sits on top, so it counts as hovering the tile); the glyph
     // and text lean with it (Lift's carry) but stay at scale 1. Scaling the whole tile left them blurry on
     // hover. The holder keeps the lifted surface (z 1, set by Lift) from
@@ -52,6 +62,12 @@ Item {
                 carry: [tileLean]
                 pointer: area
                 level: (area.containsMouse || chev.containsMouse) && root.available ? 1 : 0
+            }
+
+            FocusMark {
+                visible: root.activeFocus
+                radius: root.radius
+                tone: root.active && root.available ? Theme.accentFg : Theme.primary // qmllint disable unqualified
             }
         }
     }
@@ -110,11 +126,27 @@ Item {
             }
 
             Rectangle {
+                id: chevronBox
                 visible: root.expandable
                 implicitWidth: 24
                 implicitHeight: 24
                 radius: height / 2
                 color: chev.containsMouse ? Qt.alpha(root.fgc, 0.2) : "transparent"
+
+                activeFocusOnTab: true
+                Keys.onPressed: event => {
+                    if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
+                        return;
+                    event.accepted = true;
+                    if (!event.isAutoRepeat)
+                        root.expand();
+                }
+
+                FocusMark {
+                    visible: chevronBox.activeFocus
+                    radius: chevronBox.radius
+                    tone: root.fgc
+                }
 
                 Glyph {
                     anchors.centerIn: parent

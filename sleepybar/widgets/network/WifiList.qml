@@ -10,7 +10,7 @@ import "../../../services/NetState.js" as NetState
 
 // Wi-Fi networks of the default adapter. Scans while `scanning` is true (bind it to the popup's visibility).
 // Clicking an unknown PSK network opens a password row under it (`pending`). The window hosting the
-// list must hold keyboard focus while `typing` is true (IslandDropdown / GrowingIsland `wantsKeyboard`).
+// list must hold keyboard focus while `typing` is true (a Dropdown does while open, GrowingIsland on `wantsKeyboard`).
 ColumnLayout {
     id: root
     property bool scanning: false

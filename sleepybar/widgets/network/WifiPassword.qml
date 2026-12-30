@@ -6,7 +6,7 @@ import "../../../services/NotifText.js" as NotifText
 
 // Inline password prompt under the row of a Wi-Fi network that needs one. WifiList owns the state:
 // it opens this row for its `pending` network, makes the connect call and supplies the error text.
-// The host window must hold keyboard focus meanwhile (WifiList.typing -> wantsKeyboard).
+// The host window must hold keyboard focus meanwhile (see WifiList.typing).
 ColumnLayout {
     id: root
     property bool open: false
@@ -31,7 +31,7 @@ ColumnLayout {
             focusTimer.restart();
     }
 
-    // Hyprland grants keyboard focus only after the surface asked for it (wantsKeyboard flips in
+    // Hyprland grants keyboard focus only after the surface asked for it (which changes in
     // the same moment this row appears), so focusing at once would be too early
     Timer {
         id: focusTimer
@@ -75,6 +75,11 @@ ColumnLayout {
                     selectionColor: Theme.accent
                     selectedTextColor: Theme.accentFg
                     onAccepted: root.submit()
+                    // Escape here cancels the prompt, not the Dropdown around it
+                    Keys.onShortcutOverride: event => {
+                        if (event.key === Qt.Key_Escape)
+                            event.accepted = true;
+                    }
                     Keys.onEscapePressed: root.cancelled()
                 }
 
