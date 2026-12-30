@@ -19,8 +19,8 @@
 is loaded, which of its keys are already bound, what the config already starts; when it cannot be read, plan says so on
 stderr and exits 1), the matugen config (whether it has a
 template that writes the shell's colors.json, every output path a theme run would rewrite), and the shell's settings file
-(the colours and keybinds paths). The module's text and the matugen lines are built here, so the installer shows exactly
-what it writes. Paths: the shell is this file's parent's parent; HOME and XDG_CONFIG_HOME as the session has them (an empty or
+(the colours and keybinds paths). When the theme is wanted and the colours path is not a full path, plan says so on stderr
+and exits 1. The module's text and the matugen lines are built here, so the installer shows exactly what it writes. Paths: the shell is this file's parent's parent; HOME and XDG_CONFIG_HOME as the session has them (an empty or
 relative XDG_CONFIG_HOME counts as unset: scripts/xdgdirs.py).
 
 Python standard library only.
@@ -33,12 +33,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-# hyprconf.py is loaded as a module for its header text; a --dry-run must leave no bytecode in the clone
+# hyprconf.py and theme.py are loaded as modules; a --dry-run must leave no bytecode in the clone
 sys.dont_write_bytecode = True
 
 SHELL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SHELL / "scripts"))
 import settingsfile  # noqa: E402
+import theme  # noqa: E402  (how a theme run reads a path, and its cache file)
 import userfile  # noqa: E402
 import xdgdirs  # noqa: E402
 
@@ -100,10 +101,6 @@ def tilde(p):
         return str(p)
 
 
-def expand(p):
-    return Path(os.path.expanduser(str(p)))
-
-
 def discover():
     """hyprconf.py discover, as the shell itself reads the config. Stops the run when the config, or a file it loads,
     cannot be read: an empty answer would say that no key is bound and nothing is started."""
@@ -142,8 +139,12 @@ def combo(mods, key):
 def plan(theming, screenshots=False):
     d = discover()
     st = settings()
-    colors = expand(st["pathColors"] or settingsfile.DEFAULTS["pathColors"])
-    binds_path = expand(st["pathCustombinds"] or settingsfile.DEFAULTS["pathCustombinds"])
+    colors = theme.shell_path(st["pathColors"] or settingsfile.DEFAULTS["pathColors"])
+    # matugen and theme.py would each take such a path from another folder; install.sh handles the paths as lines
+    if theming and (not colors.is_absolute() or any(ord(c) < 32 or ord(c) == 127 for c in str(colors))):
+        sys.exit(f"pathColors in your settings file is {str(colors)!r}, which is not a full path (one that starts with / or "
+                 "~/), so it is not known which file the theme would rewrite. Correct it, or leave the theme part out.")
+    binds_path = theme.shell_path(st["pathCustombinds"] or settingsfile.DEFAULTS["pathCustombinds"])
     own = {str(MODULE.resolve()) if MODULE.exists() else str(MODULE)}
     files = [f for f in d.get("files", []) if not f.get("missing")]
     loaded = {str(Path(f["path"]).resolve()) for f in files}
@@ -231,7 +232,7 @@ def plan(theming, screenshots=False):
 
     return {"shell": str(SHELL), "link": str(LINK), "colors": str(colors), "hypr": hypr, "module": module,
             "binds": binds, "matugen": matugen_plan(colors, st["themePreset"]), "settings": settings_plan(),
-            "themeCache": str(Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "theme-last-source")}
+            "themeCache": str(theme.LAST)}
 
 
 def binds_header():
@@ -305,7 +306,8 @@ def module_text(keys, start_shell, start_wallpaper, binds_require):
 
 def matugen_outputs(value):
     """The files one template's output_path names, as matugen reads it: a text or a list of texts, "~" as the home folder
-    and any other relative path from the folder of the config file itself (a link is followed). Raises ValueError."""
+    and any other relative path, "~NAME/" too, from the folder of the config file itself (a link is followed). Raises
+    ValueError."""
     values = value if isinstance(value, list) else [value]
     for v in values:
         if not isinstance(v, str):
@@ -314,7 +316,7 @@ def matugen_outputs(value):
         if any(ord(c) < 32 or ord(c) == 127 for c in v):
             raise ValueError("output_path has a control character")
     folder = MATUGEN.resolve().parent
-    return [expand(v) if v == "~" or v.startswith("~/") else folder / v for v in values]
+    return [folder / theme.shell_path(v) for v in values]
 
 
 def matugen_plan(colors, preset=""):

@@ -306,7 +306,8 @@ class OtherUsersPrograms(Box):
 
 
 class ThemeRun(Box):
-    """The first theme run, with a stand-in for theme.py that writes the files in WRITES from the folder it runs in."""
+    """The first theme run. theme.py keeps its functions, which install.py uses, but run as a program it only writes the
+    files in WRITES from the folder it runs in."""
     RUN = ('python3 -I -B "$SRC/tools/install.py" plan --theming >"$PLAN"\n'
            "python3 -I -c 'import json, sys\n"
            'for o in json.load(open(sys.argv[1]))["matugen"]["outputs"]: print(o["path"])\' "$PLAN" >"$WORK/theme-shown"\n'
@@ -320,19 +321,22 @@ class ThemeRun(Box):
         shutil.copy(REPO / "tools/install.py", self.src / "tools")
         shutil.copy(REPO / "install.sh", self.src)
         (self.src / "shell.qml").write_text("")
+        start = 'if __name__ == "__main__":\n'
+        functions, found, _ = (REPO / "scripts/theme.py").read_text().partition(start)
+        self.assertTrue(found)
         (self.src / "scripts/theme.py").write_text(
-            'import os\nopen(os.environ["T"] + "/calls", "a").write("theme\\n")\n'
-            'for p in os.environ["WRITES"].split(":"): open(p, "w").write("new")\n')
+            functions + start + '    open(os.environ["T"] + "/calls", "a").write("theme\\n")\n'
+            '    for p in os.environ["WRITES"].split(":"): open(p, "w").write("new")\n')
         for name in ("matugen", "magick"):
             self.fake(name, "exit 1")
         self.fake("pgrep", "exit 0")  # the wallpaper daemon runs, so none is started
         self.conf = self.t / "home/.config/matugen"
         self.conf.mkdir()
 
-    def run_theme(self, output_path, *writes):
+    def run_theme(self, output_path, *writes, **env):
         colors = '[templates.c]\ninput_path = "x"\noutput_path = "~/.local/state/quickshell/colors.json"\n'
         (self.conf / "config.toml").write_text(f'{colors}[templates.t]\ninput_path = "x"\noutput_path = {output_path}\n')
-        out = self.sh(self.RUN, src=self.src, WRITES=":".join(map(str, writes))).decode()
+        out = self.sh(self.RUN, src=self.src, WRITES=":".join(map(str, writes)), **env).decode()
         return next(x for x in out.splitlines() if x.startswith("RESULT "))
 
     def copies(self):
@@ -362,6 +366,40 @@ class ThemeRun(Box):
         self.assertEqual(self.run_theme('"out"', "out"), "RESULT 0 ")
         self.assertEqual(self.copies(), ["old"])
         self.assertEqual((real / "out").read_text(), "new")
+
+    def palette_is_copied(self, settings_file, text):
+        palette = self.t / "home/palette.json"
+        palette.write_text("old")
+        (self.src / settings_file).write_text(text)
+        self.assertEqual(self.run_theme('"~/one"', palette), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old"])
+
+    def test_palette_named_above_the_first_section_is_copied(self):
+        self.palette_is_copied("sleepysettings.toml", 'pathColors = "~/palette.json"\nthemePreset = "nord"\n[sleepybar]\n')
+
+    def test_palette_named_in_a_section_is_copied(self):
+        self.palette_is_copied("sleepysettings.toml", '[files]\npathColors = "~/palette.json"\n[theme]\nthemePreset = "nord"\n')
+
+    def test_palette_named_in_the_old_settings_file_is_copied(self):
+        self.palette_is_copied("settings.json", '{"pathColors": "~/palette.json", "themePreset": "nord"}')
+
+    def test_last_colour_is_copied_from_the_folder_theme_py_uses(self):
+        last = self.t / "home/.cache/theme-last-source"
+        last.parent.mkdir()
+        last.write_text("old")
+        self.assertEqual(self.run_theme('"~/one"', last, XDG_CACHE_HOME="relative"), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old"])
+
+    def test_a_palette_path_that_is_not_full_stops_the_plan(self):
+        plan = 'python3 -I -B "$SRC/tools/install.py" plan'
+        for value in ("~root/palette.json", "palette.json", "~/a\\nb"):
+            with self.subTest(value):
+                (self.src / "sleepysettings.toml").write_text(f'[files]\npathColors = "{value}"\n')
+                out = self.sh(f'{plan} --theming; echo "RESULT $?"', src=self.src).decode()
+                self.assertIn("RESULT 1", out)
+                self.assertIn("pathColors", out)
+                self.assertNotIn("Traceback", out)
+                self.assertIn("RESULT 0", self.sh(f'{plan}; echo "RESULT $?"', src=self.src).decode())
 
     def test_other_types_are_refused(self):
         for value in ("5", '["~/one", 5]', '{ a = "~/one" }', '"~/one\\ntwo"'):
