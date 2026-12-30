@@ -1,6 +1,7 @@
 # Tests
 
-`tests/run.sh` runs every `tst_*.qml` and `*.py` file here; `tests/run.sh --repeat 40 <file>` runs one 40 times.
+`tests/run.sh` runs every `tst_*.qml` and `*.py` file here; `tests/run.sh save_failure toast_slots` runs only those,
+and `tests/run.sh --repeat 40 <file>` runs one 40 times.
 A `*.py` file whose name starts with `_` is a module for tests, not a test.
 
 ## A test with a headless Shell
