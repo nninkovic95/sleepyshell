@@ -112,6 +112,21 @@ ShellRoot {
     function settled(d) {
         return d.progress === 1 && covers(d) && island.width - island.extendLeft === t.closedW && d.panel.width === d.panelW;
     }
+    // the most any Dropdown's content lies outside the outline's part, in pixels
+    function spill() {
+        const col = find(island, "islandOutline").cols[1];
+        let most = 0;
+        for (const d of [t.a, t.b]) {
+            if (!d.shown)
+                continue;
+            const c = find(d.panel, "dropdownClip"), p = c.mapToItem(island, 0, 0);
+            if (c.width > 0 && c.height > 0)
+                most = Math.max(most, col.x0 - p.x, p.x + c.width - col.x1, p.y + c.height - col.d);
+        }
+        return most;
+    }
+    property real worst: 0
+    property int looks: 0
     function ownFill(d) {
         return find(d.panel, "dropdownFill").visible;
     }
@@ -141,8 +156,18 @@ ShellRoot {
             t.check("still without a second fill", !t.ownFill(t.a) && !t.ownFill(t.b));
             t.until("the second Dropdown is open", () => t.settled(t.b) && !t.a.shown, () => {
                 t.check("the outline covers the second one alone", t.covers(t.b));
-                t.b.open = false;
-                t.until("closing ends at the bar's height", () => !t.b.shown && t.depth() === 30, t.gone);
+                t.a.open = true;
+                t.until("the narrower one takes over", () => {
+                    if (t.b.shown && t.a.shown)
+                        t.looks += 1;
+                    t.worst = Math.max(t.worst, t.spill());
+                    return t.settled(t.a) && !t.b.shown;
+                }, () => {
+                    t.check("looked at while both are shown, " + t.looks + " times", t.looks > 0);
+                    t.check("no content outside the outline meanwhile, at most " + t.worst + " px", t.worst <= 1);
+                    t.a.open = false;
+                    t.until("closing ends at the bar's height", () => !t.a.shown && t.depth() === 30, t.gone);
+                });
             });
         });
     })

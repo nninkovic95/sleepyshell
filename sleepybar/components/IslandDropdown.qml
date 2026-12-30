@@ -278,12 +278,20 @@ Item {
         // clips the content while the panel is still growing (the Highlight itself cannot clip:
         // its fillets are drawn outside its bounds)
         Item {
-            anchors.fill: parent
+            id: clipBox
+            objectName: "dropdownClip"
+            // While one Dropdown takes over from another, the island's outline is between the two shapes: the content of
+            // both stays inside it, because nothing is filled outside.
+            readonly property var part: root.island && root.island.drawsFill && !root.hostDraws ? root.island.drawnPanel : null
+            readonly property real partLeft: part ? part.x0 + root.island.x - root.panel.x : 0
+            x: Math.max(0, partLeft)
+            width: Math.max(0, (part ? Math.min(root.panel.width, partLeft + part.x1 - part.x0) : root.panel.width) - x)
+            height: part ? Math.min(root.panel.height, part.h) : root.panel.height
             clip: true
 
             ColumnLayout {
                 id: col
-                x: root.pad - (root.sideL - root.panelX)   // the content stays put while the sides move
+                x: root.pad - (root.sideL - root.panelX) - clipBox.x   // the content stays put while the sides move
                 y: root.pad
                 width: root.fixedWidth > 0 ? root.fixedWidth : implicitWidth
                 spacing: Theme.gap
