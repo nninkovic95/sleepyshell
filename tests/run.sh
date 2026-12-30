@@ -12,7 +12,8 @@
 # depends on timing passes most of the time. It leaves out paths that are no test, because checks.yml hands it every
 # file below tests/ that a pull request changes.
 # Without a name it runs all of them, one per processor and at most 6 at once, also after a failure, and exits 1 when one failed or when a kind of test is missing.
-# Each test gets a line with its result and time as soon as it ends. TEST_REPORT names a file that gets the same as a table
+# Each file gets a line with its result and time as soon as it ends, and under it a line for every single test in it
+# (tests/_cases.py). TEST_REPORT names a file that gets the same as a table
 # (Markdown): checks.yml shows it on the page of the run.
 # Not as root: some tests take rights away from a folder, which does not stop root.
 set -euo pipefail
@@ -46,6 +47,9 @@ say() {
 heading() {
     [[ -z ${TEST_REPORT:-} ]] || printf '\n### %s\n\n| | Test | |\n|---|---|---|\n' "$1" >>"$TEST_REPORT"
 }
+
+# the single tests of a file, from the log of one run or of several
+cases() { python3 -I -B tests/_cases.py "$@"; }
 
 # the test file a path or a short name means; nothing when it fits none
 find_test() {
@@ -84,7 +88,7 @@ done
 if ((times)); then
     logs=$(mktemp -d)
     trap 'rm -rf -- "$logs"' EXIT
-    bad=0
+    bad=0 parts=
     ((${#named[@]} == 0)) || heading "Changed tests, $times times each"
     for t in "${named[@]}"; do
         rm -f -- "${logs:?}"/*
@@ -96,6 +100,8 @@ if ((times)); then
         lost=("$logs"/*.failed)
         if ((${#lost[@]})); then result=failed; else result=passed; fi
         say "$result" "$t" "${#lost[@]} of $times runs failed"
+        cases "$logs"/*
+        [[ -z ${TEST_REPORT:-} ]] || parts+=$(cases --markdown "$t" "$logs"/*)$'\n'
         if ((${#lost[@]})); then
             bad=1
             echo "--- the first failed run ---"
@@ -103,6 +109,7 @@ if ((times)); then
         fi
     done
     ((${#named[@]})) || echo "no test to repeat"
+    [[ -z $parts ]] || printf '%s' "$parts" >>"$TEST_REPORT"
     exit "$bad"
 fi
 
@@ -137,7 +144,9 @@ for t in "${tests[@]}"; do
             result=passed
         fi
         ms=$(((${EPOCHREALTIME/[.,]/} - began) / 1000))
-        say "$result" "$t" "$((ms / 1000)).$((ms % 1000 / 100)) s"
+        # in one piece: other files end at the same time
+        lines=$(say "$result" "$t" "$((ms / 1000)).$((ms % 1000 / 100)) s"; cases "$logs/${t##*/}.log")
+        flock "$logs" cat <<<"$lines"
     } &
 done
 wait
@@ -151,6 +160,7 @@ for t in "${tests[@]}"; do
     printf '\n%s== %q\n' "$fold" "$t"
     cat -- "$logs/${t##*/}.log"
     [[ -z $fold ]] || echo "::endgroup::"
+    [[ -z ${TEST_REPORT:-} ]] || cases --markdown "$t" "$logs/${t##*/}.log" >>"$TEST_REPORT"
 done
 
 echo
