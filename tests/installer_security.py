@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The Installer's safety promises, tried on the functions of install.sh: a default run leaves a lock before sleep,
-paru is built only from build files that were shown and said yes to, and what it reads and keeps stays contained.
+paru is built only from build files that were shown and said yes to, the theme runs only when every file it rewrites
+was copied, and what it reads and keeps stays contained.
 
     python3 -I tests/installer_security.py
 
@@ -65,9 +66,7 @@ class Box(unittest.TestCase):
         (self.t / "os-release").write_text("ID=arch\n")
         (self.t / "calls").write_text("")
         for name, body in FAKES.items():
-            f = self.t / "bin" / name
-            f.write_text("#!/bin/sh\n" + body + "\n")
-            f.chmod(0o755)
+            self.fake(name, body)
         home = self.t / "home"
         self.env = {
             "PATH": f"{self.t}/bin:/usr/bin:/bin", "T": str(self.t), "HOME": str(home), "TMPDIR": str(self.t / "tmp"),
@@ -80,8 +79,13 @@ class Box(unittest.TestCase):
             "SLEEPYSHELL_MODULES_LOAD": str(self.t / "proc"),
         }
 
-    def sh(self, body, stdin="", **env):
-        script = f'set -- --plain\nsource "{REPO}/install.sh"\n{body}\n'
+    def fake(self, name, body):
+        f = self.t / "bin" / name
+        f.write_text("#!/bin/sh\n" + body + "\n")
+        f.chmod(0o755)
+
+    def sh(self, body, stdin="", src=REPO, **env):
+        script = f'set -- --plain\nsource "{src}/install.sh"\n{body}\n'
         r = subprocess.run(["bash", "-c", script, "harness"], input=stdin.encode(), env={**self.env, **env},
                            capture_output=True, timeout=120, start_new_session=True)
         return r.stdout + r.stderr
@@ -209,11 +213,6 @@ class ParuBuildFiles(Box):
 
 
 class Font(Box):
-    def fake(self, name, body):
-        f = self.t / "bin" / name
-        f.write_text("#!/bin/sh\n" + body + "\n")
-        f.chmod(0o755)
-
     def test_installed_font_is_found_in_a_long_list(self):
         # grep -q stops reading at the match: with pipefail the writer's SIGPIPE then reads as "not installed"
         self.fake("fc-list", 'echo "IBM 3270"\nexec seq 200000')
@@ -244,6 +243,27 @@ class Folders(Box):
         record = self.t / "home/.local/state/sleepyshell/install"
         self.assertEqual(len(list(record.glob("backups/*/**/app/conf"))), 1)
         self.assertEqual(record.stat().st_mode & 0o077, 0)
+
+
+class OtherUsersPrograms(Box):
+    # pgrep where every program runs, but for another user: without -u and the user's id it finds them
+    ELSEWHERE = 'case " $* " in *" -u $(id -u) "*) exit 1 ;; esac; exit 0'
+
+    def test_they_do_not_count_as_running(self):
+        self.fake("pgrep", self.ELSEWHERE)
+        out = " ".join(self.sh(ASK + "main", "\n").decode().split())
+        self.assertIn("Enable and start hypridle.service (user)", out)
+        self.assertIn("== Start the shell ==", out)
+        self.assertNotIn("is running now", out)
+        self.assertNotIn("== Password prompt ==", out)
+
+    def test_the_users_own_do(self):
+        self.fake("pgrep", self.ELSEWHERE.replace("exit 1", "exit 0").replace("esac; exit 0", "esac; exit 1"))
+        out = " ".join(self.sh(ASK + "main", "\n").decode().split())
+        self.assertNotIn("== Service: hypridle.service ==", out)
+        self.assertNotIn("== Start the shell ==", out)
+        self.assertIn("waybar is running now", out)
+        self.assertIn("== Password prompt ==", out)
 
 
 if __name__ == "__main__":

@@ -480,9 +480,11 @@ v = json.load(open(sys.argv[1]))
 for k in sys.argv[2].split("."):
     v = v[int(k)] if isinstance(v, list) else v.get(k) if isinstance(v, dict) else None
 print("" if v is None else json.dumps(v) if isinstance(v, (bool, list, dict)) else v, end="")' "$PLAN" "$1"; }
+# own_pgrep ARGS...: pgrep among the user's own programs; one that another user runs does nothing in this session
+own_pgrep() { pgrep -u "$(id -u)" "$@" >/dev/null; }
 # running NAME: is a program of that name running (pgrep -x sees only the first 15 characters of a name)
 running() {
-    if [ ${#1} -le 15 ]; then pgrep -x -- "$1" >/dev/null; else pgrep -f -- "(^|/)$1( |\$)" >/dev/null; fi
+    if [ ${#1} -le 15 ]; then own_pgrep -x -- "$1"; else own_pgrep -f -- "(^|/)$1( |\$)"; fi
 }
 # enabled --user UNIT: does the unit start with the session
 enabled() { systemctl --user is-enabled --quiet "$2" 2>/dev/null; }
@@ -806,7 +808,7 @@ for c in json.load(open(sys.argv[1]))["hypr"]["conflicts"]:
     fi
 
     # start it now
-    if pgrep -f '^(qs|quickshell) -c sleepyshell( -d)?$' >/dev/null; then
+    if own_pgrep -f '^(qs|quickshell) -c sleepyshell( -d)?$'; then
         START=0
     else
         body_clear
@@ -1265,7 +1267,7 @@ for b in json.load(open(sys.argv[1]))["backups"]: print(b["path"] + "\t" + b["ba
     for o in "${outs[@]}" "$cache"; do ensure_dir "$(dirname "$o")"; record pending "$o"; done
     local daemon=awww
     command -v awww >/dev/null || daemon=swww
-    if command -v "$daemon" >/dev/null && ! pgrep -x "$daemon-daemon" >/dev/null; then
+    if command -v "$daemon" >/dev/null && ! own_pgrep -x "$daemon-daemon"; then
         setsid -f "$daemon-daemon" >/dev/null 2>&1 </dev/null
         sleep 1
     fi
@@ -1289,7 +1291,7 @@ do_start() {
     local i
     for i in 1 2 3 4 5 6; do
         sleep 0.5
-        pgrep -f '^qs -c sleepyshell( -d)?$' >/dev/null && { DONE+=("Started the shell (qs -c sleepyshell)"); return 0; }
+        own_pgrep -f '^qs -c sleepyshell( -d)?$' && { DONE+=("Started the shell (qs -c sleepyshell)"); return 0; }
     done
     FAIL_WHY="it did not start; see qs log -c sleepyshell"
     return 1
