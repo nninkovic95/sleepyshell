@@ -10,7 +10,7 @@ import qs.components
 // square top flush with the island's bottom edge, inverted fillets outside the top corners where the
 // island continues above them, rounded bottom. Children go into a ColumnLayout.
 // Refused while its widget is hidden (one line in the log). Closes when its widget hides or closes it, when
-// something else tells Popouts it opened (one open at a time), and on a click outside (not a hover panel).
+// something else tells Popouts it opened (one open at a time), on Escape and on a click outside (not a hover panel).
 //
 // One shape with its island: the panel is drawn in its island's layer surface, not in a surface of its own: the
 // bar's (Sleepybar.qml, `dropLayer`) under a side island, the centre island's own under one of its slots. Two
@@ -27,7 +27,7 @@ import qs.components
 // own layer, and this item draws no fill. Under an island set to "float" the panel floats a few pixels below it
 // as a rounded card.
 //   hover: true    a hover panel: the anchor opens it and closes it after leaving both; no focus grab
-//   wantsKeyboard  true while a text field inside needs keys (the bar's surface asks for them then)
+// While one that is no hover panel is open, its surface takes the keyboard; a hover panel takes no keys.
 Item {
     id: root
 
@@ -38,11 +38,11 @@ Item {
     property string name: ""
     property bool open: false
     property bool hover: false
-    property bool wantsKeyboard: false
     // Keep the width constant while open: the panel is placed from its width at open.
     property int fixedWidth: 0
     default property alias content: col.data
     readonly property bool hovered: panelHover.hovered
+    readonly property bool takesKeys: open && !hover
 
     function toggle() {
         open = !open;
@@ -262,6 +262,14 @@ Item {
 
         HoverHandler {
             id: panelHover
+        }
+
+        // a shortcut, not Keys: the item with the keyboard may be gone or elsewhere in the panel. A field that uses
+        // Escape itself claims it first (shortcutOverride).
+        Shortcut {
+            sequence: "Escape"
+            enabled: root.takesKeys
+            onActivated: root.open = false
         }
 
         // clips the content while the panel is still growing (the Highlight itself cannot clip:

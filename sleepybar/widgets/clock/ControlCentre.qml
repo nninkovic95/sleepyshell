@@ -479,6 +479,7 @@ RowLayout {
                     readonly property var custom: Settings.customTool(modelData, false)
                     Layout.fillHeight: true
                     iconSize: Theme.iconSize + 6
+                    activeFocusOnTab: true
                     // icon and label live in Settings, which the settings window shares; the user can give a built-in tool
                     // another label or icon (Settings.toolOverrides)
                     icon: Settings.toolIcon(modelData, false)
@@ -508,6 +509,7 @@ RowLayout {
                 Layout.fillHeight: true
                 iconSize: Theme.iconSize + 6
                 centred: true
+                activeFocusOnTab: true
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 icon: Settings.powerIcon

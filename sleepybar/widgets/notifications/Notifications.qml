@@ -103,6 +103,11 @@ BarButton {
         function onOpenChanged() {
             if (!pop.open && Notifs.clearing)
                 Notifs.clearAll();
+            // the keyboard starts on the list, with no card picked
+            if (pop.open) {
+                notifList.currentIndex = -1;
+                Qt.callLater(notifList.forceActiveFocus);
+            }
         }
     }
 
@@ -201,6 +206,25 @@ BarButton {
             rightMargin: Theme.liftMaxPx
             topMargin: Theme.liftMaxPx
             bottomMargin: Theme.liftMaxPx
+            // walked like the Power menu: arrows or Tab move, Enter and Space do what a click does, Delete what the x does
+            activeFocusOnTab: true
+            Keys.onPressed: event => {
+                const k = event.key;
+                const down = k === Qt.Key_Down || k === Qt.Key_Tab;
+                if (down || k === Qt.Key_Up || k === Qt.Key_Backtab) {
+                    notifList.currentIndex = Math.max(0, Math.min(notifList.count - 1, notifList.currentIndex + (down ? 1 : -1)));
+                } else if (!notifList.currentItem) {
+                    return;
+                } else if (k === Qt.Key_Delete) {
+                    Notifs.dismiss(notifList.currentItem.notif); // qmllint disable unqualified missing-property
+                } else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) {
+                    if (!event.isAutoRepeat)
+                        notifList.currentItem.activate(); // qmllint disable missing-property
+                } else {
+                    return;
+                }
+                event.accepted = true;
+            }
             // Settings' "List order"
             // a ScriptModel, not the array itself: a new array rebuilt every card on each change,
             // which cut the Clear all swipes short and skipped the displaced transition
@@ -223,6 +247,7 @@ BarButton {
                 width: ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
                 swipeIndex: index
                 notif: modelData
+                picked: ListView.isCurrentItem
                 onActivated: pop.open = false
             }
         }

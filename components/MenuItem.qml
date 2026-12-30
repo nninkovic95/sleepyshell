@@ -7,6 +7,7 @@ import qs.services
 // `requires` names the programs the row runs (services/Deps.qml): while one is missing the row is
 // greyed out, does not react, never emits clicked(), and hovering it shows "Needs ... (not
 // installed)" in place of the label.
+// With activeFocusOnTab set, Tab reaches the row, and Enter and Space do what a click does.
 Item {
     id: root
     property int icon: 0
@@ -32,6 +33,14 @@ Item {
     // above its neighbours while lifted, so the shadow is not covered
     z: surface.z
     opacity: root.available ? 1 : 0.5
+
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
+            return;
+        event.accepted = true;
+        if (root.available && !event.isAutoRepeat)
+            root.clicked();
+    }
 
     // Edge tilt like the big cards,
     // gentler, since the tiles are short. Only the background lifts; the glyph and label lean with it
@@ -61,6 +70,11 @@ Item {
                 carry: [itemLean]
                 pointer: mouse
             }
+
+            FocusMark {
+                visible: root.activeFocus
+                radius: root.radius
+            }
         }
     }
 
@@ -82,8 +96,8 @@ Item {
             Text {
                 id: labelText
                 anchors.verticalCenter: parent.verticalCenter
-                // the message instead of the label while the pointer is on a row that cannot run
-                text: !root.available && mouse.containsMouse ? root.needsText : root.label
+                // the message instead of the label while the pointer or the keyboard is on a row that cannot run
+                text: !root.available && (mouse.containsMouse || root.activeFocus) ? root.needsText : root.label
                 width: Math.min(implicitWidth, Math.max(40, root.width - 20 - (root.icon !== 0 ? root.iconSize + 6 : 0)))
                 elide: Text.ElideRight
                 // labels carry device, sink and file names: a < in one must not start rich text (review 4)
