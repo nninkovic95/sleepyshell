@@ -31,6 +31,9 @@ Scope {
     readonly property bool secure: sessionLock.secure
     // the compositor refused the lock or ended it (the watchdog below), so the unlock that follows is not the user's
     property bool refused: false
+    // the running lock was confirmed: losing it then is not "did not start", and the user may be away believing in it
+    property bool held: false
+    onSecureChanged: if (secure) held = true
     property string currentText: ""
     // the password as it was when the check started: PAM asks for it a moment later, and Escape (which empties the
     // field) or more typing in between must not change what is checked, above all never answer with an empty one
@@ -87,6 +90,7 @@ Scope {
         sleeping = true;
         sleepQuery.running = true;
         refused = false;
+        held = false;
         wallpaperQuery.running = true;
         persist.locked = true;
     }
@@ -331,6 +335,8 @@ Scope {
     // true, which would leave sleepylock.qml idling without surfaces and its -n keeping every later
     // launch out. Giving persist.locked up then ends sleepylock.qml; nothing is left to unlock on the
     // compositor. A hot reload hands the lock over before the first tick.
+    // A lock never confirmed ends in failure, which the launchers tell. One lost after that is told here, as no
+    // launcher does; it is not requested again, which could go on for ever.
     Timer {
         interval: 1000
         repeat: true
@@ -338,6 +344,9 @@ Scope {
         onTriggered: {
             if (sessionLock.locked)
                 return;
+            if (root.held)
+                Quickshell.execDetached(["notify-send", "-u", "critical", "-a", "Sleepylock",
+                    "The lock screen was closed by the system", "Your screen may not be locked. Lock it again."]);
             root.refused = true;
             persist.locked = false;
         }
