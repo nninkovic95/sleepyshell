@@ -139,7 +139,7 @@ above, neither end opens the socket; the bar logs one line, Sleepysettings says 
 bar and saves the file itself on Apply, without a live preview. The
 lock's flock file has no such fallback: it is used only inside a runtime directory the user owns, and without
 one the lock starts without it rather than not at all. A flock file that cannot be opened does not stop the lock either.
-The bar starts the lock through `scripts/startlock.sh`; if that script cannot run, the bar starts the lock without the
+The Shell starts the lock through `scripts/startlock.sh`; if that script cannot run, the Shell starts the lock without the
 flock.
 
 **Passwords.** Sleepylock checks the password with PAM directly, using the `login` service, so `pam_faillock`

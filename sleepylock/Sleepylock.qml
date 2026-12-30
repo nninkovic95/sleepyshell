@@ -335,7 +335,7 @@ Scope {
     // true, which would leave sleepylock.qml idling without surfaces and its -n keeping every later
     // launch out. Giving persist.locked up then ends sleepylock.qml; nothing is left to unlock on the
     // compositor. A hot reload hands the lock over before the first tick.
-    // A lock never confirmed ends in failure, which the launchers tell. One lost after that is told here, as no
+    // A lock never confirmed ends in failure, which the Shell and hypridle's lock_cmd tell. One lost after that is told here, as no
     // launcher does; it is not requested again, which could go on for ever.
     Timer {
         interval: 1000

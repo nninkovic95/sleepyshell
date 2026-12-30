@@ -102,7 +102,7 @@ QtObject {
     }
 
     // -n: a second launch while the window is starting does nothing; its connection tells the
-    // bar when it is up. The bar's process number lets the window name the Quickshell the bar runs on
+    // bar when it is up. The Shell's process number lets the window name the Quickshell the Shell runs on
     function launch() {
         Quickshell.execDetached({
             command: ["qs", "-n", "-p", Quickshell.shellDir + "/sleepysettings.qml"],

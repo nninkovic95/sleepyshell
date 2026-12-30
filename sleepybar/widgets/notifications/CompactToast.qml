@@ -25,7 +25,8 @@ Rectangle {
     readonly property string iconList: JSON.stringify(iconSources)
     onIconListChanged: iconTry = 0
     readonly property string iconSource: iconSources[iconTry] ?? ""
-    implicitHeight: pill ? 30 : 34 + (buttons.visible ? buttons.height + 6 : 0)
+    readonly property int lineHeight: pill ? 30 : 34
+    implicitHeight: lineHeight + (buttons.visible ? buttons.height + 6 : 0)
     radius: pill ? height / 2 : Theme.radiusMd
     // tinted like an urgent card when the Urgent look tints them (NotifCard)
     color: Qt.tint(Qt.tint(Theme.popupBg, urgent && Notifs.urgentStyle.tint > 0 ? Qt.alpha(Theme.urgent, Notifs.urgentStyle.tint / 100) : "transparent"), hovered ? Theme.hoverBg : "transparent")
@@ -48,7 +49,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: row.pill ? 30 : 34
+        height: row.lineHeight
         anchors.leftMargin: 10
         anchors.rightMargin: 10
         spacing: 8

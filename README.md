@@ -291,7 +291,7 @@ All in `scripts/`, standard-library Python unless noted.
 - `temps.py`: the CPU, GPU and NVMe temperatures for the CPU / memory panel, from hwmon in sysfs (AMD, Intel,
   nouveau and xe sensors, in a fixed order).
 - `checkupdates.sh` (repository and AUR updates against a private database copy) and `update.sh` (the terminal
-  updater, shell). `startlock.sh`: starts the lock screen for the bar, one at a time (shell).
+  updater, shell). `startlock.sh`: starts Sleepylock for the Shell, one at a time (shell).
 </details>
 
 ## Dependencies

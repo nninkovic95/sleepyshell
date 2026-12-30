@@ -13,9 +13,9 @@ import Quickshell.Io
 QtObject {
     id: root
 
-    // scripts/startlock.sh holds the rules of a safe start. Should it not run at all (missing or broken after a half
-    // done update), the lock starts directly: without the guard, but never refused. Detached, so that a reload or a
-    // crash of the bar leaves a running lock alone.
+    // scripts/startlock.sh holds the rules of a safe start. Should it be missing or end with an error, the
+    // lock starts directly: without the guard, but never refused. Detached, so that a reload or a crash of the Shell
+    // leaves a running lock alone.
     function lock() {
         Quickshell.execDetached(["sh", "-c",
             'bash "$1" || qs -n -p "$2" || notify-send -u critical -a Sleepylock "The lock screen did not start" "See: qs -p $2 log"',
