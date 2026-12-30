@@ -297,7 +297,7 @@ COMPONENTS=(
     "core|Sleepy Shell|Always installed: Quickshell, the Nerd Font for text and icons, Python 3, polkit for the password prompt, and the clocks' font IBM 3270 (from its own project; see the summary).|quickshell ttf-jetbrains-mono-nerd python polkit|on"
     "theme|Wallpaper theming|Colours from your wallpaper, the wallpaper picker and Shuffle colours.|matugen imagemagick awww"
     "idle|Idle timers|Dim, lock and sleep after a while. Without it the screen does not lock by itself, also not before sleep.|hypridle|on"
-    "audio|Audio|The audio pill and panels, and the microphone, camera and screen-share indicators.|pipewire wireplumber|on"
+    "audio|Audio|The audio pill and panels, and the microphone, camera and screen-share indicators.|pipewire pipewire-audio pipewire-pulse wireplumber|on"
     "network|Network|The network widget and the Wi-Fi tile.|networkmanager|on"
     "bluetooth|Bluetooth|The Bluetooth tile and widget.|bluez"
     "updates|Package updates|The updates widget and Update now.|paru fakeroot"

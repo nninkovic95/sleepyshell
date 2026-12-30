@@ -313,7 +313,7 @@ everything else works.
 | Python 3 (optional, but most of Sleepysettings needs it) | The scripts (standard library only): theming, the idle timers, the keybind lists and file checks, default apps, monitor settings. Settings are saved and the bar and lock run without it |
 | matugen, ImageMagick (`magick`), awww or swww (optional) | Theming from the wallpaper, the wallpaper picker and Shuffle colours |
 | hypridle (optional) | Idle dim, lock and sleep timers |
-| PipeWire with WirePlumber (`wpctl`) (optional) | The audio pill and panels, and the microphone, camera and screen-share indicators |
+| PipeWire with WirePlumber (`wpctl`), pipewire-audio and pipewire-pulse (optional) | The audio pill and panels, and the microphone, camera and screen-share indicators |
 | PipeWire's `pw-play` (pipewire-audio) (optional) | The sound of urgent notifications |
 | NetworkManager (optional) | The network widget and the Wi-Fi tile |
 | BlueZ (optional) | The Bluetooth tile and widget |
