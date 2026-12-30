@@ -87,7 +87,7 @@ class Box(unittest.TestCase):
     def sh(self, body, stdin="", src=REPO, **env):
         script = f'set -- --plain\nsource "{src}/install.sh"\n{body}\n'
         r = subprocess.run(["bash", "-c", script, "harness"], input=stdin.encode(), env={**self.env, **env},
-                           capture_output=True, timeout=120, start_new_session=True)
+                           capture_output=True, timeout=120, start_new_session=True, cwd=self.t)
         return r.stdout + r.stderr
 
     def calls(self, name):
@@ -264,6 +264,77 @@ class OtherUsersPrograms(Box):
         self.assertNotIn("== Start the shell ==", out)
         self.assertIn("waybar is running now", out)
         self.assertIn("== Password prompt ==", out)
+
+
+class ThemeRun(Box):
+    """The first theme run, with a stand-in for theme.py that writes the files in WRITES from the folder it runs in."""
+    RUN = ('python3 -I -B "$SRC/tools/install.py" plan --theming >"$PLAN"\n'
+           "python3 -I -c 'import json, sys\n"
+           'for o in json.load(open(sys.argv[1]))["matugen"]["outputs"]: print(o["path"])\' "$PLAN" >"$WORK/theme-shown"\n'
+           'do_theme; echo "RESULT $? $FAIL_WHY"')
+
+    def setUp(self):
+        super().setUp()
+        self.src = self.t / "src"
+        shutil.copytree(REPO / "scripts", self.src / "scripts")
+        (self.src / "tools").mkdir()
+        shutil.copy(REPO / "tools/install.py", self.src / "tools")
+        shutil.copy(REPO / "install.sh", self.src)
+        (self.src / "shell.qml").write_text("")
+        (self.src / "scripts/theme.py").write_text(
+            'import os\nopen(os.environ["T"] + "/calls", "a").write("theme\\n")\n'
+            'for p in os.environ["WRITES"].split(":"): open(p, "w").write("new")\n')
+        for name in ("matugen", "magick"):
+            self.fake(name, "exit 1")
+        self.fake("pgrep", "exit 0")  # the wallpaper daemon runs, so none is started
+        self.conf = self.t / "home/.config/matugen"
+        self.conf.mkdir()
+
+    def run_theme(self, output_path, *writes):
+        colors = '[templates.c]\ninput_path = "x"\noutput_path = "~/.local/state/quickshell/colors.json"\n'
+        (self.conf / "config.toml").write_text(f'{colors}[templates.t]\ninput_path = "x"\noutput_path = {output_path}\n')
+        out = self.sh(self.RUN, src=self.src, WRITES=":".join(map(str, writes))).decode()
+        return next(x for x in out.splitlines() if x.startswith("RESULT "))
+
+    def copies(self):
+        found = (self.t / "home/.local/state/sleepyshell/install/backups").rglob("*")
+        return sorted(p.read_text() for p in found if p.is_file())
+
+    def refused(self, output_path, why):
+        result = self.run_theme(output_path)
+        self.assertIn("RESULT 1", result)
+        self.assertIn(why, result)
+        self.assertEqual(self.calls("theme"), [])
+
+    def test_every_file_of_a_list_is_copied(self):
+        files = [self.t / "home/one", self.t / "home/two"]
+        for f in files:
+            f.write_text("old " + f.name)
+        self.assertEqual(self.run_theme(f'["~/one", "{files[1]}"]', *files), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old one", "old two"])
+
+    def test_relative_path_starts_at_the_config_file(self):
+        # the folder of the file a link leads to, as matugen does it
+        real = self.t / "home/dotfiles"
+        real.mkdir()
+        (real / "config.toml").write_text("")
+        (self.conf / "config.toml").symlink_to(real / "config.toml")
+        (real / "out").write_text("old")
+        self.assertEqual(self.run_theme('"out"', "out"), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old"])
+        self.assertEqual((real / "out").read_text(), "new")
+
+    def test_other_types_are_refused(self):
+        for value in ("5", '["~/one", 5]', '{ a = "~/one" }', '"~/one\\ntwo"'):
+            with self.subTest(value):
+                self.refused(value, "template t: output_path")
+
+    def test_a_file_without_a_copy_stops_the_run(self):
+        (self.t / "home/folder").mkdir()
+        self.refused('"~/folder"', "could not be copied first")
+
+    def test_a_device_needs_no_copy(self):
+        self.assertEqual(self.run_theme('"/dev/null"', "/dev/null"), "RESULT 0 ")
 
 
 if __name__ == "__main__":

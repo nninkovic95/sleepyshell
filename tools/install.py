@@ -290,6 +290,20 @@ def module_text(keys, start_shell, start_wallpaper, binds_require):
             + SUM + hashlib.sha256(body.encode()).hexdigest() + "\n" + body)
 
 
+def matugen_outputs(value):
+    """The files one template's output_path names, as matugen reads it: a text or a list of texts, "~" as the home folder
+    and any other relative path from the folder of the config file itself (a link is followed). Raises ValueError."""
+    values = value if isinstance(value, list) else [value]
+    for v in values:
+        if not isinstance(v, str):
+            raise ValueError("output_path is neither a text nor a list of texts")
+        # install.sh handles the paths as lines
+        if any(ord(c) < 32 or ord(c) == 127 for c in v):
+            raise ValueError("output_path has a control character")
+    folder = MATUGEN.resolve().parent
+    return [expand(v) if v == "~" or v.startswith("~/") else folder / v for v in values]
+
+
 def matugen_plan(colors, preset=""):
     """Does matugen's config write the shell's colours, and which files would a theme run rewrite?"""
     out = {"path": str(MATUGEN), "exists": MATUGEN.exists(), "parses": True, "error": "", "hasColors": False,
@@ -308,10 +322,15 @@ def matugen_plan(colors, preset=""):
         if isinstance(t, dict) and any("hook" in k for k in t):
             out["hooks"].append(name)
         if isinstance(t, dict) and "output_path" in t:
-            p = expand(t["output_path"])
-            outputs.append(p)
-            if p == colors or (p.exists() and colors.exists() and p.resolve() == colors.resolve()):
-                out["hasColors"] = True
+            try:
+                paths = matugen_outputs(t["output_path"])
+            except ValueError as e:
+                out.update(parses=False, error=f"template {name}: {e}", hasColors=False, outputs=[])
+                return out
+            for p in paths:
+                outputs.append(p)
+                if p == colors or (p.exists() and colors.exists() and p.resolve() == colors.resolve()):
+                    out["hasColors"] = True
     name = "sleepyshell"
     n = 2
     while name in templates:

@@ -1246,6 +1246,7 @@ do_theme() {
     command -v matugen >/dev/null && command -v magick >/dev/null || { FAIL_WHY="matugen or ImageMagick is missing"; return 1; }
     # every file a run writes, as the config lists them now (the template may just have been added)
     python3 -I -B "$SRC/tools/install.py" plan --theming $(picked screenshots && echo --screenshots) >"$WORK/plan2.json" 2>>"$LOG" || { FAIL_WHY="matugen's config could not be read"; return 1; }
+    [ "$(PLAN=$WORK/plan2.json jget matugen.parses)" = true ] || { FAIL_WHY="matugen's config has a mistake ($(PLAN=$WORK/plan2.json jget matugen.error)), so the theme did not run"; return 1; }
     # what the config writes now (the colours file only when the template is really there)
     while IFS= read -r o; do [ -n "$o" ] && outs+=("$o"); done < <(python3 -I -B -c 'import json,sys
 d = json.load(open(sys.argv[1])); m = d["matugen"]
@@ -1264,6 +1265,10 @@ for o in m["outputs"]:
         [ -n "$o" ] && copy_of[$o]=$list
     done < <(python3 -I -B -c 'import json,sys
 for b in json.load(open(sys.argv[1]))["backups"]: print(b["path"] + "\t" + b["backup"])' "$WORK/theme-bk.json")
+    for o in "${outs[@]}" "$cache"; do
+        # a device such as /dev/null has no content to keep
+        [ ! -e "$o" ] || [ -c "$o" ] || [ -n "${copy_of[$o]:-}" ] || { FAIL_WHY="$o could not be copied first, so the theme did not run"; return 1; }
+    done
     for o in "${outs[@]}" "$cache"; do ensure_dir "$(dirname "$o")"; record pending "$o"; done
     local daemon=awww
     command -v awww >/dev/null || daemon=swww
@@ -1272,7 +1277,11 @@ for b in json.load(open(sys.argv[1]))["backups"]: print(b["path"] + "\t" + b["ba
         sleep 1
     fi
     local rc=0
-    quiet python3 -I -B "$SRC/scripts/theme.py" || rc=$?
+    # from the folder of matugen's config: a community theme takes a relative output_path from where it is started
+    local from
+    from=$(dirname -- "$(readlink -m -- "$(jget matugen.path)")")
+    [ -d "$from" ] || from=$HOME
+    quiet env -C "$from" python3 -I -B "$SRC/scripts/theme.py" || rc=$?
     # recorded whatever the run did: a failed run may have written some of them
     for o in "${outs[@]}" "$cache"; do
         if [ -n "${copy_of[$o]:-}" ]; then
