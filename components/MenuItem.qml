@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs
 import qs.services
+import "KeyPress.js" as KeyPress
 
 // One row of the clock dropdown menu: nerd-font glyph, label, hover highlight.
 // `requires` names the programs the row runs (services/Deps.qml): while one is missing the row is
@@ -36,13 +37,10 @@ Item {
     z: surface.z
     opacity: root.available ? 1 : 0.5
 
-    Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
-            return;
-        event.accepted = true;
-        if (root.available && !event.isAutoRepeat)
+    Keys.onPressed: event => KeyPress.press(event, () => {
+        if (root.available)
             root.clicked();
-    }
+    })
 
     // Edge tilt like the big cards,
     // gentler, since the tiles are short. Only the background lifts; the glyph and label lean with it

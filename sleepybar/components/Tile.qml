@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs
 import qs.services
 import qs.components
+import "../../components/KeyPress.js" as KeyPress
 
 // Control-centre tile: glyph, label, status line; click toggles, the chevron expands a detail list.
 // `requires` names the programs it runs (services/Deps.qml): while one is missing the tile is
@@ -34,13 +35,10 @@ Item {
     opacity: root.available ? 1 : 0.5
 
     activeFocusOnTab: true
-    Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
-            return;
-        event.accepted = true;
-        if (root.available && !event.isAutoRepeat)
+    Keys.onPressed: event => KeyPress.press(event, () => {
+        if (root.available)
             root.clicked();
-    }
+    })
 
     // Only the background lifts (the chevron sits on top, so it counts as hovering the tile); the glyph
     // and text lean with it (Lift's carry) but stay at scale 1. Scaling the whole tile left them blurry on
@@ -134,13 +132,7 @@ Item {
                 color: chev.containsMouse ? Qt.alpha(root.fgc, 0.2) : "transparent"
 
                 activeFocusOnTab: true
-                Keys.onPressed: event => {
-                    if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space)
-                        return;
-                    event.accepted = true;
-                    if (!event.isAutoRepeat)
-                        root.expand();
-                }
+                Keys.onPressed: event => KeyPress.press(event, () => root.expand())
 
                 FocusMark {
                     visible: chevronBox.activeFocus
