@@ -21,9 +21,6 @@ Singleton {
         root.send(["-"], mods, ch);   // "-": wtype reads the text from its input
     }
     function key(name, mods) {
-        // a digit of the number pad is a typed character too; with a modifier it is a shortcut, which needs the key itself
-        if (/^KP_[0-9]$/.test(name) && (mods ?? []).length === 0)
-            return root.text(name.slice(3), mods);
         root.send(["-k", name], mods);
     }
     // a key held and let go as two presses (push-to-talk on Menu): -P presses it, -p lets it go

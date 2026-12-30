@@ -15,7 +15,7 @@ from _headless import Shell, script_errors
 
 # one line for each run: the arguments, then what came in
 FAKE = '#!/bin/sh\ncase " $* " in *" - "*) typed=$(cat) ;; *) typed= ;; esac\nprintf "%s|%s|\\n" "$*" "$typed" >>"$SEEN"\n'
-WANTED = ["-|p|", "-|é|", "-|-|", "-| |", "-M ctrl - -m ctrl|c|", "-|7|", "-k Return||", "-P Menu||", "-p Menu||", "-|z|"]
+WANTED = ["-|p|", "-|é|", "-|-|", "-| |", "-M ctrl - -m ctrl|c|", "-k Return||", "-P Menu||", "-p Menu||", "-|z|"]
 
 if __name__ == "__main__":
     with Shell("osk_text.qml", "sleepybar") as shell:

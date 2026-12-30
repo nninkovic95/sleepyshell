@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A wallpaper or theme run that fails in the Bar gives one Notification, and the timer does not repeat it at every step.
 
-Runs tests/theme_run_bar.qml headless in a throwaway copy of the shell: the real control centre, wallpaper picker,
-wallpaper timer and on-screen keyboard, with a stand-in theme.py that ends with the next code of a list. Needs qs.
+Runs tests/theme_run_bar.qml headless in a throwaway copy of the shell: the real control centre, wallpaper picker
+and wallpaper timer, with a stand-in theme.py that ends with the next code of a list. Needs qs.
 Exits 0 when every step passes.
 
     python3 tests/theme_run_bar.py
@@ -27,7 +27,7 @@ STEPS = [
     ("[--palette]", "4", "no wallpaper on screen"),
     ("[/tmp/a b.png]", "5", "can't be read"),   # the picker
     ("[]", "0", ""),
-    ("[--palette]", "7", "matugen ended"),      # the on-screen keyboard
+    ("[--palette]", "7", "matugen ended"),      # the control centre again
     ("[--auto]", "3", "no pictures"),           # the timer
     ("[--auto]", "3", ""),                      # the same failure again
     ("[--auto]", "124", "didn't answer"),       # another one
@@ -46,12 +46,11 @@ def main():
     with Shell("theme_run_bar.qml", "sleepybar") as shell:
         (shell.root / "scripts" / "theme.py").write_text(THEME)
         # a plain window: a layer surface needs the real session
-        for name in ("wallpaper/WallpaperPicker", "keyboard/OskPanel"):
-            window = shell.root / "sleepybar" / "popups" / f"{name}.qml"
-            text = window.read_text()
-            assert "\nPanelWindow {" in text, f"the stand-in no longer fits {name}.qml"
-            text = text.replace("\nPanelWindow {", "\nFloatingWindow {", 1)
-            window.write_text(re.sub(r"(?m)^    (anchors \{[^}]*\}|(anchors\.|margins\.|exclusi|WlrLayershell\.).*)\n", "", text))
+        window = shell.root / "sleepybar" / "popups" / "wallpaper" / "WallpaperPicker.qml"
+        text = window.read_text()
+        assert "\nPanelWindow {" in text, "the stand-in no longer fits WallpaperPicker.qml"
+        text = text.replace("\nPanelWindow {", "\nFloatingWindow {", 1)
+        window.write_text(re.sub(r"(?m)^    (anchors \{[^}]*\}|(anchors\.|margins\.|exclusi|WlrLayershell\.).*)\n", "", text))
         (shell.dir / "codes").write_text(" ".join(code for _, code, _ in STEPS) + "\n")
         for name in ("ran", "said"):
             (shell.dir / name).touch()
