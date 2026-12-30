@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The Installer's safety promises, tried on the functions of install.sh: a default run leaves a lock before sleep,
-paru is built only from build files that were shown and said yes to, and what it reads and keeps stays contained.
+paru is built only from build files that were shown and said yes to, the theme runs only when every file it rewrites
+was copied, and what it reads and keeps stays contained.
 
     python3 -I tests/installer_security.py
 
@@ -65,9 +66,7 @@ class Box(unittest.TestCase):
         (self.t / "os-release").write_text("ID=arch\n")
         (self.t / "calls").write_text("")
         for name, body in FAKES.items():
-            f = self.t / "bin" / name
-            f.write_text("#!/bin/sh\n" + body + "\n")
-            f.chmod(0o755)
+            self.fake(name, body)
         home = self.t / "home"
         self.env = {
             "PATH": f"{self.t}/bin:/usr/bin:/bin", "T": str(self.t), "HOME": str(home), "TMPDIR": str(self.t / "tmp"),
@@ -80,14 +79,97 @@ class Box(unittest.TestCase):
             "SLEEPYSHELL_MODULES_LOAD": str(self.t / "proc"),
         }
 
-    def sh(self, body, stdin="", **env):
-        script = f'set -- --plain\nsource "{REPO}/install.sh"\n{body}\n'
+    def fake(self, name, body):
+        f = self.t / "bin" / name
+        f.write_text("#!/bin/sh\n" + body + "\n")
+        f.chmod(0o755)
+
+    def sh(self, body, stdin="", src=REPO, **env):
+        script = f'set -- --plain\nsource "{src}/install.sh"\n{body}\n'
         r = subprocess.run(["bash", "-c", script, "harness"], input=stdin.encode(), env={**self.env, **env},
-                           capture_output=True, timeout=120, start_new_session=True)
+                           capture_output=True, timeout=120, start_new_session=True, cwd=self.t)
         return r.stdout + r.stderr
 
     def calls(self, name):
         return [c for c in (self.t / "calls").read_text().splitlines() if c.split()[0] == name]
+
+
+class HyprlandConfig(Box):
+    """A config that cannot be read is never taken for one without keys and programs."""
+    def copy_with_broken_reader(self):
+        src = self.t / "src"
+        shutil.copytree(REPO, src, ignore=shutil.ignore_patterns(".git", "tests"))
+        reader = src / "scripts/hyprconf.py"
+        text = reader.read_text()
+        self.assertEqual(text.count("def main():\n"), 1)
+        reader.write_text(text.replace("def main():\n", 'def main():\n    raise ValueError("odd text")\n'))
+        return src
+
+    def stopped(self, *why, src=REPO):
+        out = " ".join(self.sh(ASK + "main", "\n", src=src).decode().split())
+        self.assertNotIn("== Summary ==", out)
+        self.assertNotIn("Traceback", out)
+        for text in ("could not read your configuration", "Nothing was changed", *why):
+            self.assertIn(text, out)
+
+    def test_a_loaded_file_without_read_rights_stops(self):
+        hypr = self.t / "home/.config/hypr"
+        (hypr / "hyprland.lua").write_text('require("mine")\n')
+        (hypr / "mine.lua").write_text('hl.bind("SUPER + L", hl.dsp.exec_cmd("mine"))\n')
+        (hypr / "mine.lua").chmod(0)
+        self.stopped("hypr/mine.lua", "Permission denied")
+
+    def test_a_main_file_without_read_rights_stops(self):
+        main = self.t / "home/.config/hypr/hyprland.lua"
+        main.chmod(0)
+        self.stopped("hypr/hyprland.lua", "Permission denied")
+
+    def test_a_reader_that_fails_stops(self):
+        self.stopped("ValueError: odd text", src=self.copy_with_broken_reader())
+
+    def test_a_keybind_that_is_not_understood_does_not_stop(self):
+        (self.t / "home/.config/hypr/hyprland.lua").write_text(
+            'require("not_there")\nhl.bind(some_function(), hl.dsp.exec_cmd("x"))\n')
+        self.assertIn("== Summary ==", self.sh(ASK + "main", "\n").decode())
+
+
+class KeybindsFile(Box):
+    """The name of the keybinds file (pathCustombinds) goes into the module as a plain name or not at all."""
+    def module(self, name):
+        src = self.t / "src"
+        if not src.exists():
+            shutil.copytree(REPO, src, ignore=shutil.ignore_patterns(".git", "tests"))
+        (src / "sleepysettings.toml").write_text(f"[files]\npathCustombinds = '~/.config/hypr/{name}'\n")
+        out = self.sh('python3 -I -B "$SRC/tools/install.py" plan >"$PLAN"; jget module.text; echo "NAME <$(jget binds.require)>"\n'
+                      'echo NOTES; python3 -I -B "$SRC/tools/install.py" notes "$PLAN"', src=src).decode()
+        text, _, notes = out.partition("NOTES\n")
+        return text, notes
+
+    def test_plain_names_are_loaded(self):
+        for name, wanted in (("modules/sleepybinds.lua", "modules.sleepybinds"), ("my-keys_2.lua", "my-keys_2")):
+            with self.subTest(name):
+                text, notes = self.module(name)
+                self.assertIn(f'\nrequire("{wanted}")\n', text)
+                self.assertIn(f"NAME <{wanted}>", text)
+                self.assertNotIn("keybinds file", notes)
+
+    def test_other_names_are_left_out_and_reported(self):
+        for name in ('a") print("x") --.lua', "a b.lua", "a.b.lua", "../a.lua", "a.txt"):
+            with self.subTest(name):
+                text, notes = self.module(name)
+                self.assertNotIn("require(", text)
+                self.assertNotIn("print(", text)
+                self.assertIn("NAME <>", text)
+                self.assertIn("keybinds file", notes)
+                self.assertIn(name.removeprefix("../"), notes)
+
+    def test_a_file_the_config_loads_itself_is_not_reported(self):
+        hypr = self.t / "home/.config/hypr"
+        (hypr / "a b.lua").write_text("")
+        (hypr / "hyprland.lua").write_text('require("a b")\n')
+        text, notes = self.module("a b.lua")
+        self.assertNotIn("require(", text)
+        self.assertNotIn("keybinds file", notes)
 
 
 class LockBeforeSleep(Box):
@@ -209,11 +291,6 @@ class ParuBuildFiles(Box):
 
 
 class Font(Box):
-    def fake(self, name, body):
-        f = self.t / "bin" / name
-        f.write_text("#!/bin/sh\n" + body + "\n")
-        f.chmod(0o755)
-
     def test_installed_font_is_found_in_a_long_list(self):
         # grep -q stops reading at the match: with pipefail the writer's SIGPIPE then reads as "not installed"
         self.fake("fc-list", 'echo "IBM 3270"\nexec seq 200000')
@@ -244,6 +321,153 @@ class Folders(Box):
         record = self.t / "home/.local/state/sleepyshell/install"
         self.assertEqual(len(list(record.glob("backups/*/**/app/conf"))), 1)
         self.assertEqual(record.stat().st_mode & 0o077, 0)
+
+
+class OtherUsersPrograms(Box):
+    # pgrep where every program runs, but for another user: without -u and the user's id it finds them
+    ELSEWHERE = 'case " $* " in *" -u $(id -u) "*) exit 1 ;; esac; exit 0'
+
+    def test_they_do_not_count_as_running(self):
+        self.fake("pgrep", self.ELSEWHERE)
+        out = " ".join(self.sh(ASK + "main", "\n").decode().split())
+        self.assertIn("Enable and start hypridle.service (user)", out)
+        self.assertIn("== Start the shell ==", out)
+        self.assertNotIn("is running now", out)
+        self.assertNotIn("== Password prompt ==", out)
+
+    def test_the_users_own_do(self):
+        self.fake("pgrep", self.ELSEWHERE.replace("exit 1", "exit 0").replace("esac; exit 0", "esac; exit 1"))
+        out = " ".join(self.sh(ASK + "main", "\n").decode().split())
+        self.assertNotIn("== Service: hypridle.service ==", out)
+        self.assertNotIn("== Start the shell ==", out)
+        self.assertIn("waybar is running now", out)
+        self.assertIn("== Password prompt ==", out)
+
+
+class ThemeRun(Box):
+    """The first theme run. theme.py keeps its functions, which install.py uses, but run as a program it only writes the
+    files in WRITES from the folder it runs in."""
+    RUN = ('python3 -I -B "$SRC/tools/install.py" plan --theming >"$PLAN"\n'
+           "python3 -I -c 'import json, sys\n"
+           'for o in json.load(open(sys.argv[1]))["matugen"]["outputs"]: print(o["path"])\' "$PLAN" >"$WORK/theme-shown"\n'
+           'do_theme; echo "RESULT $? $FAIL_WHY"')
+
+    def setUp(self):
+        super().setUp()
+        self.src = self.t / "src"
+        shutil.copytree(REPO / "scripts", self.src / "scripts")
+        (self.src / "tools").mkdir()
+        shutil.copy(REPO / "tools/install.py", self.src / "tools")
+        shutil.copy(REPO / "install.sh", self.src)
+        (self.src / "shell.qml").write_text("")
+        start = 'if __name__ == "__main__":\n'
+        functions, found, _ = (REPO / "scripts/theme.py").read_text().partition(start)
+        self.assertTrue(found)
+        (self.src / "scripts/theme.py").write_text(
+            functions + start + '    open(os.environ["T"] + "/calls", "a").write("theme\\n")\n'
+            '    for p in os.environ["WRITES"].split(":"): open(p, "w").write("new")\n')
+        for name in ("matugen", "magick"):
+            self.fake(name, "exit 1")
+        self.fake("pgrep", "exit 0")  # the wallpaper daemon runs, so none is started
+        self.conf = self.t / "home/.config/matugen"
+        self.conf.mkdir()
+
+    def run_theme(self, output_path, *writes, **env):
+        colors = '[templates.c]\ninput_path = "x"\noutput_path = "~/.local/state/quickshell/colors.json"\n'
+        (self.conf / "config.toml").write_text(f'{colors}[templates.t]\ninput_path = "x"\noutput_path = {output_path}\n')
+        out = self.sh(self.RUN, src=self.src, WRITES=":".join(map(str, writes)), **env).decode()
+        return next(x for x in out.splitlines() if x.startswith("RESULT "))
+
+    def copies(self):
+        found = (self.t / "home/.local/state/sleepyshell/install/backups").rglob("*")
+        return sorted(p.read_text() for p in found if p.is_file())
+
+    def refused(self, output_path, why):
+        result = self.run_theme(output_path)
+        self.assertIn("RESULT 1", result)
+        self.assertIn(why, result)
+        self.assertEqual(self.calls("theme"), [])
+
+    def test_every_file_of_a_list_is_copied(self):
+        files = [self.t / "home/one", self.t / "home/two"]
+        for f in files:
+            f.write_text("old " + f.name)
+        self.assertEqual(self.run_theme(f'["~/one", "{files[1]}"]', *files), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old one", "old two"])
+
+    def test_relative_path_starts_at_the_config_file(self):
+        # the folder of the file a link leads to, as matugen does it
+        real = self.t / "home/dotfiles"
+        real.mkdir()
+        (real / "config.toml").write_text("")
+        (self.conf / "config.toml").symlink_to(real / "config.toml")
+        (real / "out").write_text("old")
+        self.assertEqual(self.run_theme('"out"', "out"), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old"])
+        self.assertEqual((real / "out").read_text(), "new")
+
+    def palette_is_copied(self, settings_file, text):
+        palette = self.t / "home/palette.json"
+        palette.write_text("old")
+        (self.src / settings_file).write_text(text)
+        self.assertEqual(self.run_theme('"~/one"', palette), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old"])
+
+    def test_palette_named_above_the_first_section_is_copied(self):
+        self.palette_is_copied("sleepysettings.toml", 'pathColors = "~/palette.json"\nthemePreset = "nord"\n[sleepybar]\n')
+
+    def test_palette_named_in_a_section_is_copied(self):
+        self.palette_is_copied("sleepysettings.toml", '[files]\npathColors = "~/palette.json"\n[theme]\nthemePreset = "nord"\n')
+
+    def test_palette_named_in_the_old_settings_file_is_copied(self):
+        self.palette_is_copied("settings.json", '{"pathColors": "~/palette.json", "themePreset": "nord"}')
+
+    def test_last_colour_is_copied_from_the_folder_theme_py_uses(self):
+        last = self.t / "home/.cache/theme-last-source"
+        last.parent.mkdir()
+        last.write_text("old")
+        self.assertEqual(self.run_theme('"~/one"', last, XDG_CACHE_HOME="relative"), "RESULT 0 ")
+        self.assertEqual(self.copies(), ["old"])
+
+    def test_a_palette_path_that_is_not_full_stops_the_plan(self):
+        plan = 'python3 -I -B "$SRC/tools/install.py" plan'
+        for value in ("~root/palette.json", "palette.json", "~/a\\nb"):
+            with self.subTest(value):
+                (self.src / "sleepysettings.toml").write_text(f'[files]\npathColors = "{value}"\n')
+                out = self.sh(f'{plan} --theming; echo "RESULT $?"', src=self.src).decode()
+                self.assertIn("RESULT 1", out)
+                self.assertIn("pathColors", out)
+                self.assertNotIn("Traceback", out)
+                self.assertIn("RESULT 0", self.sh(f'{plan}; echo "RESULT $?"', src=self.src).decode())
+
+    def test_other_types_are_refused(self):
+        for value in ("5", '["~/one", 5]', '{ a = "~/one" }', '"~/one\\ntwo"'):
+            with self.subTest(value):
+                self.refused(value, "template t: output_path")
+
+    def test_a_file_without_a_copy_stops_the_run(self):
+        (self.t / "home/folder").mkdir()
+        self.refused('"~/folder"', "could not be copied first")
+
+    def test_a_device_needs_no_copy(self):
+        self.assertEqual(self.run_theme('"/dev/null"', "/dev/null"), "RESULT 0 ")
+
+
+class Report(Box):
+    def test_config_text_cannot_drive_the_terminal(self):
+        out = self.sh("say n $'one\\e[2K\\rtwo\\a\\u009b31mthree\\nfour'; plain_body")
+        self.assertIn("one?[2K?two??31mthree four".encode(), out)
+
+    def test_missing_quickshell_is_not_called_installed(self):
+        self.fake("pacman", '[ "$1" != -T ] || { shift; printf "%s\\n" "$@"; exit 127; }')
+        out = self.sh('report; echo "RESULT $?"').decode()
+        self.assertIn("Quickshell is not installed", out)
+        self.assertNotIn("Sleepy Shell is installed", out)
+        self.assertIn("RESULT 1", out)
+        self.fake("pacman", "exit 0")
+        out = self.sh('report; echo "RESULT $?"').decode()
+        self.assertIn("Sleepy Shell is installed.", out)
+        self.assertIn("RESULT 0", out)
 
 
 if __name__ == "__main__":

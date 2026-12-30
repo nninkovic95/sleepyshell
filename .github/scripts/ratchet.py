@@ -6,9 +6,9 @@
     ratchet.py --shrink   lower the counts in .github/ratchet.txt after findings were fixed
 
 .github/ratchet.txt holds the old findings, one "count category file" per line. More findings than that fail, and so
-does a syntax error in a .qml, .py or shell file. --shrink never raises a count; --staged also refuses a list whose
-total for a category went up. After "git mv", run --shrink and stage the list: it moves the file's counts to the new
-name.
+do a syntax error in a .qml, .py or shell file and a tracked path that is missing or cannot be opened. --shrink never
+raises a count; --staged also refuses a list whose total for a category went up. After "git mv", run --shrink and stage
+the list: it moves the file's counts to the new name.
 It also names the local branches that are merged into origin/dev and can go. That is a reminder, not a failure.
 The category "import" is left out: qmllint cannot resolve Quickshell's "qs" modules.
 
@@ -28,7 +28,8 @@ IGNORED = {"import", "SC1091"}
 
 
 def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+    # not text=True: that turns a carriage return in a file name into a line feed, and the file is then not found
+    return os.fsdecode(subprocess.run(["git", *args], check=True, capture_output=True).stdout)
 
 
 def parse(text):
@@ -74,14 +75,23 @@ def staged_changes():
     return files, renamed
 
 
+def not_files(files, root):
+    """The tracked paths that no linter can look into: missing, a link to nothing, or a submodule."""
+    paths = {name: pathlib.Path(root) / name for name in files}
+    return [name for name, p in paths.items() if not p.is_file() and not (p.is_symlink() and p.is_dir())]
+
+
 def lint(files, root):
     """Findings per (file, category), where they are, and the files that do not parse."""
     counts, where, broken = collections.Counter(), collections.defaultdict(list), []
     if not files:
         return counts, where, broken
-    run = subprocess.run([QMLLINT, "--json", "-", *files], cwd=root, capture_output=True, text=True)
+    # "./": a name that starts with "-" or "@" is a file too. --ignore-settings: a .qmllint.ini in a folder above, which
+    # is /tmp for --staged, can switch warnings off
+    run = subprocess.run([QMLLINT, "--ignore-settings", "--json", "-", *("./" + name for name in files)], cwd=root,
+                         capture_output=True, text=True)
     try:
-        results = {f["filename"]: f for f in json.loads(run.stdout)["files"]}
+        results = {f["filename"].removeprefix("./"): f for f in json.loads(run.stdout)["files"]}
     except (ValueError, KeyError):
         sys.exit(f"ratchet: qmllint gave no usable answer:\n{run.stderr.strip()[:2000]}")
     for name in files:
@@ -89,7 +99,9 @@ def lint(files, root):
             sys.exit(f"ratchet: qmllint gave no result for {name}")
         for w in results[name]["warnings"]:
             line = f"{name}:{w.get('line', 0)}: {w['message']}"
-            if w.get("id") == "syntax" or w["type"] == "critical":
+            # a file it cannot open is only a warning of the category "import"
+            unopened = w["message"].startswith(f"Failed to open file ./{name}:")
+            if w.get("id") == "syntax" or w["type"] == "critical" or unopened:
                 broken.append(line)
             elif w.get("id") not in IGNORED:
                 counts[name, w.get("id", "other")] += 1
@@ -149,7 +161,7 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if len(sys.argv) > 2 or mode not in ("", "--staged", "--shrink"):
         sys.exit(__doc__)
-    os.chdir(git("rev-parse", "--show-toplevel").strip())
+    os.chdir(git("rev-parse", "--show-toplevel").removesuffix("\n"))
     done = merged_branches()
     if done:
         print("ratchet: reminder, these branches are merged and can go:\n  git branch -d " + " ".join(map(shlex.quote, done)),
@@ -157,17 +169,19 @@ def main():
     staged = mode == "--staged"
     files, renamed = staged_changes()
     if not staged:
-        files = [f for f in git("ls-files", "-z").split("\0") if f and os.path.isfile(f)]
-    qml = [f for f in files if f.endswith(".qml")]
-    py = [f for f in files if f.endswith(".py")]
+        files = [f for f in git("ls-files", "-z").split("\0") if f]
 
     with tempfile.TemporaryDirectory(prefix="ratchet-") as tmp:
         root = "."
         if staged:
             git("checkout-index", "--all", f"--prefix={tmp}/")
             root = tmp
+        missing = not_files(files, root)
+        files = [f for f in files if f not in missing]
+        qml = [f for f in files if f.endswith(".qml")]
+        py = [f for f in files if f.endswith(".py")]
         sh = [f for f in files if is_shell(pathlib.Path(root) / f)]
-        if not qml and not py and not sh and LIST not in files:
+        if not missing and not qml and not py and not sh and LIST not in files:
             return 0
         if qml and not os.access(QMLLINT, os.X_OK):
             sys.exit(f"ratchet: {QMLLINT} is missing (package qt6-declarative); set QMLLINT to its path")
@@ -179,6 +193,7 @@ def main():
         counts.update(sh_counts)
         where.update(sh_where)
         errors += python_errors(py, root) + sh_errors
+        errors += [f"{name}: tracked, but no file is there, so nothing can check it" for name in missing]
         held = pathlib.Path(root) / LIST
         text = held.read_text() if held.exists() else None
         old = None if text is None else parse(text)
@@ -227,10 +242,15 @@ def main():
             errors.append(f"{name}: {n} x {category}, {allowed} allowed. All of them:")
             errors += ["    " + line for line in where[name, category]]
     if errors:
-        print("ratchet: new findings\n  " + "\n  ".join(errors), file=sys.stderr)
+        # a carriage return or an escape code in a file name must not hide its own line
+        text = "ratchet: new findings\n  " + "\n  ".join(errors)
+        print(re.sub(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]", "?", text), file=sys.stderr)
         return 1
     print(f"ratchet: {len(qml)} QML, {len(py)} Python and {len(sh)} shell files, nothing new")
     return 0
 
 
-sys.exit(main())
+try:
+    sys.exit(main())
+except OSError as e:
+    sys.exit(f"ratchet: {ascii(e)}")
