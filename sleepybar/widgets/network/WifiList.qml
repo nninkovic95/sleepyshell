@@ -6,6 +6,7 @@ import qs
 import qs.components
 import qs.services
 import qs.sleepybar.components
+import "../../../services/NetState.js" as NetState
 
 // Wi-Fi networks of the default adapter. Scans while `scanning` is true (bind it to the popup's visibility).
 // Clicking an unknown PSK network opens a password row under it (`pending`). The window hosting the
@@ -107,7 +108,13 @@ ColumnLayout {
             DeviceRow {
                 icon: Net.strengthGlyph(modelData.signalStrength)
                 title: modelData.name
-                sub: row.failure !== "" ? row.failure : (modelData.connected ? "Connected" : modelData.known ? "Saved" : "") + (Net.secured(modelData) ? (modelData.connected || modelData.known ? "  " : "") + String.fromCodePoint(0xF033E) : "")
+                sub: NetState.rowSub({
+                    failure: row.failure,
+                    connecting: modelData.state === ConnectionState.Connecting,
+                    connected: modelData.connected,
+                    known: modelData.known,
+                    lock: Net.secured(modelData) ? String.fromCodePoint(0xF033E) : ""
+                })
                 active: modelData.connected
                 busy: modelData.stateChanging
                 onClicked: root.activate(modelData)
