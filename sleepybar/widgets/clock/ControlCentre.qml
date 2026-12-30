@@ -211,6 +211,7 @@ RowLayout {
 
         Text {
             id: uptimeText
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             Layout.leftMargin: 10
             Layout.bottomMargin: 6

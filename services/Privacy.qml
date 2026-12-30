@@ -37,8 +37,25 @@ Singleton {
     readonly property var engineNames: ["webrtc voiceengine", "chromium input"]
     function appLabel(n) {
         const app = prop(n, "application.name"), bin = prop(n, "application.process.binary");
-        // a program gives itself its name: one line, and no characters that redraw other text
-        return NotifText.name(bin && engineNames.includes(app.toLowerCase()) ? bin : app || bin || n.name);
+        // a program or a file gives the name: one line, and no characters that redraw other text
+        return NotifText.name(entryName(n) || (bin && engineNames.includes(app.toLowerCase()) ? bin : app || bin || n.name));
+    }
+    // The name in the .desktop file of the stream's app, "" unless the file is surely that app's: a wrong name in this
+    // list is worse than a process name, so no guessing lookup (DesktopEntries.heuristicLookup).
+    function entryName(n) {
+        // read first: it renames the rows when the .desktop files change, which byId alone would not
+        const apps = DesktopEntries.applications.values;
+        const bin = prop(n, "application.process.binary");
+        for (const id of [prop(n, "pipewire.access.portal.app_id"), prop(n, "application.id"), bin]) {
+            const e = id !== "" ? DesktopEntries.byId(id) : null;
+            if (e?.name)
+                return e.name;
+        }
+        if (bin === "")
+            return "";
+        // else a file that starts just this program: one with arguments may be a script or a web page in a browser
+        const names = unique(apps.filter(e => e.command.length === 1 && e.command[0].replace(/^.*\//, "").toLowerCase() === bin.toLowerCase()).map(e => e.name));
+        return names.length === 1 ? names[0] : "";
     }
     function unique(list) {
         return list.filter((x, i) => list.indexOf(x) === i);
