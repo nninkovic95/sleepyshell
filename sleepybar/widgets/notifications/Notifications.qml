@@ -208,15 +208,25 @@ BarButton {
             bottomMargin: Theme.liftMaxPx
             // walked like the Power menu: arrows or Tab move, Enter and Space do what a click does, Delete what the x does
             activeFocusOnTab: true
+            // The Notification the user marked. The list moves the mark to a neighbour when a card leaves, and a sender
+            // can take its card away at any moment: then nothing is marked, so Enter never runs a card nobody chose.
+            property var walkedTo: null
+            onCurrentItemChanged: if (currentItem && currentItem.notif !== walkedTo) // qmllint disable missing-property
+                currentIndex = -1
             Keys.onPressed: event => {
                 const k = event.key;
                 const down = k === Qt.Key_Down || k === Qt.Key_Tab;
                 if (down || k === Qt.Key_Up || k === Qt.Key_Backtab) {
-                    notifList.currentIndex = Math.max(0, Math.min(notifList.count - 1, notifList.currentIndex + (down ? 1 : -1)));
+                    const to = Math.max(0, Math.min(notifList.count - 1, notifList.currentIndex + (down ? 1 : -1)));
+                    notifList.walkedTo = root.listOrder[to] ?? null;
+                    notifList.currentIndex = to;
                 } else if (!notifList.currentItem) {
                     return;
                 } else if (k === Qt.Key_Delete) {
-                    Notifs.dismiss(notifList.currentItem.notif); // qmllint disable unqualified missing-property
+                    const at = notifList.currentIndex, gone = notifList.walkedTo;
+                    // the user's own removal: the mark goes on to the next card
+                    notifList.walkedTo = root.listOrder[at + 1] ?? root.listOrder[at - 1] ?? null;
+                    Notifs.dismiss(gone); // qmllint disable unqualified
                 } else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) {
                     if (!event.isAutoRepeat)
                         notifList.currentItem.activate(); // qmllint disable missing-property

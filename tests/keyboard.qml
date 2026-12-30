@@ -132,6 +132,12 @@ ShellRoot {
             summary, "text", "['default', 'Open']", "@a{sv} {}", "0"];
         caller.running = true;
     }
+    // the sender takes its Notification back
+    function withdraw(notif) {
+        caller.command = ["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path",
+            "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.CloseNotification", String(notif.id)];
+        caller.running = true;
+    }
     Process {
         id: server
         command: ["gdbus", "wait", "--session", "--timeout", "30", "org.freedesktop.Notifications"]
@@ -247,6 +253,15 @@ ShellRoot {
         check(String(picked()) === "2", "and stops at the end: " + picked());
         key(inBar, Qt.Key_Up);
         check(String(picked()) === "1", "Up goes back: " + picked());
+        t.withdraw(list().itemAtIndex(1).notif);
+        yield until("the sender takes the marked one back", () => !caller.running && Notifs.count === 2 && list().count === 2);
+        check(picked().length === 0, "no other card gets the mark: " + picked());
+        key(inBar, Qt.Key_Return);
+        check(Notifs.count === 2 && bell().open, "and Enter runs nothing");
+        send("four");
+        yield until("Notification four", () => !caller.running && Notifs.count === 3 && list().count === 3 && list().itemAtIndex(2) !== null);
+        key(inBar, Qt.Key_Down);
+        key(inBar, Qt.Key_Down);
         const second = list().itemAtIndex(1).notif.summary;
         key(inBar, Qt.Key_Delete);
         yield until("Delete dismisses the marked one", () => Notifs.count === 2 && list().count === 2);
