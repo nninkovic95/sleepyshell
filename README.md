@@ -97,7 +97,8 @@ Reorder and hide them in the Right island tab. Default order:
   sorted connected, saved, by signal; click to connect or disconnect; a password prompt inline; failure
   reasons), the most the connection can carry at its current signal (or the cable's speed), and a button to the
   terminal network settings.
-- **Bluetooth**: the number of connected devices while the adapter is on.
+- **Bluetooth**: while the adapter is on, the lowest battery of the connected devices, or their number when none
+  reports one; its menu shows each device's battery.
 - **Battery**: percentage and glyph on laptops, red under the low level while discharging, accent while
   charging; click opens the Power tab.
 - **Privacy**: microphone, camera and screen-share indicators, only while something uses them (read from

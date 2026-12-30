@@ -11,6 +11,8 @@ Item {
     id: root
     property int icon: 0
     property string label: ""
+    // a short figure after the label, such as a battery level; a long label is cut before it
+    property string note: ""
     property int iconSize: Theme.iconSize
     // glyph and label centred in the row instead of from the left
     property bool centred: false
@@ -84,13 +86,24 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 // the message instead of the label while the pointer is on a row that cannot run
                 text: !root.available && mouse.containsMouse ? root.needsText : root.label
-                width: Math.min(implicitWidth, Math.max(40, root.width - 20 - (root.icon !== 0 ? root.iconSize + 6 : 0)))
+                width: Math.min(implicitWidth, Math.max(40, root.width - 20 - (root.icon !== 0 ? root.iconSize + 6 : 0) - (noteText.visible ? noteText.implicitWidth + 6 : 0)))
                 elide: Text.ElideRight
                 // labels carry device, sink and file names: a < in one must not start rich text (review 4)
                 textFormat: Text.PlainText
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize
                 color: root.danger && mouse.containsMouse ? Theme.urgentFg : Theme.fg
+            }
+
+            Text {
+                id: noteText
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.note !== ""
+                text: root.note
+                textFormat: Text.PlainText
+                font.family: Theme.font // qmllint disable unqualified
+                font.pixelSize: Theme.fontSize - 2 // qmllint disable unqualified
+                color: root.danger && mouse.containsMouse ? Theme.urgentFg : Theme.fgMuted // qmllint disable unqualified
             }
         }
     }
