@@ -813,7 +813,7 @@ for c in json.load(open(sys.argv[1]))["hypr"]["conflicts"]:
     fi
 
     # start it now
-    if own_pgrep -f '^(qs|quickshell) -c sleepyshell( -d)?$'; then
+    if own_pgrep -f '^([^ ]*/)?(qs|quickshell) -c sleepyshell( -d)?$'; then
         START=0
     else
         body_clear

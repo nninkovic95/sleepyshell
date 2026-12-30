@@ -154,17 +154,21 @@ def plan(theming, screenshots=False):
 
     # what the config already starts, outside the installer's own module
     execs = [e for e in d.get("execs", []) if str(Path(e["file"]).resolve()) not in own]
+    hyprconf = hyprconf_module()
+    without_launcher = hyprconf.without_launcher
+    commands = [(e, without_launcher(e.get("command", "").split())) for e in execs]
     def launched(*names):
-        return [e for e in execs if e.get("command", "").split()[:1] and os.path.basename(e["command"].split()[0]) in names]
-    shell_started = [e for e in execs if e.get("command", "").strip() in ("qs -c sleepyshell", "quickshell -c sleepyshell")]
+        return [e for e, words in commands if words and os.path.basename(words[0]) in names]
+    def is_shell(words):
+        return bool(words) and os.path.basename(words[0]) in ("qs", "quickshell") and words[1:] == ["-c", "sleepyshell"]
+    shell_started = [e for e, words in commands if is_shell(words)]
     conflicts = []
-    for e in execs:
-        words = e.get("command", "").split()
+    for e, words in commands:
         if not words:
             continue
         name = os.path.basename(words[0])
-        if name in ("qs", "quickshell") and e["command"].strip() not in ("qs -c sleepyshell", "quickshell -c sleepyshell"):
-            conflicts.append({"name": e["command"].strip(), "why": "another Quickshell config", "file": e["file"], "line": e["line"]})
+        if name in ("qs", "quickshell") and not is_shell(words):
+            conflicts.append({"name": " ".join(words), "why": "another Quickshell config", "file": e["file"], "line": e["line"]})
         elif name in CONFLICTS:
             conflicts.append({"name": name, "why": CONFLICTS[name], "file": e["file"], "line": e["line"]})
 
@@ -189,7 +193,6 @@ def plan(theming, screenshots=False):
 
     # the Keybinds tab's file: made with the Keybinds window's key when it does not exist yet
     # the name goes into Lua code: only one that the Keybinds tab's own rule allows (letters, digits, _ and -)
-    hyprconf = hyprconf_module()
     require, binds_why = hyprconf.new_line_for(binds_path, HYPR, HYPR, "lua")
     binds_req = ".".join(binds_path.relative_to(HYPR).with_suffix("").parts) if require else None
     kw_hit = bound.get(combo(KEYS_WINDOW[0], KEYS_WINDOW[1]))
@@ -235,12 +238,19 @@ def plan(theming, screenshots=False):
 
 
 def hyprconf_module():
-    """scripts/hyprconf.py: the Keybinds tab uses its header for a new file and its rule for a file's name."""
+    """scripts/hyprconf.py as a module: the installer shares its rules and its header with the Keybinds tab."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("hyprconf", SHELL / "scripts" / "hyprconf.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def autostart(command):
+    """The module's line for a program that starts with Hyprland. In a UWSM session a plain start runs inside Hyprland's
+    own systemd unit, which UWSM advises against, so `uwsm app` gives the program its own; any other session starts it
+    directly. The unit is read from the cgroup, because uwsm can be installed and not used."""
+    return f'hl.exec_cmd("grep -q /wayland-wm@ /proc/self/cgroup && exec uwsm app -- {command}; exec {command}")'
 
 
 def notes(plan_path):
@@ -280,9 +290,9 @@ def module_text(keys, start_shell, start_wallpaper, binds_require):
     if start_shell or start_wallpaper:
         out.append("hl.on(\"hyprland.start\", function()")
         if start_wallpaper:
-            out.append("    hl.exec_cmd(\"awww-daemon\") -- the wallpaper daemon; it brings back the last wallpaper")
+            out.append("    " + autostart("awww-daemon") + " -- the wallpaper daemon; it brings back the last wallpaper")
         if start_shell:
-            out.append("    hl.exec_cmd(\"qs -c sleepyshell\") -- the bar, notifications and the polkit prompt")
+            out.append("    " + autostart("qs -c sleepyshell") + " -- the bar, notifications and the polkit prompt")
         out += ["end)", ""]
     out += ["-- a lock screen that stopped while locked is taken over by a new one instead of leaving a red screen",
             "hl.config({ misc = { allow_session_lock_restore = true } })",
