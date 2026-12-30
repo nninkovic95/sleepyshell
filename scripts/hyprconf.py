@@ -1551,9 +1551,13 @@ def with_line(text, at, line):
     return text[:at] + ("" if at == 0 or text[:at].endswith("\n") else end) + line + end + text[at:]
 
 
+# some editors put it at the start of a file; Lua reads past it there, and nowhere else
+BOM = "\ufeff"
+
+
 def lua_unclear(text):
     """Why no line can be placed safely in this Lua text, or ""."""
-    if text.startswith("\ufeff"):
+    if text.startswith(BOM):
         return "it starts with a byte order mark; save it as UTF-8 without one"
     if re.search(r"\r(?!\n)", text):
         return "it has line ends that not every program reads as one"
@@ -1796,7 +1800,10 @@ def write_failed(name, e, backup):
 
 
 def save_binds(out, path, real, exists, old, text, expect):
-    """The rules of write_binds and edit_binds for a file that holds `old` and gets `text`."""
+    """The rules of write_binds and edit_binds for a file that holds `old` and gets `text`. A byte order mark at the start
+    of `old` stays; `text` and the answer are without it."""
+    bom = BOM if old.startswith(BOM) else ""
+    old = old.removeprefix(BOM)
     if old.strip() and not old.startswith(BINDS_MARK):
         out["foreign"] = True
         final = text if text.startswith(BINDS_MARK) else BINDS_HEADER.replace("\n", line_end(text)) + text
@@ -1818,7 +1825,7 @@ def save_binds(out, path, real, exists, old, text, expect):
             real.parent.mkdir(parents=True, exist_ok=True)
         if old.strip():
             out["backup"] = str(userfile.backup(real))
-        userfile.write_in_place(real, text)
+        userfile.write_in_place(real, bom + text)
     except OSError as e:
         return dict(out, message=write_failed(str(path), e, out["backup"])), 1
     out.update(ok=True, changed=True, text=text, message="Saved to " + str(path) + ".")
@@ -1905,6 +1912,7 @@ def edit_binds(path_arg, expect, remove, add):
     except (OSError, UnicodeDecodeError) as e:
         out["message"] = "Can't read " + str(path) + " (" + str(getattr(e, "strerror", None) or e) + ")."
         return out, 1
+    whole, old = old, old.removeprefix(BOM)
     code = lua_code(old)
     binds = bind_lines(old, code)
     gone = []
@@ -1931,7 +1939,7 @@ def edit_binds(path_arg, expect, remove, add):
         text = text[:start] + text[end:]
     end = line_end(old)
     text = (text.rstrip() + end if text.strip() else BINDS_HEADER) + "".join(line + end for line in add)
-    return save_binds(out, path, real, exists, old, text.rstrip() + end, expect)
+    return save_binds(out, path, real, exists, whole, text.rstrip() + end, expect)
 
 
 def write_monitors(path_arg, expect, text):

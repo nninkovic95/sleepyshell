@@ -110,6 +110,21 @@ def main():
         check(answer.get("text") == path.read_text(), "the answer holds the header too")
         check([p.read_text() for p in tmp.glob("own.lua.bak-*")] == [f"{A}\n{B}\nf()\n"], "a dated copy of the user's file")
 
+        # Lua takes a byte order mark only as the very first bytes, so it stays there, above a new header too
+        path = tmp / "bom.lua"
+        path.write_text(f"\ufeff{A}\n{B}\n")
+        code, asked = edit(path, [bind(A)], [])
+        code, answer = edit(path, [bind(A)], [], "--confirmed", asked.get("sha", ""))
+        check(code == 0 and path.read_text().startswith("\ufeff" + MARK[:-1]) and path.read_text().count("\ufeff") == 1,
+              f"a byte order mark stays first: {answer['message']}: {path.read_text()!r}")
+        path.write_text(f"\ufeff{MARK}{A}\n{B}\n")
+        code, answer = edit(path, [bind(A)], [])
+        check(code == 0 and path.read_text() == f"\ufeff{MARK}{B}\n", f"Sleepysettings knows its own file with the mark: {answer['message']}")
+        check(answer.get("text") == f"{MARK}{B}\n", "the answer holds the text without the mark")
+        done = subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), "write-binds", str(path)], timeout=60,
+                              input=f"{MARK}{A}\n", capture_output=True, text=True)
+        check(done.returncode == 0 and path.read_text() == f"\ufeff{MARK}{A}\n", f"a whole new text keeps the mark: {done.stdout}")
+
         # no file yet: only the header, then a line below it
         path = tmp / "new" / "binds.lua"
         code, answer = edit(path, [], [])
