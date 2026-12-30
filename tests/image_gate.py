@@ -157,6 +157,10 @@ def script(files, env):
         "zigzag.svg": svg(f'<path d="M0 0L{ZIGZAG}"/>'), "zigzag-points.svg": svg(f'<polyline points="{ZIGZAG}"/>'),
         "zigzag-used.svg": svg('<path id="p" d="M0 0' + "L48 0L0 48" * 50 + '"/>' + '<use href="#p"/>' * 300),
         "letters.svg": svg("<text>@</text>" * 13_000),
+        # Qt draws the line around each letter one by one, in one text as well as in many
+        "letters-long.svg": svg(f'<text stroke="red">{"words " * 1000}</text>'),
+        "letters-parts.svg": svg(f'<text stroke="red">{"<tspan>words</tspan> " * 1000}</text>'),
+        "letters-behind.svg": svg(f'<text stroke="red"><tspan/>{"words " * 1000}</text>'),
         "inline-used.svg": inline("png", png(4000, high=4000)).replace(b"<image", b'<image id="i"').replace(b"</svg>", b'<use href="#i"/>' * 5000 + b"</svg>"),
         # Qt draws each of these in a buffer as large as the thing is, not as the picture
         "layer.svg": svg(GROUP.format('opacity=".5"', WIDE)), "layer-style.svg": svg(GROUP.format('style="opacity:.5"', WIDE)),
@@ -198,6 +202,8 @@ def script(files, env):
         "chart.svg": svg("".join(f'<line x1="60" x2="460" y1="{y}" y2="{y}" {DASHED.format("4 2")}/>' for y in range(20, 300, 20))
                          + f'<path {DASHED.format("3,1.5")} d="M60 300' + "".join(f"L{x} {200 + x % 7}" for x in range(60, 460, 4))
                          + 'c1 1 2 2 3 3a5 5 0 0 1 5 5zM5 5h9v9H5V5"/><text>words</text>'),
+        # a diagram with twice the letters of the largest among the 135,000 of the common themes and documents
+        "diagram.svg": svg('<text>some words</text>' * 230 + f"<title>{'words ' * 1000}</title>"),
         "sheet-dashes.svg": svg('<style>.a{stroke-dasharray:4 2;stroke:red}</style><rect class="a" width="40" height="40"/>'),
         # an icon with as many points as the largest ones of the usual themes, a drawing larger than the picture that needs
         # no buffer, groups with an opacity in and a bit out of the picture, a line with a filter far wider than it is

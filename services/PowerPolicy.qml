@@ -18,7 +18,7 @@ import qs.services
 //    (`switch:on:Lid Switch` bound to the custom event "sleepyshell:lid:closed", shell.qml hands it to
 //    lid()). Without such a bind in the config and in the running Hyprland the shell never hears of the lid, so it takes no inhibitor and logind stays in
 //    charge (Battery.lidControl says "unbound"). If the inhibitor cannot be taken, logind stays in charge: lid() then does nothing
-//    (or both would act) and Battery.lidControl says "logind", which the Power tab shows.
+//    (or both would act). With another monitor connected nothing happens until that one is gone. Battery.lidControl says "logind", which the Power tab shows.
 QtObject {
     id: root
 
@@ -27,6 +27,12 @@ QtObject {
     // the source the last set was applied for ("ac" | "battery" | "")
     property string applied: ""
     property string lidState: "open"
+    // the names of the monitors that are connected now
+    property var monitors: Quickshell.screens.map(s => s.name)
+    // is there another one than the laptop's own? HEADLESS and FALLBACK are Hyprland's, with no screen to look at
+    readonly property bool docked: root.monitors.some(n => n !== "" && !/^(eDP|LVDS|DSI|HEADLESS|FALLBACK)/i.test(n))
+    // unplugged with the lid still closed: nobody may be there, so the lid counts now
+    onDockedChanged: root.lidClosed()
 
     readonly property string source: Battery.onBattery ? "battery" : "ac"
     readonly property string sourceWatch: Battery.present ? root.source : ""
@@ -78,7 +84,12 @@ QtObject {
     // arg: "closed" | "open"
     function lid(arg) {
         root.lidState = arg;
-        if (arg !== "closed" || root.inhibitor !== "active")
+        root.lidClosed();
+    }
+
+    // logind does the same: with another monitor the laptop stays in use while its lid is closed
+    function lidClosed() {
+        if (root.lidState !== "closed" || root.docked || root.inhibitor !== "active")
             return;
         root.lidAction(Battery.onBattery ? Settings.lidBat : Settings.lidAc);
     }

@@ -307,7 +307,7 @@ def load_presets():
             if not isinstance(variants, dict) or not all(isinstance(v, dict) for v in variants.values()):
                 raise ValueError("variants are not tables")
             found[p.stem] = d
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             print(f"theme: skipping unreadable preset {p.name}", file=sys.stderr)
     return found
 
@@ -316,13 +316,16 @@ def list_presets():
     keys = ("surface", "surface_container", "on_surface", "primary", "on_primary", "secondary", "tertiary", "error")
     out = []
     for fam, d in load_presets().items():
-        out.append({
-            # str: TOML also has dates, which JSON does not
-            "id": fam, "name": str(d.get("name", fam)), "source": str(d.get("source", "")),
-            "license": str(d.get("license", "")),
-            "variants": [{"id": vk, "mode": str(v.get("mode", "dark")), "colors": {k: str(v.get(k, "")) for k in keys}}
-                         for vk, v in d.get("variants", {}).items()],
-        })
+        try:
+            out.append({
+                # str: TOML also has dates, which JSON does not
+                "id": fam, "name": str(d.get("name", fam)), "source": str(d.get("source", "")),
+                "license": str(d.get("license", "")),
+                "variants": [{"id": vk, "mode": str(v.get("mode", "dark")), "colors": {k: str(v.get(k, "")) for k in keys}}
+                             for vk, v in d.get("variants", {}).items()],
+            })
+        except (ValueError, RecursionError):    # a number too long to print, or tables too deep
+            print(f"theme: skipping unreadable preset {fam}.toml", file=sys.stderr)
     return out
 
 

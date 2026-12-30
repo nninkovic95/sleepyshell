@@ -292,12 +292,12 @@ page() {
 # ---------------------------------------------------------------------------------------------------------------------
 # The parts. Each: id|label|what it enables|packages|on. "core" is always installed. "on" starts picked; the others start
 # picked only when all their packages are installed already (preset_parts), so a second run keeps what is in use.
-# Not listed: systemd, util-linux, glib2 and pciutils, which Arch's "base" brings.
+# Not listed: systemd, util-linux and pciutils, which Arch's "base" needs, and glib2, which comes with its other packages.
 COMPONENTS=(
     "core|Sleepy Shell|Always installed: Quickshell, the Nerd Font for text and icons, Python 3, polkit for the password prompt, and the clocks' font IBM 3270 (from its own project; see the summary).|quickshell ttf-jetbrains-mono-nerd python polkit|on"
     "theme|Wallpaper theming|Colours from your wallpaper, the wallpaper picker and Shuffle colours.|matugen imagemagick awww"
     "idle|Idle timers|Dim, lock and sleep after a while. Without it the screen does not lock by itself, also not before sleep.|hypridle|on"
-    "audio|Audio|The audio pill and panels, and the microphone, camera and screen-share indicators.|pipewire wireplumber|on"
+    "audio|Audio|The audio pill and panels, and the microphone, camera and screen-share indicators.|pipewire pipewire-audio pipewire-pulse wireplumber|on"
     "network|Network|The network widget and the Wi-Fi tile.|networkmanager|on"
     "bluetooth|Bluetooth|The Bluetooth tile and widget.|bluez"
     "updates|Package updates|The updates widget and Update now.|paru fakeroot"
@@ -305,7 +305,6 @@ COMPONENTS=(
     "battery|Battery|The battery widget, low battery warnings and the battery details in the Power tab (laptops).|upower"
     "power|Power profiles|The power profile tile and a profile per power source.|power-profiles-daemon"
     "system|System tools|Default apps and opening links, the font list, test notifications and battery warnings.|xdg-utils fontconfig libnotify|on"
-    "logout|Log out|Log out from the session menu.|uwsm"
     "walker|Clipboard button|The clipboard button (walker's clipboard mode).|walker elephant elephant-clipboard"
     "calendar|Calendar|The calendar popup and the Calendar tool.|khal"
     "apps|Mixer and colour picker|The Audio mixer tool and the Colour picker tool.|pwvucontrol hyprpicker"

@@ -215,7 +215,7 @@ clamped to their ranges; several rows take a custom value.
   replaced only after you say yes, with a dated backup.
 - **Power**: the current profile and screen brightness live; battery charge, state, time left, health and
   cycles; profile and lid action when plugged in and on battery (Lock, Sleep, Hibernate, Do nothing or a
-  command); low battery warning and level; critical level and action.
+  command; nothing happens while another monitor is connected); low battery warning and level; critical level and action.
 - **Display**: one card per monitor: resolution, refresh rate, scale, applied to `monitors.lua` with a dated backup
   and a 15 s Keep or Revert countdown; brightness and contrast over DDC/CI with a setup guide when the bus is not reachable.
   Advanced: input source, colour preset, rotation, adaptive sync, 10-bit colour, HDR with SDR brightness and
@@ -313,7 +313,7 @@ everything else works.
 | Python 3 (optional, but most of Sleepysettings needs it) | The scripts (standard library only): theming, the idle timers, the keybind lists and file checks, default apps, monitor settings. Settings are saved and the bar and lock run without it |
 | matugen, ImageMagick (`magick`), awww or swww (optional) | Theming from the wallpaper, the wallpaper picker and Shuffle colours |
 | hypridle (optional) | Idle dim, lock and sleep timers |
-| PipeWire with WirePlumber (`wpctl`) (optional) | The audio pill and panels, and the microphone, camera and screen-share indicators |
+| PipeWire with WirePlumber (`wpctl`), pipewire-audio and pipewire-pulse (optional) | The audio pill and panels, and the microphone, camera and screen-share indicators |
 | PipeWire's `pw-play` (pipewire-audio) (optional) | The sound of urgent notifications |
 | NetworkManager (optional) | The network widget and the Wi-Fi tile |
 | BlueZ (optional) | The Bluetooth tile and widget |
@@ -327,7 +327,7 @@ everything else works.
 | xdg-utils (optional) | Default apps and opening links |
 | glib2 (`gsettings`), fontconfig (`fc-list`) (optional) | Icon theme, interface font and light or dark for GTK apps |
 | libnotify (`notify-send`) (optional) | Test notifications and battery warnings |
-| uwsm (optional) | Log out from the session menu, and [autostart](#autostart) in systemd units of their own |
+| uwsm (optional) | [Autostart](#autostart) of programs in systemd units of their own |
 | walker with its elephant service (optional) | The clipboard button (walker's clipboard mode; hidden without walker) |
 | khal (optional) | The calendar popup and the Calendar tool (hidden without it) |
 | pwvucontrol, hyprpicker (optional) | The Audio mixer tool, and the Colour picker tool once switched on |
@@ -595,7 +595,8 @@ an AUR helper, after its summary. The full list of what it reads, runs and write
 
 ### Continuous integration
 
-The workflows do not run tests at the moment.
+Each pull request is tested: `checks.yml` runs the linter and every test in `tests/`, and repeats the tests that the
+pull request changes 40 times. `scan.yml` looks for signs of a malicious change without running any of it.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
 the repository's **Security** tab (**Report a vulnerability**), as described in [SECURITY.md](SECURITY.md).

@@ -37,12 +37,18 @@ WORKFLOW = {
     "an image that is not pinned to a digest": re.compile(KEY + r"(?:image[\"']?\s*:|container[\"']?\s*:(?!\s*(?:[{#]|$)))\s*"
                                                           r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?:\S|$)"),
     "a workflow with the rights of the repository": re.compile(r"\bpull_request_target\b|\bworkflow_run\b"),
-    "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*[\"']?write\b"),
-    "text from outside inside a command": re.compile(r"\$\{\{[^}]*github\.(?:head_ref|event\.(?:issue|pull_request|comment|"
-                                                    r"review|head_commit)[\w.]*\.(?:title|body|ref|label|message|name))"),
+    # the value may stand on a line of its own
+    "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*[\"']?write\b|"
+                                                        r"^\s*[\"']?write(?:-all)?[\"']?\s*(?:#.*)?$"),
+    # everything of the event, but for the numbers and ids that nobody can write a text into; the other ways to
+    # reach it are by index and as a whole
+    "text from outside inside a command": re.compile(
+        r"\$\{\{(?!\s*github\.event\.(?:action|(?:pull_request|issue)\.number|pull_request\.(?:head|base)\.sha|"
+        r"repository\.default_branch)\s*\}\})(?:(?!\}\}).)*\bgithub\s*(?:\.\s*(?:head_ref|event)\b|\[|\))", re.I),
+    "an expression over several lines": re.compile(r"\$\{\{(?!.*\}\})"),
 }
 MAGIC = {"png": rb"\x89PNG\r\n\x1a\n", "jpg": rb"\xff\xd8\xff", "jpeg": rb"\xff\xd8\xff", "gif": rb"GIF8[79]a",
-         "webp": rb"RIFF.{4}WEBP", "ttf": rb"\x00\x01\x00\x00|true", "otf": rb"OTTO"}
+         "webp": rb"RIFF.{4}WEBP", "ttf": rb"\x00\x01\x00\x00", "otf": rb"OTTO"}
 SENSITIVE = {
     "runs in CI": re.compile(r"^\.github/"),
     "the installer": re.compile(r"^(install\.sh|tools/install\.py)$"),
@@ -107,10 +113,15 @@ def scan(base, head):
         if ext in MAGIC:
             if not re.match(MAGIC[ext], data, re.S):
                 findings.append((path, 0, f"not a real .{ext} file"))
-            continue
+                continue
         try:
             data.decode("utf-8")
+            # a script can start like a picture: what is text all through is read as text
+            if ext in MAGIC and b"\0" in data:
+                continue
         except UnicodeDecodeError:
+            if ext in MAGIC:
+                continue
             findings.append((path, 0, "a binary file, which nobody can review"))
             continue
         workflow = path.startswith(".github/") and ext in ("yml", "yaml")

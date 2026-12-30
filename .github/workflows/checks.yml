@@ -58,6 +58,7 @@ jobs:
       - name: Changed tests, 40 times each
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: |
-          changed=$(git diff --name-only --diff-filter=d HEAD^1 HEAD -- tests)
-          mapfile -t files <<<"$changed"
+          # -z: without it git writes a name such as größe.py in another way; a file, so a failure of git is seen
+          git diff -z --name-only --diff-filter=d HEAD^1 HEAD -- tests >"$RUNNER_TEMP/changed"
+          mapfile -d '' -t files <"$RUNNER_TEMP/changed"
           HOME=/var/lib/ci SOCKET_TEST_DIR=/var/lib/ci setpriv --reuid=ci --regid=ci --clear-groups tests/run.sh --repeat 40 "${files[@]}"

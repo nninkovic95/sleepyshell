@@ -46,6 +46,8 @@ SAME = {
     "a value that is missing": "[idle]\nidleLock =\n",
     "a string that is not closed": 'x = "a\ny = 1\n',
     "a number that starts with a zero": "x = 012\n",
+    "a number that starts with a zero and a line": "x = 0_5\n",
+    "a negative number that starts with a zero and a line": "x = -0_5.5\n",
     "half a surrogate pair": 'x = "\\ud800"\n',
     "two keys on a line": "x = 1 y = 2\n",
     "a very long key": "k" * 300 + " = 1\n",

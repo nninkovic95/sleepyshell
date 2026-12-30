@@ -41,6 +41,31 @@ class Workflows(unittest.TestCase):
             return subprocess.run(["bash", "-euo", "pipefail", "-c", script], capture_output=True, text=True,
                                   env={**os.environ, "RUNNER_TEMP": tmp}, check=True, timeout=60).stdout
 
+    def test_a_changed_test_of_any_name_is_repeated(self):
+        step = (WORKFLOWS / "checks.yml").read_text().split("- name: Changed tests, 40 times each\n", 1)[1]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, bin_ = Path(tmp, "repo"), Path(tmp, "bin")
+            (repo / "tests").mkdir(parents=True)
+            bin_.mkdir()
+            # in place of the other user: only what tests/run.sh would get
+            (bin_ / "setpriv").write_text('#!/bin/bash\nwhile [ "$1" != tests/run.sh ]; do shift; done\nprintf "%s\\n" "$@"\n')
+            (bin_ / "setpriv").chmod(0o755)
+            env = {"PATH": f"{bin_}:{os.environ['PATH']}", "HOME": tmp, "RUNNER_TEMP": tmp, "GIT_CONFIG_NOSYSTEM": "1"}
+
+            def run(*command):
+                return subprocess.run(command, cwd=repo, env=env, check=True, capture_output=True, text=True, timeout=30).stdout
+
+            commit = ("git", "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "x")
+            run("git", "init", "-q")
+            run(*commit)
+            for name in ("plain.py", "größe.py", "two words.py"):
+                (repo / "tests" / name).write_text("")
+            run("git", "add", "-A")
+            run(*commit)
+            self.assertEqual(sorted(run("bash", "-e", "-c", script).splitlines()),
+                             sorted(["tests/run.sh", "--repeat", "40", "tests/größe.py", "tests/plain.py", "tests/two words.py"]))
+
     def test_refused_run_says_why_on_one_line_without_the_token(self):
         out = self.why([{"type": "result", "subtype": "success", "total_cost_usd": 0,
                          "result": "API Error: 401 sk-ant-oat01-AbC_def\n::error::x"}])

@@ -162,7 +162,7 @@ TabPage {
                     ChoiceRow {
                         label: "When lid closes"
                         key: "lidAc"
-                        info: "What closing the lid does while plugged in. The shell takes over the lid switch from logind, so this replaces its setting."
+                        info: "What closing the lid does while plugged in. Nothing happens as long as another monitor is connected. The shell takes over the lid switch from logind, so this replaces its setting."
                         error: tab.lidError
                         tags: "laptop sleep suspend hibernate lock (plugged in)"
                         options: tab.lidOptions
@@ -185,7 +185,7 @@ TabPage {
                     ChoiceRow {
                         label: "When lid closes"
                         key: "lidBat"
-                        info: "What closing the lid does on battery."
+                        info: "What closing the lid does on battery. Nothing happens as long as another monitor is connected."
                         error: tab.lidError
                         tags: "laptop sleep suspend hibernate lock (on battery)"
                         options: tab.lidOptions

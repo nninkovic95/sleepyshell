@@ -30,8 +30,11 @@ def limit():
 def parse(folder, name, text):
     path = Path(folder) / name
     path.write_text(text, encoding="utf-8")
-    run = subprocess.run([sys.executable, "-I", str(SCRIPT), "parse-binds", str(path)], capture_output=True, text=True,
-                         timeout=60, preexec_fn=limit)
+    try:
+        run = subprocess.run([sys.executable, "-I", str(SCRIPT), "parse-binds", str(path)], capture_output=True, text=True,
+                             timeout=30, preexec_fn=limit)
+    except subprocess.TimeoutExpired:
+        return None
     return json.loads(run.stdout) if run.returncode == 0 else None
 
 
@@ -49,6 +52,15 @@ def main():
         got = parse(folder, "long.conf", "$a = " + "x" * 1000 + "\nbind = SUPER, T, exec, " + "$a" * 8 + "\nbind = SUPER, Y, exec, kitty\n")
         check(got is not None and [b["run"] for b in got["binds"]] == ["kitty"] and "too long" in got["errors"][0]["reason"],
               "a line past 8000 characters is refused")
+
+        # each line goes on to the end of the file, so each one was read to there: over 4 minutes for a file of 128 KB
+        good = 'hl.bind("SUPER + T", hl.dsp.exec_cmd("kitty"))\n'
+        got = parse(folder, "joined.lua", good + "hl.bind(1) and\n" * 8000)
+        check(got is not None and [b["run"] for b in got["binds"]] == ["kitty"], "keybinds that never end are read in seconds")
+        check(got is not None and "rest of the file" in got["errors"][-1]["reason"], "and the last message says what was not read")
+        got = parse(folder, "mistakes.lua", 'hl.bind("SUPER + T",\n' * 200 + good)
+        check(got is not None and [b["run"] for b in got["binds"]] == ["kitty"] and len(got["errors"]) == 200,
+              "a file with 200 mistakes is read to the end")
 
     with tempfile.TemporaryDirectory() as folder:
         # right-to-left override, isolate, zero width space, byte order mark, line separator, a C1 control; then what looks
