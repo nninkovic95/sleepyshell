@@ -28,7 +28,7 @@ class Workflows(unittest.TestCase):
 
     def test_a_changed_test_of_any_name_is_repeated(self):
         step = (WORKFLOWS / "checks.yml").read_text().split("- name: Changed tests, 40 times each\n", 1)[1]
-        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        script = textwrap.dedent(re.split(r"(?m)^ {6}\S", step.split("        run: |\n", 1)[1])[0])
         with tempfile.TemporaryDirectory() as tmp:
             repo, bin_ = Path(tmp, "repo"), Path(tmp, "bin")
             (repo / "tests").mkdir(parents=True)

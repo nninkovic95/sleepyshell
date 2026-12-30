@@ -5,6 +5,7 @@ Runs a copy of tests/run.sh over three made-up tests in a throwaway folder.
 
     python3 tests/run_names.py
 """
+import os
 import shutil
 import subprocess
 import tempfile
@@ -64,14 +65,24 @@ class Names(unittest.TestCase):
 
     def test_repeat_takes_short_names(self):
         out = self.check(["--repeat", "2", "save_failure", "toast_slots"], [])
-        self.assertIn("tests/save_failure.py: 0 of 2 runs failed", out)
-        self.assertIn("tests/tst_toast_slots.qml: 0 of 2 runs failed", out)
+        self.assertRegex(out, r"(?m)^✓ tests/save_failure.py +0 of 2 runs failed$")
+        self.assertRegex(out, r"(?m)^✓ tests/tst_toast_slots.qml +0 of 2 runs failed$")
+
+    def test_every_test_has_its_own_line_and_a_row_in_the_table(self):
+        (self.tests / "other.py").write_text("raise SystemExit(1)\n")
+        table = self.tests / "table.md"
+        done = subprocess.run(["bash", str(self.tests / "run.sh")], capture_output=True, text=True, timeout=60,
+                              env=os.environ | {"TEST_REPORT": str(table)})
+        self.assertEqual(done.returncode, 1, done.stdout)
+        for mark, name in (("✓", "save_failure.py"), ("✗", "other.py"), ("✓", "tst_toast_slots.qml")):
+            self.assertRegex(done.stdout, rf"(?m)^{mark} tests/{name} +\d+\.\d s$")
+            self.assertRegex(table.read_text(), rf"(?m)^\| {mark} \| `tests/{name}` \| \d+\.\d s \|$")
 
     def test_repeat_leaves_out_paths_that_are_no_test(self):
         # what checks.yml hands over: every changed file below tests/
         out = self.check(["--repeat", "2", "tests/save_failure.qml", "tests/_module.py", "tests/README.md",
                           "tests/gone.py", "tests/gone.qml"], [])
-        self.assertIn("tests/save_failure.py: 0 of 2 runs failed", out)
+        self.assertRegex(out, r"(?m)^✓ tests/save_failure.py +0 of 2 runs failed$")
         self.assertEqual(out.count("runs failed"), 1, out)
 
 

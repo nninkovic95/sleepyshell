@@ -12,6 +12,8 @@
 # depends on timing passes most of the time. It leaves out paths that are no test, because checks.yml hands it every
 # file below tests/ that a pull request changes.
 # Without a name it runs all of them, one per processor and at most 6 at once, also after a failure, and exits 1 when one failed or when a kind of test is missing.
+# Each test gets a line with its result and time as soon as it ends. TEST_REPORT names a file that gets the same as a table
+# (Markdown): checks.yml shows it on the page of the run.
 # Not as root: some tests take rights away from a folder, which does not stop root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,6 +29,22 @@ one() {
         *.qml) QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input "$1" ;;
         *) python3 -I "$1" ;;
     esac
+}
+
+# one line on the screen and one in the table: result, test, note. A name is quoted: a new line in it could give GitHub a command
+say() {
+    local name mark=✓ colour=32
+    printf -v name '%q' "$2"
+    [[ $1 == passed ]] || { mark=✗ colour=31; }
+    if [[ -t 1 || -n ${GITHUB_ACTIONS:-} ]]; then
+        printf '\e[%sm%s\e[0m %-44s %s\n' "$colour" "$mark" "$name" "$3"
+    else
+        printf '%s %-44s %s\n' "$mark" "$name" "$3"
+    fi
+    [[ -z ${TEST_REPORT:-} ]] || printf '| %s | %s | %s |\n' "$mark" "\`${name//[|\`]/_}\`" "$3" >>"$TEST_REPORT"
+}
+heading() {
+    [[ -z ${TEST_REPORT:-} ]] || printf '\n### %s\n\n| | Test | |\n|---|---|---|\n' "$1" >>"$TEST_REPORT"
 }
 
 # the test file a path or a short name means; nothing when it fits none
@@ -67,6 +85,7 @@ if ((times)); then
     logs=$(mktemp -d)
     trap 'rm -rf -- "$logs"' EXIT
     bad=0
+    ((${#named[@]} == 0)) || heading "Changed tests, $times times each"
     for t in "${named[@]}"; do
         rm -f -- "${logs:?}"/*
         for ((i = 1; i <= times; i++)); do
@@ -75,7 +94,8 @@ if ((times)); then
         done
         wait
         lost=("$logs"/*.failed)
-        echo "$t: ${#lost[@]} of $times runs failed"
+        if ((${#lost[@]})); then result=failed; else result=passed; fi
+        say "$result" "$t" "${#lost[@]} of $times runs failed"
         if ((${#lost[@]})); then
             bad=1
             echo "--- the first failed run ---"
@@ -106,18 +126,31 @@ most=$(nproc)
 logs=$(mktemp -d)
 trap 'rm -rf -- "$logs"' EXIT
 tests=("${qml[@]}" "${py[@]}")
+heading "All tests"
 for t in "${tests[@]}"; do
     while (($(jobs -rp | wc -l) >= most)); do wait -n || true; done
-    { one "$t" >"$logs/${t##*/}.log" 2>&1 && : >"$logs/${t##*/}.passed"; } &
+    {
+        began=${EPOCHREALTIME/[.,]/}
+        result=failed
+        if one "$t" >"$logs/${t##*/}.log" 2>&1; then
+            : >"$logs/${t##*/}.passed"
+            result=passed
+        fi
+        ms=$(((${EPOCHREALTIME/[.,]/} - began) / 1000))
+        say "$result" "$t" "$((ms / 1000)).$((ms % 1000 / 100)) s"
+    } &
 done
 wait
 
 # a test passed only when it said so: one that was killed has no .passed file
 failed=()
 for t in "${tests[@]}"; do
-    printf '\n== %s\n' "$t"
+    # on GitHub the log of a test that passed is folded away, that of a failed one is open
+    fold=${GITHUB_ACTIONS:+::group::}
+    [[ -f $logs/${t##*/}.passed ]] || { failed+=("$t"); fold=; }
+    printf '\n%s== %q\n' "$fold" "$t"
     cat -- "$logs/${t##*/}.log"
-    [[ -f $logs/${t##*/}.passed ]] || failed+=("$t")
+    [[ -z $fold ]] || echo "::endgroup::"
 done
 
 echo
