@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Io
 import qs.services
 import qs.sleepybar.widgets.clock
-import qs.sleepybar.popups.keyboard
 import qs.sleepybar.popups.wallpaper
 
 // The harness of tests/theme_run_bar.py, which copies it as shell.qml into a throwaway shell folder. Each step starts
@@ -20,7 +19,7 @@ ShellRoot {
         () => centre.theme(["--palette"]),
         () => picker.pick("/tmp/a b.png"),
         () => picker.shuffle(),
-        () => osk.fnAction("p"),
+        () => centre.theme(["--palette"]),
         () => timer.tick(),
         () => timer.tick(),
         () => timer.tick(),
@@ -32,7 +31,7 @@ ShellRoot {
         () => picker.pick("/tmp/a.png"),
         () => {
             picker.pick("/tmp/a.png");
-            osk.fnAction("r");
+            centre.theme([]);
         }
     ]
 
@@ -86,10 +85,6 @@ ShellRoot {
     }
     WallpaperPicker {
         id: picker
-        bar: bar
-    }
-    OskPanel {
-        id: osk
         bar: bar
     }
     WallpaperTimer {

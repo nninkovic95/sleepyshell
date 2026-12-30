@@ -74,8 +74,7 @@ no keys.
   - a tools grid: Keybinds (the keybinds window), Wallpapers (the picker), Calendar, Audio mixer, Shuffle
     colours, Sleepysettings, and a Colour picker (hyprpicker), Shuffle wallpaper (SUPER + SHIFT + W does the
     same) and Keyboard (a floating tenkeyless on-screen keyboard that types into the focused window through
-    wtype, for when the real keyboard fails: drag it anywhere, pick one of three sizes, or minimise it to a small
-    round button) that are off until you switch them on in the Centre island tab and drag them into place, plus your
+    wtype, for when the real keyboard fails: drag it anywhere) that are off until you switch them on in the Centre island tab and drag them into place, plus your
     own tools (an installed app, a command with or without a terminal, or a link), each with a label and a
     Material icon picked by name. A tool whose program is missing is greyed with the reason;
   - output and input audio panels (mute, slider, a list of the real devices, without virtual ones such as Easy

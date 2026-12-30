@@ -90,10 +90,8 @@
 125 unqualified sleepybar/popups/calendar/CalendarView.qml
 1 uncreatable-type sleepybar/popups/inputshow/InputShowOverlay.qml
 20 unqualified sleepybar/popups/inputshow/InputShowOverlay.qml
-10 required sleepybar/popups/keyboard/OskPanel.qml
 1 uncreatable-type sleepybar/popups/keyboard/OskPanel.qml
-203 unqualified sleepybar/popups/keyboard/OskPanel.qml
-1 unused-imports sleepybar/popups/keyboard/OskPanel.qml
+47 unqualified sleepybar/popups/keyboard/OskPanel.qml
 1 uncreatable-type sleepybar/popups/osd/DimOverlay.qml
 2 missing-property sleepybar/popups/osd/Osd.qml
 1 uncreatable-type sleepybar/popups/osd/Osd.qml
