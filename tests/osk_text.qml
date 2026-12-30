@@ -23,7 +23,6 @@ ShellRoot {
         Osk.text("-", []);
         Osk.text(" ", []);
         Osk.text("c", ["ctrl"]);
-        Osk.key("KP_7", []);
         Osk.key("Return", []);
         Osk.hold("Menu", true);
         Osk.hold("Menu", false);

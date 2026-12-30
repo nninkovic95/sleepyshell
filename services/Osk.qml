@@ -21,9 +21,6 @@ Singleton {
         root.send(["-"], mods, ch);   // "-": wtype reads the text from its input
     }
     function key(name, mods) {
-        // a digit of the number pad is a typed character too; with a modifier it is a shortcut, which needs the key itself
-        if (/^KP_[0-9]$/.test(name) && (mods ?? []).length === 0)
-            return root.text(name.slice(3), mods);
         root.send(["-k", name], mods);
     }
     // a key held and let go as two presses (push-to-talk on Menu): -P presses it, -p lets it go
@@ -31,12 +28,18 @@ Singleton {
         root.send([down ? "-P" : "-p", name], []);
     }
 
+    // forgets what still waits, so it is not typed into another window later; a held key is still let go
+    function drop() {
+        root.queue = root.queue.filter(press => ["-P", "-p"].includes(press.command[1]));
+    }
+
     function send(args, mods, typed) {
         const m = mods ?? [];
         const down = m.reduce((a, x) => a.concat(["-M", x]), []);
         const up = m.reduce((a, x) => a.concat(["-m", x]), []);
-        // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever
-        if (root.queue.length >= 64)
+        // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever.
+        // Never the release of a held key: it would stay down.
+        if (root.queue.length >= 64 && args[0] !== "-p")
             return;
         root.queue = root.queue.concat([{ command: ["wtype"].concat(down, args, up), typed: typed ?? "" }]);
         if (!proc.running)
