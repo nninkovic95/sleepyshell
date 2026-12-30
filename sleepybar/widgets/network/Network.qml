@@ -47,8 +47,6 @@ BarButton {
         fixedWidth: 320
         anchorItem: root
         bar: root.bar
-        // the password field needs keys, which a layer surface only gets when it asks for them
-        wantsKeyboard: wifi.typing
 
         RowLayout {
             Layout.fillWidth: true

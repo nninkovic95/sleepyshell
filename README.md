@@ -39,6 +39,10 @@ side island widens so a widget's dropdown hangs flush under it ("Extend"), or th
 ("Float"). How fast they open, how the motion eases, the centre island's stepped outline and the islands'
 padding are settings.
 
+By keyboard: Escape closes an open dropdown and the control centre, Tab moves through the control centre's tiles and
+tools, and arrows walk the notification list (Enter opens one, Delete dismisses it). A panel opened by hovering takes
+no keys.
+
 <details>
 <summary><b>Left island: workspaces</b></summary>
 

@@ -7,10 +7,12 @@ import qs.components
 import qs.services
 
 // One notification, used by the dropdown and by the toasts. The whole card activates it (the
-// app's "default" action, then dismiss); other actions are buttons, the x dismisses.
+// app's "default" action, then dismiss); other actions are buttons, the x dismisses. The dropdown's list marks the
+// card it walked to with the keyboard (`picked`).
 Item {
     id: root
     required property var notif
+    property bool picked: false
     // critical, or from an app on the urgent list (Notifs.isUrgent): as the Urgent look setting says, a
     // red edge, a red-tinted card (reads apart at a glance) and an "Urgent" chip (says why in words)
     readonly property bool urgent: Notifs.isUrgent(notif)
@@ -140,6 +142,11 @@ Item {
                 radius: width / 2
                 color: Theme.urgent
             }
+
+            FocusMark {
+                visible: root.picked
+                radius: root.radius
+            }
         }
     }
 
@@ -149,16 +156,19 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            const shot = root.shotPath !== "" && Deps.has("wl-copy");
-            Notifs.activate(root.notif);
-            if (!shot) {
-                root.activated();
-                return;
-            }
-            root.copied = true;
-            copiedTimer.restart();
+        onClicked: root.activate()
+    }
+
+    // what a click on the card does
+    function activate() {
+        const shot = root.shotPath !== "" && Deps.has("wl-copy");
+        Notifs.activate(root.notif);
+        if (!shot) {
+            root.activated();
+            return;
         }
+        root.copied = true;
+        copiedTimer.restart();
     }
 
     Timer {
