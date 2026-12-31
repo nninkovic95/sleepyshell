@@ -32,13 +32,24 @@ ShellRoot {
             console.log("OSKPANEL FAIL " + what);
     }
 
+    function part(key, name) {
+        return t.all(key, []).find(i => i.objectName === name);
+    }
+    // the signs in the corners of these keys, as one text
+    function corners() {
+        return ["a", "1", "/", "tab", "space", "esc"].map(n => t.part(t.keys().find(k => k.objectName === "osk-key-" + n), "osk-other").text || ".").join("");
+    }
+
     function measure(state) {
         const keys = t.keys();
-        t.check(keys.length === 85, state + ": " + keys.length + " keys");
+        t.check(keys.length === 66, state + ": " + keys.length + " keys");
         for (const key of keys) {
             for (const i of t.all(key, []).filter(i => i.contentWidth !== undefined))
                 t.check(i.contentWidth <= i.width + 0.5 && i.contentHeight <= key.height,
                     state + ": " + key.objectName.slice(8) + " \"" + i.text + "\" is larger than its key");
+            const label = t.part(key, "osk-label"), corner = t.part(key, "osk-other");
+            t.check(corner.text === "" || label.x + (label.width + label.contentWidth) / 2 <= corner.x + 1,
+                state + ": " + corner.text + " lies on " + label.text);
         }
         console.log("OSKPANEL " + state + ": measured, font " + Theme.fontSize);
     }
@@ -60,11 +71,16 @@ ShellRoot {
         for (const width of [1920, 1080]) {
             osk.width = width;
             for (const shift of [false, true]) {
-                osk.mods = shift ? ["shift"] : [];
+                osk.shifted = shift;
                 t.measure("width " + width + (shift ? " with Shift" : ""));
             }
         }
-        osk.mods = [];
+        t.check(t.corners() === "......", "with Shift on a right click types nothing else: " + t.corners());
+        osk.shifted = false;
+        t.check(t.corners() === "A!?...", "the corners show what a right click types: " + t.corners());
+        osk.caps = true;
+        t.check(t.corners() === "a!?...", "the corners follow Caps: " + t.corners());
+        osk.caps = false;
 
         // dragged into the corner of a large screen that then gets smaller
         const drag = t.all(osk, []).find(i => i.objectName === "osk-drag"), kb = drag.parent;
@@ -85,14 +101,11 @@ ShellRoot {
         t.click("caps");
         t.click("a");
         t.click("caps");
-        t.click("ctrl");
-        t.click("c");
-        t.click("ctrl");
         t.click("shift");
         t.click("tab");
+        t.click("left", true);
         t.click("shift");
         t.click("shift");   // a second click lets go
-        t.click("F5");
         t.click("space");
         t.click("backspace");
         t.click("menu");
@@ -109,14 +122,28 @@ ShellRoot {
             t.click("x");
             for (let i = 0; i < 80; i++)
                 t.click("y");
-            t.click("alt");
+            t.click("shift");
             t.click("caps");
             t.click("close");
-            t.check(!osk.open && !Osk.shown && osk.mods.length === 0 && !osk.caps, "Close leaves something on");
-            // a queue that is full still takes the release
+            t.check(!osk.open && !Osk.shown && !osk.shifted && !osk.caps, "Close leaves something on");
+            // a Menu that still waits is forgotten, with its release
+            Osk.hold("Menu", true);
+            Osk.drop();
+            Osk.hold("Menu", false);
+            menu.running = true;
+        }
+    }
+
+    // a queue that is full still takes the release of a Menu that is down
+    Timer {
+        id: menu
+        interval: 20
+        repeat: true
+        onTriggered: if (!Osk.busy) {
+            running = false;
             Osk.hold("Menu", true);
             for (let i = 0; i < 80; i++)
-                Osk.text("z", []);
+                Osk.text("z");
             Osk.hold("Menu", false);
             Osk.drop();
             ended.running = true;

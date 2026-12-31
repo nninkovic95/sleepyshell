@@ -73,7 +73,7 @@ hovering takes no keys.
     that survives a reload), Power profile (cycles power-saver, balanced, performance) and Night light;
   - a tools grid: Keybinds (the keybinds window), Wallpapers (the picker), Calendar, Audio mixer, Shuffle
     colours, Sleepysettings, and a Colour picker (hyprpicker), Shuffle wallpaper (SUPER + SHIFT + W does the
-    same) and Keyboard (a floating tenkeyless on-screen keyboard that types into the focused window through
+    same) and Keyboard (a floating on-screen keyboard for writing, without Ctrl, Alt, Super and F keys, that types into the focused window through
     wtype, for when the real keyboard fails: drag it anywhere) that are off until you switch them on in the Centre island tab and drag them into place, plus your
     own tools (an installed app, a command with or without a terminal, or a link), each with a label and a
     Material icon picked by name. A tool whose program is missing is greyed with the reason;
@@ -335,7 +335,7 @@ everything else works.
 | walker with its elephant service (optional) | The clipboard button (walker's clipboard mode; hidden without walker) |
 | khal (optional) | The calendar popup and the Calendar tool (hidden without it) |
 | pwvucontrol, hyprpicker (optional) | The Audio mixer tool, and the Colour picker tool once switched on |
-| wtype (optional) | The on-screen keyboard (the Keyboard tool, once switched on) |
+| wtype, bubblewrap (`bwrap`) (optional) | The on-screen keyboard (the Keyboard tool, once switched on): it types through wtype, in a sandbox. It types nothing without both, and says which one is missing. wtype must be installed under `/usr`, and the kernel must allow user namespaces |
 | A terminal, file manager, editor and browser (optional) | Your own choice, set in the Apps tab (the installer offers kitty, the tab's default terminal); the file manager (a terminal one such as Yazi works) opens Show in folder for screenshots. A missing one is reported, never assumed |
 
 ## Install

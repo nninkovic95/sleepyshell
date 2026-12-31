@@ -7,7 +7,8 @@ import qs.components
 import qs.services
 
 // The on-screen keyboard for the desktop, opened from the control centre's Keyboard tool (or
-// `qs ipc call sleepybar toggle keyboard`), for using the desktop with the pointer alone: a US keyboard without a numpad.
+// `qs ipc call sleepybar toggle keyboard`), for using the desktop with the pointer alone: a US keyboard for writing,
+// without a numpad, F keys, Ctrl, Alt or Super.
 // It floats and never takes keyboard focus, so a click on a key leaves the focus on the window being typed into, and the
 // key reaches it through Osk (wtype). A drag between the keys moves it. The lock has its own keyboard
 // (sleepylock/LockKeyboard.qml): the Shell must not import the lock's files.
@@ -17,44 +18,40 @@ PanelWindow {
     readonly property string name: "keyboard"
     property bool open: false
 
-    // the modifiers that are on: each acts on the next key only (a second click lets go). They are never held down for
-    // real: Hyprland then takes every click on the keyboard as Super+click, and the keyboard is stuck.
-    property var mods: []
-    readonly property bool shifted: mods.includes("shift")
+    // Shift acts on the next key only (a second click lets go). It is never held down for real: every
+    // click would then be a Shift+click.
+    property bool shifted: false
     // stays until clicked again
     property bool caps: false
 
     // one key's width and height; smaller on a screen that is too narrow for it. With its gap a multiple of 4, as the
     // widths below go in quarters: every row then ends on the same pixel.
     readonly property int unit: 4 * Math.max(8, Math.min(17, Math.floor((width - 2 * Theme.panelPad + Theme.gap) / columns / 4))) - Theme.gap
-    readonly property real columns: 18.5
+    readonly property real columns: 19.5
 
     // [name, units]; a name that is one character types it, with its shifted sign in `shiftOf`; "" is a gap
     readonly property var layout: [
-        [["esc", 1], ["", 1], ["F1", 1], ["F2", 1], ["F3", 1], ["F4", 1], ["", 0.5], ["F5", 1], ["F6", 1], ["F7", 1], ["F8", 1],
-            ["", 0.5], ["F9", 1], ["F10", 1], ["F11", 1], ["F12", 1], ["", 0.5], ["print", 1], ["", 1], ["close", 1]],
-        [["`", 1], ["1", 1], ["2", 1], ["3", 1], ["4", 1], ["5", 1], ["6", 1], ["7", 1], ["8", 1], ["9", 1], ["0", 1], ["-", 1],
-            ["=", 1], ["backspace", 2], ["", 0.5], ["insert", 1], ["home", 1], ["pgup", 1]],
-        [["tab", 1.5], ["q", 1], ["w", 1], ["e", 1], ["r", 1], ["t", 1], ["y", 1], ["u", 1], ["i", 1], ["o", 1], ["p", 1],
-            ["[", 1], ["]", 1], ["\\", 1.5], ["", 0.5], ["delete", 1], ["end", 1], ["pgdn", 1]],
-        [["caps", 1.75], ["a", 1], ["s", 1], ["d", 1], ["f", 1], ["g", 1], ["h", 1], ["j", 1], ["k", 1], ["l", 1], [";", 1],
-            ["'", 1], ["enter", 2.25]],
-        [["shift", 2.25], ["z", 1], ["x", 1], ["c", 1], ["v", 1], ["b", 1], ["n", 1], ["m", 1], [",", 1], [".", 1], ["/", 1],
-            ["shift", 2.75], ["", 1.5], ["up", 1]],
-        [["ctrl", 1.25], ["logo", 1.25], ["alt", 1.25], ["space", 7.5], ["alt", 1.25], ["menu", 1.25], ["ctrl", 1.25], ["", 0.5],
-            ["left", 1], ["down", 1], ["right", 1]]
+        [["esc", 1], ["`", 1], ["1", 1], ["2", 1], ["3", 1], ["4", 1], ["5", 1], ["6", 1], ["7", 1], ["8", 1], ["9", 1], ["0", 1],
+            ["-", 1], ["=", 1], ["backspace", 2], ["", 0.5], ["home", 1], ["pgup", 1], ["close", 1]],
+        [["tab", 2], ["q", 1], ["w", 1], ["e", 1], ["r", 1], ["t", 1], ["y", 1], ["u", 1], ["i", 1], ["o", 1], ["p", 1],
+            ["[", 1], ["]", 1], ["\\", 2], ["", 0.5], ["end", 1], ["pgdn", 1], ["delete", 1]],
+        [["caps", 2.25], ["a", 1], ["s", 1], ["d", 1], ["f", 1], ["g", 1], ["h", 1], ["j", 1], ["k", 1], ["l", 1], [";", 1],
+            ["'", 1], ["enter", 2.75]],
+        [["shift", 2.75], ["z", 1], ["x", 1], ["c", 1], ["v", 1], ["b", 1], ["n", 1], ["m", 1], [",", 1], [".", 1], ["/", 1],
+            ["shift", 3.25], ["", 1.5], ["up", 1]],
+        [["", 2.75], ["space", 10], ["menu", 2], ["", 1.75], ["left", 1], ["down", 1], ["right", 1]]
     ]
     readonly property var shiftOf: ({
             "`": "~", "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
             "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|", ";": ":", "'": "\"", ",": "<", ".": ">", "/": "?"
         })
-    // the other keys: [label, XKB name]; an F key is both by its own name
+    // the other keys: [label, XKB name]
     readonly property var named: ({
-            esc: ["Esc", "Escape"], tab: ["Tab", "Tab"], enter: ["Enter", "Return"], space: [""], print: ["Print", "Print"],
-            insert: ["Ins", "Insert"], delete: ["Del", "Delete"], home: ["Home", "Home"], end: ["End", "End"],
+            esc: ["Esc", "Escape"], tab: ["Tab", "Tab"], enter: ["Enter", "Return"], space: [""],
+            delete: ["Del", "Delete"], home: ["Home", "Home"], end: ["End", "End"],
             pgup: ["PgUp", "Page_Up"], pgdn: ["PgDn", "Page_Down"], backspace: ["", "BackSpace"],
             left: ["", "Left"], up: ["", "Up"], down: ["", "Down"], right: ["", "Right"],
-            caps: ["Caps"], shift: ["Shift"], ctrl: ["Ctrl"], alt: ["Alt"], logo: ["Super"]
+            caps: ["Caps"], shift: ["Shift"]
         })
     // md-backspace_outline, arrow_left, arrow_up, arrow_down, arrow_right, menu, close
     readonly property var icons: ({
@@ -97,8 +94,13 @@ PanelWindow {
     Component.onDestruction: Popouts.unregister(name, root)
     // a closed keyboard comes back with no modifier and no Caps on
     onOpenChanged: {
+        // also asked here: a keybind opens it past the greyed-out tool
+        if (open && !Osk.usable()) {
+            open = false;
+            return;
+        }
         Osk.shown = open;
-        mods = [];
+        shifted = false;
         caps = false;
         if (!open)
             Osk.drop(); // qmllint disable unqualified
@@ -115,12 +117,18 @@ PanelWindow {
     }
 
     // the character a click types, or the key's name
-    function label(k) {
+    function label(k, withShift) {
+        const shift = withShift || shifted;
         if (k.length !== 1)
             return named[k]?.[0] ?? k;
         if (shiftOf[k])
-            return shifted ? shiftOf[k] : k;
-        return shifted !== caps ? k.toUpperCase() : k;
+            return shift ? shiftOf[k] : k;
+        return shift !== caps ? k.toUpperCase() : k;
+    }
+    // what a right click types, where that is another character than a click types
+    function other(k) {
+        const sign = k.length === 1 ? label(k, true) : "";
+        return sign === label(k) ? "" : sign;
     }
 
     // withShift: a right click, which types the key as Shift and the key would
@@ -129,19 +137,18 @@ PanelWindow {
             open = false;
         } else if (k === "caps") {
             caps = !caps;
-        } else if (["shift", "ctrl", "alt", "logo"].includes(k)) {
-            mods = mods.includes(k) ? mods.filter(m => m !== k) : mods.concat([k]);
+        } else if (k === "shift") {
+            shifted = !shifted;
         } else {
-            if (withShift && !shifted)
-                mods = mods.concat(["shift"]);
-            // a character is already the shifted one
+            if (withShift)
+                shifted = true;
             if (k.length === 1)
-                Osk.text(label(k), mods.filter(m => m !== "shift"));
+                Osk.text(label(k));
             else if (k === "space")
-                Osk.text(" ", mods); // qmllint disable unqualified
+                Osk.text(" "); // qmllint disable unqualified
             else
-                Osk.key(named[k]?.[1] ?? k, mods);
-            mods = [];
+                Osk.key(named[k][1], shifted);
+            shifted = false;
         }
     }
 
@@ -203,7 +210,7 @@ PanelWindow {
         property string name
         property real units: 1
         readonly property int cp: root.icons[name] ?? 0
-        readonly property bool on: root.mods.includes(name) || (name === "caps" && root.caps) || area.pressed
+        readonly property bool on: (name === "shift" && root.shifted) || (name === "caps" && root.caps) || area.pressed
         readonly property bool repeats: root.repeating.includes(name)
 
         objectName: name ? "osk-key-" + name : ""
@@ -226,9 +233,29 @@ PanelWindow {
             }
         }
 
+        // what a right click types, small in the corner
         Text {
+            id: corner
+            objectName: "osk-other"
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 2
+            anchors.rightMargin: 5
+            z: face.z
+            textFormat: Text.PlainText
+            text: root.other(key.name)
+            font.family: Theme.font
+            font.pixelSize: Math.round(Theme.fontSize * 0.85)
+            color: key.on ? Theme.accentFg : Theme.fgMuted
+        }
+
+        Text {
+            objectName: "osk-label"
             anchors.fill: parent
             anchors.margins: 4
+            // beside the corner's sign, not under it
+            anchors.rightMargin: corner.text ? 4 + Math.round(corner.font.pixelSize * 0.8) : 4
+            anchors.topMargin: corner.text ? 4 + Math.round(corner.font.pixelSize * 0.4) : 4
             z: face.z   // the Lift raises the face while hovered
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

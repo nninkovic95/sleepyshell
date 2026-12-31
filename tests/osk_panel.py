@@ -15,11 +15,11 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _headless import Shell, script_errors, tagged
-from osk_text import FAKE
+from osk_text import BWRAP, FAKE
 PANEL = "sleepybar/popups/keyboard/OskPanel.qml"
 # what the harness clicks, as wtype gets it
-WANTED = ["-|a|", "-|A|", "-|a|", "-|!|", "-|A|", "-M ctrl - -m ctrl|c|", "-M ctrl -M shift -k Tab -m ctrl -m shift||",
-          "-k F5||", "-| |", "-k BackSpace||", "-P Menu||", "-p Menu||", "-|x|", "-P Menu||", "-p Menu||"]
+WANTED = ["-|a|", "-|A|", "-|a|", "-|!|", "-|A|", "-M shift -k Tab -m shift||",
+          "-M shift -k Left -m shift||", "-| |", "-k BackSpace||", "-P Menu||", "-p Menu||", "-|x|", "-P Menu||", "-p Menu||"]
 
 
 def stand_in(text):
@@ -42,6 +42,7 @@ def main():
             panel.write_text(text)
             (shell.root / "sleepysettings.toml").write_text(f"[bar]\nfontSize = {size}\n")
             shell.stand_in("wtype", FAKE)
+            shell.stand_in("bwrap", BWRAP)
             out = shell.run(env={"SEEN": str(shell.dir / "seen")}, late="OSKPANEL FAIL timed out")
             seen = (shell.dir / "seen").read_text().splitlines() if (shell.dir / "seen").exists() else []
         lines = tagged(out, "OSKPANEL")
