@@ -26,6 +26,9 @@ QtObject {
 
 def main():
     with Shell("dropdown_release.qml", "sleepybar") as shell:
+        # no real check, and no real browser
+        (shell.root / "scripts" / "checkupdates.sh").write_text("#!/bin/sh\nexit 1\n")
+        shell.stand_in("xdg-open", "#!/bin/sh\nexit 0\n")
         components = shell.root / "sleepybar" / "components"
         (components / "StandInGrab.qml").write_text(GRAB)
         dropdown = components / "IslandDropdown.qml"
