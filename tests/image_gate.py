@@ -68,7 +68,7 @@ def lines(attrs, around=""):
 
 
 DASHED = 'stroke="#000" stroke-dasharray="{}"'
-BLURS = '<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 100 + "</filter>"
+BLURS = '<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 3000 + "</filter>"
 
 
 def jpeg(scans, before=b"", after=b"", side=8):
@@ -120,6 +120,12 @@ def script(files, env):
         "filters.svg": svg('<filter id="f"/>' + '<rect filter="url(#f)"/>' * 2000),
         # the steps of one filter, and the dashes of one line: Qt draws every one
         "blurs.svg": svg(BLURS + '<rect filter="url(#f)"/>'), "blurs-style.svg": svg(BLURS + '<rect style="filter:url(#f)"/>'),
+        # far fewer are too much for a large buffer, and so are a few hundred masks of that size
+        # a marker is drawn at each point, and "none" beside it changes nothing
+        "markers.svg": svg('<filter id="f"><feGaussianBlur/></filter><marker id="k"><rect filter="url(#f)"/></marker>'
+                           '<path style="marker-end:none;marker-mid:url(#k)" d="M' + "0 0 1 1 " * 2000 + '"/>'),
+        "blurs-large.svg": svg('<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 200 + '</filter><rect width="30" height="30" filter="url(#f)"/>'),
+        "masks-large.svg": svg(f'<mask id="m"><rect width="75" height="75"/></mask>' + '<rect width="75" height="75" mask="url(#m)"/>' * 400),
         "blurs-sheet.svg": svg("<style>rect{filter:url(#f)}</style>" + BLURS + "<rect/>"),
         "dashes.svg": lines(DASHED.format("0.05")), "dashes-style.svg": lines('style="stroke:red;stroke-dasharray : 0.05px, 3px"'),
         "dashes-sheet.svg": lines("", "<style>path{stroke:red;stroke-dasharray:0.05}</style><g>"),
@@ -231,6 +237,11 @@ def script(files, env):
         "pattern.svg": svg('<pattern id="m" patternUnits="userSpaceOnUse" width="2" height="2"><rect/></pattern><rect width="8" height="8" fill="url(#m)"/>'),
         "filter-line.svg": svg('<filter id="m" x="-.1" width="1.2" y="-12" height="25"><feGaussianBlur/></filter><rect width="8" height=".2" filter="url(#m)"/>'),
         "unbroken.svg": lines('style="stroke-dasharray:none;stroke:red"'),
+        # an icon's own masks and blurs, many of them, in buffers no larger than the picture
+        "masks-icon.svg": svg('<mask id="m"><rect width="8" height="8" fill="#fff"/></mask>' + '<rect width="8" height="8" mask="url(#m)"/>' * 400),
+        "marker-none.svg": svg('<filter id="f"><feGaussianBlur/></filter><path style="filter:url(#f);marker:none" d="M' + "0 0 1 1 " * 200 + '"/>'),
+        "paint-order.svg": svg('<filter id="f"><feGaussianBlur/></filter><path style="paint-order:stroke fill markers;filter:url(#f)" d="M' + "0 0 1 1 " * 200 + '"/>'),
+        "blurs-icon.svg": svg('<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 100 + '</filter><rect width="8" height="8" filter="url(#f)"/>'),
         "still.avif": b"\0\0\0\x20ftypavif rest",
         "photo.jpg": b"\xff\xd8\xff\xe0rest", "progressive.jpg": jpeg(20),
         # what programs write into a screenshot, an icon file with a PNG, and a drawing around a 4K screenshot

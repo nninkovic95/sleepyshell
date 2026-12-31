@@ -58,7 +58,10 @@ MAX_MEMORY = 1024 * 1024 * 1024   # for the whole helper
 URL = re.compile(r"url\(\s*(?:[\"']\s*)?#([^\"')]*)", re.I)
 # Qt reads over a comment there and follows the reference, which URL would then not see
 SPLIT_URL = re.compile(r"url(?:\s|/\*.*?\*/)*(?:/\*|\([^()]*?/\*)", re.I | re.S)
-# what a reference costs beside the elements it draws again: each of these gets a picture of its own first
+MARKED = re.compile(r"marker[\w-]*\s*:[^;]*url", re.I)
+# what a reference costs beside the elements it draws again: each of these gets a picture of its own first. These three
+# costs are for a buffer MAX_AREA times as large as the picture, and shrink with the size that Area measures: an icon's
+# own mask takes some 30 microseconds, one of that size 3 ms
 EXTRA = {"filter": 2500, "mask": 200, "pattern": 200}
 # and a filter works through every pixel of that picture once for each of its steps; a blur is the slowest of them
 BLUR, STEP = 2500, 800
@@ -246,6 +249,7 @@ class Area:
         self.region = 1            # the largest filter, mask or pattern, beside the shape it is for
         self.stroked = False
         self.miter = 4
+        self.ratio = MAX_AREA # how large a buffer can be beside the picture, the largest until it is measured
 
     def start(self, tag, attrs, outer, part):
         """part is a new one when it is not outer."""
@@ -376,6 +380,7 @@ class Area:
             size = ends[1] - ends[0]
             if not size.real * size.imag * self.region <= MAX_AREA * box[2] * box[3]:
                 raise ValueError("larger than the picture")
+            self.ratio = max(1, size.real * size.imag * self.region / (box[2] * box[3]))
         if self.unread:
             raise ValueError("a size this cannot read")
 
@@ -458,12 +463,15 @@ class Work:
                 raise ValueError("an escape in a style can hide a reference")
             if SPLIT_URL.search(value):
                 raise ValueError("a comment in a reference")
-            times = points if "marker" in key or "marker" in value else 1
+            # only a marker property with a reference: drawing programs write "marker:none" and "paint-order: ... markers"
+            # beside a filter. A comment could stand inside such a declaration and hide it
+            marker = "marker" in key or bool(MARKED.search(value)) or "/*" in value and "marker" in value
+            times = points if marker else 1
             for target in URL.findall(value):
                 self.parts[at][1].append((target.strip(), times))
                 self.area.refer(at, target.strip())
                 # a marker is drawn in the width of the line and turned along it
-                self.area.unread |= "marker" in key or bool(re.search(r"marker[\w-]*\s*:[^;]*url", value, re.I))
+                self.area.unread |= "marker" in key or bool(MARKED.search(value))
 
     def dash(self, tag, plain, at):
         own = []
@@ -519,7 +527,8 @@ class Work:
                                 for t in URL.findall(sheet)):
             raise ValueError("a style sheet that refers to more than a gradient")
         self.count_dashes(sheet)
-        done, busy = {}, set()
+        # done: what a part draws; buffers: what the pictures of their own cost on top, at their largest
+        done, busy, buffers = {}, set(), {}
 
         def cost(part):
             if part in done:
@@ -528,22 +537,26 @@ class Work:
                 raise ValueError("references in a circle, or too deep")
             busy.add(part)
             own, refs = self.parts[part]
+            extras = 0
             for target, times in refs:
                 if isinstance(target, int):
                     own += cost(target)
+                    extras += buffers[target]
                     continue
                 same = self.named.get(target, ())
                 extra = max([EXTRA.get(k, 0) for k in self.kinds.get(target, ())] + [self.steps.get(p, 0) for p in same], default=0)
-                own += times * (extra + sum(cost(p) for p in same))
-                if own > MAX_WORK:
+                own += times * sum(cost(p) for p in same)
+                extras += times * (extra + sum(buffers[p] for p in same))
+                # a buffer costs at least a hundredth of its largest: more than this is too much at any size
+                if own > MAX_WORK or extras > MAX_WORK * MAX_AREA:
                     raise ValueError("too much to draw")
             busy.discard(part)
-            done[part] = own
+            done[part], buffers[part] = own, extras
             return own
 
         work = cost(0)
         self.area.check(sheet, self.named, self.kinds)
-        return work
+        return work + math.ceil(buffers[0] * self.area.ratio / MAX_AREA)
 
 
 def jpeg_parts(data):
