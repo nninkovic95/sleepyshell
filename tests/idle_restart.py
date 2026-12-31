@@ -131,6 +131,12 @@ def main():
         conf.write_text(conf.read_text() + "# older\n")
         idle("--ac")
         check("Apply says that a hypridle outside systemd keeps the old file", "not started by systemd" in said(), said())
+        for started, warned in ((time.time() + 60, False), (0, True)):
+            os.utime(process, (started, started))
+            reset("inactive")
+            idle("--ac")
+            check(f"Apply of the same text {'warns about' if warned else 'leaves'} a hypridle started {'before' if warned else 'after'} it",
+                  ("not started by systemd" in said()) == warned, said())
         reset()
         conf.write_text(conf.read_text() + "# older\n")
         idle("--ac")
