@@ -37,7 +37,7 @@ STEPS = [
     ("[--auto]", "124", ""),                    # so this is still the same failure
     ("[/tmp/moving.webp]", "6", ""),            # the script said it itself
     ("[/tmp/a.png]", "killed", "theme ended with an error"),
-    ("[/tmp/a.png]", "5", "can't be read"),     # two started at once: one after the other
+    ("[--palette]", "5", "can't be read"),     # two started at once: one after the other
     ("[]", "11", "the wallpaper program"),
 ]
 
