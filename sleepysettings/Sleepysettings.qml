@@ -8,7 +8,7 @@ import qs.sleepysettings.components
 import "WindowFit.js" as WindowFit
 
 // Settings window: a normal toplevel window (not a bar layer surface), so Hyprland's window rules
-// decide where it goes; the rule in windowrules.lua floats and centres it by class and title.
+// decide where it goes; a window rule floats and centres it by class and title.
 // It runs as its own Quickshell instance (sleepysettings.qml in the bar's folder,
 // `qs -p ~/.config/quickshell/sleepyshell/sleepysettings.qml`), launched by the bar from the control centre's
 // "Settings" entry or `qs -c sleepyshell ipc call sleepybar toggle settings`, and from the launcher through
@@ -146,9 +146,15 @@ FloatingWindow {
         function onSetupRequested(p) {
             confirm.askLine("Add this line to " + (HyprConfig.format === "conf" ? "hyprland.conf" : "hyprland.lua") + "?", "A backup is kept (" + (HyprConfig.format === "conf" ? "hyprland.conf" : "hyprland.lua") + ".bak-<date-time>).", p.requireLine, () => FileChecks.setUp(p.id), "Add line");
         }
-        // Create on a missing hypridle.conf: where and what, then idle.py --create (only while it is still missing)
-        function onIdleCreateAsked(path, content) {
-            confirm.askLine("Create " + Settings.tilde(path) + "?", "hypridle reads this file. It gets the idle timers set in the Idle tab, as below; nothing else is changed. Edit the timers in the Idle tab afterwards.", content, () => FileChecks.createIdle(), "Create");
+    }
+
+    // hypridle.conf is about to be created or replaced: where, and the lines it gets
+    Connections {
+        target: Hypridle
+        function onAsked(title, body, lines, button, confirmed) {
+            // Apply in the leave dialog can have closed the window before the question was ready
+            root.open = true;
+            confirm.askLine(title, body, lines, confirmed, button);
         }
     }
 
@@ -173,6 +179,7 @@ FloatingWindow {
     // (Display, review 3, F5) it asks Keep or Revert, since the change would otherwise revert
     // unseen; Apply from the dialog on such a tab stays there, where the countdown shows.
     function leave(next) {
+        root.leaving = null;
         picker.hide();
         const p = current;
         if (p.pending) {
@@ -185,14 +192,37 @@ FloatingWindow {
             }, null, "Keep", "Revert");
         } else if (p.dirty) {
             confirm.ask(p.label + " changes not applied", "You changed settings on this tab but have not applied them.", p.applyStays ? () => p.apply() : () => {
+                root.leaving = { page: p, next: next };
                 p.apply();
-                next();
+                // a tab with only its own draft has no settings to wait for
+                if (p.changes === 0)
+                    root.goOn();
             }, () => {
                 p.discard();
                 next();
             }, null, null, null, null, { count: p.changes, files: p.files });
         } else {
             next();
+        }
+    }
+
+    // Apply from the question goes on only once the settings are saved: a save that fails leaves the change unapplied,
+    // and closing the window would lose it unseen
+    property var leaving: null
+    function goOn() {
+        const l = root.leaving;
+        root.leaving = null;
+        if (l && l.page.changes === 0)
+            l.next();
+    }
+    Connections {
+        target: Settings // qmllint disable unqualified
+        function onCommitted(keys) {
+            if (root.leaving && keys.some(k => root.leaving.page.keys.includes(k)))
+                root.goOn();
+        }
+        function onUnsaved() {
+            root.leaving = null;
         }
     }
 
@@ -205,7 +235,7 @@ FloatingWindow {
     }
 
     function applyCurrent() {
-        if (current.dirty && !current.busy && !current.pending)
+        if ((current.dirty || current.outdated) && !current.busy && !current.pending)
             current.apply();
     }
 
@@ -751,6 +781,15 @@ FloatingWindow {
             // has unapplied changes (leave())
         }
 
+        // why Create made no hypridle.conf: here, as it is pressed on several tabs and its notice goes when the file is there
+        SmallText {
+            objectName: "createError"
+            Layout.minimumHeight: implicitHeight
+            visible: Hypridle.createError !== "" // qmllint disable unqualified
+            text: Hypridle.createError // qmllint disable unqualified
+            color: Theme.urgentFg // qmllint disable unqualified
+        }
+
         // a damaged or read-only settings file: the banner says so; the window works from the defaults and never
         // overwrites the file (Settings.broken)
         FileNotice {
@@ -900,12 +939,14 @@ FloatingWindow {
             Layout.minimumHeight: applyBar.implicitHeight
             tooltip: tooltip
             gap: page.spacing
-            shown: root.pages.some(p => p.dirty || p.busy || p.pending)
+            shown: root.current.outdated || root.pages.some(p => p.dirty || p.busy || p.pending)
             dirty: root.current.dirty
+            outdated: root.current.outdated
+            outdatedText: root.current.outdatedText
             busy: root.current.busy
             pending: root.current.pending
             idleText: root.current.note !== "" ? "No changes  ·  " + root.current.note : "No changes"
-            dirtyText: root.current.dirtyText
+            dirtyText: (root.current.unsaved !== "" ? "Not saved  ·  " : "") + root.current.dirtyText
             pendingText: root.current.pendingText
             files: root.current.files
             afterNote: root.current.afterNote

@@ -25,7 +25,7 @@ Singleton {
     // the folder icons' templates: { templates, configured, missing, overlay, overlayBase, config }
     property var folders: ({})
     property bool foldersLoaded: false
-    // five folder icons in the colours of the shown theme: { name: svg path }
+    // the folder icons in the colours of the shown theme: { name: svg path }
     property var folderPreview: ({})
     // an apply or a set-up in progress, and what the last one said
     property bool applying: false
@@ -92,8 +92,10 @@ Singleton {
         const want = mode === "dark" ? [stem + "-Dark", stem + "-dark"] : [stem + "-Light", stem + "-light", stem];
         return want.find(c => ids.includes(c)) ?? name;
     }
+    // encoded: the folder tip puts it into markup, where a quote or < in a folder name would start markup of its own, and in any
+    // URL # ? and % mean something else
     function mark(file) {
-        return file === "" ? "" : "file://" + file;
+        return file === "" ? "" : "file://" + file.split("/").map(encodeURIComponent).join("/");
     }
 
     // ---- actions ----

@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs.components
 import qs.services
 
@@ -9,5 +8,5 @@ BarButton {
     inset: true
     glyph: 0xF014D
     readonly property bool shown: Deps.has("walker")
-    onClicked: Quickshell.execDetached(["walker", "-m", "clipboard"])
+    onClicked: DefaultApps.start(["walker", "-m", "clipboard"])
 }

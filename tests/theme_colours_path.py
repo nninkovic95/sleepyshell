@@ -86,13 +86,30 @@ def refused(label, path_colors, target, before):
             put(tmp / target, before)
         home, done = run(tmp, path_colors, "other.out")
         kept = (tmp / target).read_text() == before if before is not None else not (tmp / target).exists()
-        return check(label, done.returncode == 1 and kept and not (home / "other.out").exists(),
+        return check(label, done.returncode == 10 and kept and not (home / "other.out").exists(),
                      f"exit {done.returncode}, kept {kept} {done.stdout}{done.stderr}")
 
 
 def check(label, ok, detail):
     print(f"{'PASS' if ok else 'FAIL'}  {label}" + ("" if ok else f": {detail.strip()}"))
     return ok
+
+
+def other_home():
+    """An output_path "~NAME/..." is another folder for matugen than for Python, so nothing is written."""
+    with tempfile.TemporaryDirectory(prefix="colourstest-") as d:
+        tmp = Path(d)
+        for name in ("scripts", "themes"):
+            shutil.copytree(ROOT / name, tmp / "shell" / name)
+        put(tmp / "template", "x\n")
+        put(tmp / "home/.config/matugen/config.toml",
+            f'[templates.t]\ninput_path = "{tmp / "template"}"\noutput_path = "~root/one"\n')
+        # --dry-run, so that a run which takes the path writes nothing there
+        done = subprocess.run([str(tmp / "shell/scripts/theme.py"), "--preset", "nord", "--dry-run"], cwd=tmp,
+                              env={"PATH": os.environ["PATH"], "HOME": str(tmp / "home"), "TMPDIR": d, "LANG": "C.UTF-8"},
+                              capture_output=True, text=True, timeout=30)
+        good = done.returncode == 10 and "nothing written" in done.stderr and "~root/one" in done.stderr
+        return check("an output_path with another user's ~NAME", good, f"exit {done.returncode} {done.stdout}{done.stderr}")
 
 
 def main():
@@ -107,6 +124,7 @@ def main():
         own_template(),
         refused("pathColors names a file that is no palette", "~/notes.txt", "home/notes.txt", "my notes\n"),
         refused("pathColors is not a full path", "palette.json", "palette.json", None),
+        other_home(),
     ]
     return 0 if all(results) else 1
 

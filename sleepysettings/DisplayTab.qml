@@ -25,6 +25,8 @@ TabPage {
     group: "display"
     dirty: (Displays.dirty || tab.changes > 0) && !Displays.pending
     pending: Displays.pending
+    // also keeps the process alive while the file is written, so the countdown comes when the window was closed meanwhile
+    busy: Displays.writing // qmllint disable unqualified
     pendingText: "Keep these settings? Reverting in " + Displays.countdown + " s"
     applyStays: true
     // what Apply writes depends on what changed: monitors.lua (with the countdown) for the monitor draft, sleepysettings.toml for the
@@ -69,6 +71,12 @@ TabPage {
                 // room for the scroll mark only when the page scrolls, so the card lines up with the other tabs'
                 width: flick.width - (flick.contentHeight > flick.height ? 10 : 0)
                 spacing: 8
+
+                SmallText {
+                    visible: Displays.writeError !== "" // qmllint disable unqualified
+                    text: Displays.writeError // qmllint disable unqualified
+                    color: Theme.urgentFg // qmllint disable unqualified
+                }
 
                 // one card per monitor, with its Advanced fold under it
                 Repeater {

@@ -2,19 +2,25 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Lua.js" as Lua
 
 // Display settings for the settings window's Display tab. Under the Lua config a monitor cannot
 // be changed at run time (`hyprctl keyword monitor` fails), so
 // this edits ~/.config/hypr/modules/monitors.lua, which Hyprland reloads on save. Only the
-// hl.monitor({...}) block of each edited output is rewritten; comments, other blocks and keys
-// the tab does not know (position, mirror, ...) stay as they were. After Apply the previous
-// file is kept in memory and written back after 15 s unless Keep is pressed, so a mode the panel
-// cannot show reverts by itself.
+// hl.monitor({...}) block of each edited output is rewritten; other blocks, values that were not
+// edited and keys the tab does not know (position, mirror, ...) stay as they were. Comments stay
+// too, except the ones inside a rewritten block. Apply writes
+// through scripts/hyprconf.py write-monitors, which keeps a dated copy first. After it the previous
+// file is written back after 15 s unless Keep is pressed, so a mode the panel
+// cannot show reverts by itself. When the file was edited by hand meanwhile, only the blocks that
+// Apply wrote go back, and one that the hand edit changed stays, with a message.
 Singleton {
     id: root
 
     // the file the Config tab names (pathMonitors, applied); the usual place until it is changed
     readonly property string path: Settings.pathMonitors
+    // its name alone, for messages
+    readonly property string fileName: path.replace(/^.*\//, "")
     readonly property int revertSeconds: 15
 
     // connected outputs from hyprctl: {name, model, modes, running, scale}
@@ -36,8 +42,17 @@ Singleton {
     //  CTA-861 HDR static metadata block); otherwise it is greyed and says why (hdrReason). It is staged like the resolution and goes through the same keep-or-revert countdown, because HDR can blank or wash out a screen.
     property var draft: ({})
     property bool pending: false
+    // the script is writing what Apply made; it is stopped after `writeSeconds`
+    property bool writing: false
+    property int writeSeconds: 10
     property int countdown: 0
     property string backup: ""
+    // the dated copy of it
+    property string copy: ""
+    // what Apply made of it
+    property string applied: ""
+    // why the last Apply wrote nothing or a revert left something, in plain words ("" when fine)
+    property string writeError: ""
     // output name -> { hdr, pq, hlg, maxNits } from the EDID (scripts/edid.py hdr), read when the monitors are
     property var hdr: ({})
     function hasHdr(name) {
@@ -67,7 +82,7 @@ Singleton {
     // ---- reading ------------------------------------------------------------------------------
 
     function unquote(s) {
-        return s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
+        return Lua.literal(s) ?? s;
     }
 
     function num(s, def) {
@@ -81,35 +96,34 @@ Singleton {
         return isNaN(n) ? def : n;
     }
 
-    // every hl.monitor({...}) call: its span, output and [key, raw value] pairs; a block with a
-    // nested table (reserved = {...}) is marked unsupported and left alone
+    // the keys the tab reads and sets
+    readonly property var ownKeys: ["output", "mode", "scale", "transform", "vrr", "bitdepth", "cm", "sdrbrightness", "sdrsaturation"]
+
+    // every hl.monitor({...}) call that is no comment: its span, output and [key, raw value] pairs. A block is `supported` only when
+    // all of it was read: nothing nested (reserved = {...}), nothing left between the pairs, no key twice, and in the tab's own keys a
+    // plain string, number, true or false. Any other block is left alone: a variable or a sum would be shown wrong and written over.
     function blocks(text) {
+        const { clean, code } = Lua.scan(text);
         const re = /hl\.monitor\(\s*\{([\s\S]*?)\}\s*\)/g;
         const out = [];
         let m;
-        while ((m = re.exec(text)) !== null) {
-            // a commented-out call (`-- hl.monitor({ ... })`) is not a block: rewriting it left
-            // the `-- ` on the first line only and broke the file (review 4). Skip it and resume
-            // the scan on the next line, so a real block after it is still found.
-            const lineStart = text.lastIndexOf("\n", m.index) + 1;
-            if (text.slice(lineStart, m.index).includes("--")) {
-                const eol = text.indexOf("\n", m.index);
-                re.lastIndex = eol === -1 ? text.length : eol + 1;
-                continue;
-            }
-            const body = m[1].split("\n").filter(l => !l.trim().startsWith("--")).join("\n");
+        while ((m = re.exec(code)) !== null) {
+            const from = m.index + m[0].indexOf("{") + 1;
+            const kre = /(\w+)\s*=\s*("_*"|[^,;\n}]+)/g;
             const keys = [];
-            const kre = /(\w+)\s*=\s*("(?:[^"\\]|\\.)*"|[^,\n}]+)/g;
             let k;
-            while ((k = kre.exec(body)) !== null)
-                keys.push([k[1], k[2].trim()]);
+            while ((k = kre.exec(m[1])) !== null) {
+                const end = from + k.index + k[0].length;
+                keys.push([k[1], clean.slice(end - k[2].length, end).trim()]);
+            }
             const o = keys.find(p => p[0] === "output");
             out.push({
                 start: m.index,
                 end: m.index + m[0].length,
                 output: o ? unquote(o[1]) : "",
                 keys: keys,
-                supported: !body.includes("{")
+                supported: !m[1].includes("{") && /^[\s,;]*$/.test(m[1].replace(kre, "")) && new Set(keys.map(p => p[0])).size === keys.length
+                    && keys.every(p => !ownKeys.includes(p[0]) || Lua.literal(p[1]) !== null || /^(true|false|-?\d+(\.\d*)?|-?\.\d+)$/.test(p[1]))
             });
         }
         return out;
@@ -140,10 +154,30 @@ Singleton {
         return !b || b.supported;
     }
 
+    // what `configured` said when the draft was last brought up to date: a value that differs from it was edited in the tab
+    property var base: ({})
+
     function resetDraft() {
         const d = {};
         for (const m of monitors)
             d[m.name] = configured(m.name);
+        base = d;
+        draft = d;
+        writeError = "";
+    }
+
+    // the file or the running state changed: values that were not edited follow it, unapplied edits stay (review 3, F7)
+    function follow() {
+        const b = Object.assign({}, base), d = Object.assign({}, draft);
+        for (const m of monitors) {
+            const c = configured(m.name), old = b[m.name], mine = d[m.name];
+            b[m.name] = c;
+            d[m.name] = Object.assign({}, c);
+            for (const k in c)
+                if (old && mine && mine[k] !== old[k])
+                    d[m.name][k] = mine[k];
+        }
+        base = b;
         draft = d;
     }
 
@@ -225,9 +259,8 @@ Singleton {
                 vrrActive: m.vrr === true
             };
         });
-        // a re-query (window reopened) or a file change must not drop an unapplied draft (review 3, F7)
-        if (!pending && !dirty)
-            resetDraft();
+        if (!pending)
+            follow();
         root.readHdr();
     }
 
@@ -237,7 +270,7 @@ Singleton {
         if (names.length === 0 || JSON.stringify(names) === root.hdrAsked)
             return;
         root.hdrAsked = JSON.stringify(names);
-        edid.command = ["python3", root.edidScript, "hdr"].concat(root.edidArgs, names);
+        edid.command = ["python3", "-I", root.edidScript, "hdr"].concat(root.edidArgs, names);
         edid.running = true;
     }
     property string hdrAsked: ""
@@ -256,17 +289,19 @@ Singleton {
         return String(Number(Number(s).toFixed(2)));
     }
 
-    // one hl.monitor block, keys in their old order, values from the draft; transform and
-    // bitdepth are only written when they differ from Hyprland's default or were there already
-    function blockText(name, keys, d) {
+    // one hl.monitor block, keys in their old order, values from the draft. A new block gets the usual keys, transform and
+    // bitdepth only when they differ from Hyprland's default; with `was` (what the file says) only the values that differ
+    // from it are written, so "auto", 1.333333 or a key that is not there stay that way
+    function blockText(name, keys, d, was) {
+        const same = k => was !== undefined && (k === "output" || k === "position" || d[k] === was[k]);
         const set = {
-            output: '"' + name + '"',
-            mode: '"' + d.mode + '"',
-            scale: '"' + fmtScale(d.scale) + '"',
+            output: Lua.str(name),
+            mode: Lua.str(d.mode),
+            scale: Lua.str(fmtScale(d.scale)),
             vrr: String(d.vrr),
             transform: String(d.transform),
             bitdepth: String(d.bitdepth),
-            cm: '"' + d.cm + '"',
+            cm: Lua.str(d.cm),
             sdrbrightness: fmtNum(d.sdrbrightness),
             sdrsaturation: fmtNum(d.sdrsaturation)
         };
@@ -279,9 +314,9 @@ Singleton {
         };
         const have = keys.map(p => p[0]);
         // an empty `cm` in the draft means "take the key out of the block" (the HDR notice's Remove it): only that key goes
-        const pairs = keys.filter(p => !(p[0] === "cm" && d.cm === "")).map(p => [p[0], set[p[0]] ?? p[1]]);
+        const pairs = keys.filter(p => !(p[0] === "cm" && d.cm === "")).map(p => [p[0], same(p[0]) ? p[1] : set[p[0]] ?? p[1]]);
         for (const k of ["output", "mode", "position", "scale", "vrr", "transform", "bitdepth", "cm", "sdrbrightness", "sdrsaturation"]) {
-            if (have.includes(k) || (k === "cm" && d.cm === ""))
+            if (have.includes(k) || same(k) || (k === "cm" && d.cm === ""))
                 continue;
             if (k === "position")
                 pairs.push([k, '"auto"']);
@@ -299,13 +334,15 @@ Singleton {
         const appends = [];
         for (const m of monitors) {
             const d = draft[m.name];
-            if (!d)
+            const c = configured(m.name);
+            // only the monitors that were edited
+            if (!d || JSON.stringify(d) === JSON.stringify(c))
                 continue;
             const b = bs.find(x => x.output === m.name);
             if (!b)
                 appends.push(blockText(m.name, [], d));
             else if (b.supported)
-                edits.push([b.start, b.end, blockText(m.name, b.keys, d)]);
+                edits.push([b.start, b.end, blockText(m.name, b.keys, d, c)]);
         }
         edits.sort((a, b) => b[0] - a[0]);
         for (const e of edits)
@@ -315,40 +352,152 @@ Singleton {
         return text;
     }
 
+    // why `compose` cannot write the draft, or "": an edited monitor without a block needs one at the end of the file
+    function refusal() {
+        const { code } = Lua.scan(fileText);
+        const bs = blocks(fileText);
+        const adds = monitors.some(m => draft[m.name] && JSON.stringify(draft[m.name]) !== JSON.stringify(configured(m.name)) && !bs.some(b => b.output === m.name));
+        if (adds && Lua.endsInReturn(code))
+            return fileName + " ends in a return, and Lua allows nothing after it, so a monitor can't be added here. Open the file and add it by hand above the return. Your changes are still there to apply.";
+        return "";
+    }
+
     // a new monitors file (FileChecks "Create", the file is missing): a header and one block for each connected output as it is set now
     function createFile() {
         let text = "-- Monitors, written by Sleepysettings (Display tab). Hyprland loads this file with a require line in hyprland.lua.\n";
         for (const m of monitors)
             text += "\n" + blockText(m.name, [], configured(m.name)) + "\n";
-        write(text);
+        // one that was made by hand meanwhile stays
+        fileText = onDisk();
+        if (fileText !== "")
+            return;
+        if (!write(text))
+            writeError = fileName + " could not be written.";
+        fileText = onDisk();
     }
 
+    // the text of the file now, "" when there is none
+    function onDisk() {
+        file.reload();
+        // text() waits for the read, `loaded` does not
+        const text = file.text();
+        return file.loaded ? text : "";
+    }
+
+    // writes the file here, without the script; false when it does not hold the text afterwards
     function write(text) {
-        file.setText(text);
-        fileText = text;
+        file.setText((root.mark ? "\uFEFF" : "") + text);
         requery.restart();
+        return onDisk().replace(/^\uFEFF/, "") === text;
+    }
+
+    // has the file a byte order mark? text() leaves it out, so a revert has to put it back. Read before the write, for a
+    // script that gives no answer; its answer says it too
+    property bool mark: false
+
+    function hasMark() {
+        // a reader of its own, made here: `file` keeps the bytes it read before when only the mark is new
+        const reader = bytes.createObject(root, { path: root.path });
+        const head = new Uint8Array(reader.data());
+        reader.destroy();
+        return head[0] === 0xEF && head[1] === 0xBB && head[2] === 0xBF;
+    }
+    Component {
+        id: bytes
+        FileView {
+            blockAllReads: true
+            printErrors: false
+        }
     }
 
     function apply() {
-        if (pending || !dirty)
+        if (pending || writing || !dirty)
+            return;
+        writeError = refusal();
+        if (writeError !== "")
             return;
         backup = fileText;
-        write(compose());
-        countdown = revertSeconds;
-        pending = true;
-        tick.restart();
+        applied = compose();
+        mark = hasMark();
+        writing = true;
+        writer.command = ["timeout", "-k", "1", String(writeSeconds), "python3", "-I", HyprConfig.script, "write-monitors", path];
+        writer.stdinEnabled = true;
+        writer.running = true;
+    }
+
+    // the script ended; `answer` is null when it was stopped or broke
+    function written(answer) {
+        if (answer)
+            mark = answer.mark === true;
+        fileText = onDisk();
+        // stopped halfway: the file holds only the start of the new text
+        if (!answer && fileText !== applied && fileText !== backup && applied.startsWith(fileText)) {
+            write(backup);
+            fileText = onDisk();
+        }
+        // what is on disk counts, not only the answer: with the new text there the screen can be dark, and only the countdown brings it back
+        if (answer?.ok || fileText === applied) {
+            copy = answer?.backup ?? "";
+            countdown = revertSeconds;
+            pending = true;
+            tick.restart();
+            requery.restart();
+        } else {
+            follow();
+            writeError = (answer?.message || fileName + " could not be written.") + " Your changes are still there to apply.";
+        }
+        writing = false;
     }
 
     function keep() {
         tick.stop();
         pending = false;
+        // the kept file is the new starting point
+        resetDraft();
     }
 
+    // written here and not by the script: with a dark screen this is the only way back, so it needs no other program
     function revert() {
         tick.stop();
+        // the file can have been edited by hand since Apply; a file that is gone is written again
+        const now = onDisk();
+        const back = file.loaded && now !== applied ? undo(now) : { text: backup, left: [] };
+        if (!(file.loaded && back.text === now) && !write(back.text)) {
+            // tried again after another countdown, from what the file holds by then
+            backup = back.text;
+            applied = fileText = onDisk();
+            writeError = fileName + " could not be written, so the old settings are not back yet. This is tried again after the countdown."
+                + (copy !== "" ? " The old file is kept as " + copy.replace(/^.*\//, "") + "." : "");
+            countdown = revertSeconds;
+            tick.restart();
+            return;
+        }
+        fileText = back.text;
         pending = false;
-        write(backup);
         resetDraft();
+        if (back.left.length > 0)
+            writeError = fileName + " was changed by hand during the countdown, so the new values of " + back.left.join(", ") + " were not taken back. Open the file and check them.";
+    }
+
+    // `text` with every block that is still as Apply wrote it put back to what it was before; `left`: the outputs whose block is not
+    function undo(text) {
+        const firsts = t => new Map(blocks(t).reverse().map(b => [b.output, t.slice(b.start, b.end)]));
+        const before = firsts(backup);
+        const left = [];
+        for (const [name, block] of firsts(applied)) {
+            const old = before.get(name) ?? "";
+            if (block === old || (firsts(text).get(name) ?? "") === old)
+                continue;
+            const same = blocks(text).filter(b => b.output === name && text.slice(b.start, b.end) === block);
+            // a block that Apply added goes, but not out of the middle of other code
+            if (same.length !== 1 || (old === "" && !Lua.standsAlone(Lua.scan(text).code, same[0].start, same[0].end)))
+                left.push(name);
+            else if (old === "")
+                text = text.slice(0, same[0].start).replace(/\n\n$/, "\n") + text.slice(same[0].end).replace(/^\n/, "");
+            else
+                text = text.slice(0, same[0].start) + old + text.slice(same[0].end);
+        }
+        return { text: text, left: left };
     }
 
     function refresh() {
@@ -362,11 +511,17 @@ Singleton {
         watchChanges: true
         // in place, so Hyprland's watch on the file sees a plain modification
         atomicWrites: false
+        // at once, both ways: revert() must see what is on disk now, after the write of Apply
+        blockWrites: true
+        blockAllReads: true
         onFileChanged: reload()
         onLoaded: {
+            // half a file can be there while the script writes; `written` reads it
+            if (root.writing)
+                return;
             root.fileText = text();
-            if (!root.pending && !root.dirty)
-                root.resetDraft();
+            if (!root.pending)
+                root.follow();
         }
     }
 
@@ -375,6 +530,25 @@ Singleton {
         command: ["hyprctl", "monitors", "all", "-j"]
         stdout: StdioCollector {
             onStreamFinished: root.setMonitors(text)
+        }
+    }
+
+    Process {
+        id: writer
+        // both texts go in on stdin and stdin is closed at once, so the script reads all of it
+        onStarted: {
+            write(JSON.stringify({ old: root.backup, new: root.applied }));
+            stdinEnabled = false;
+        }
+        stdout: StdioCollector {
+            id: writerOut
+        }
+        onExited: {
+            let answer = null;
+            try {
+                answer = JSON.parse(writerOut.text);
+            } catch (e) {}
+            root.written(answer);
         }
     }
 

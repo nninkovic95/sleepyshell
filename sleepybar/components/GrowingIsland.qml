@@ -20,6 +20,7 @@ import "CentreGeometry.js" as Geometry
 //   middleItem, leftSide, rightSide  the open panel's columns (see "geometry")
 //   peek / peeking   an optional row (the volume OSD) the collapsed island reveals under its title
 //   wantsKeyboard    true while a text field inside needs keys (layer surfaces get none by default)
+// Opened by a click or by name, the panel takes the keyboard (Tab, Escape); opened by hover it takes none.
 //   growing          how much taller the body is still animating towards (the control centre's
 //                    list sliding open), so the surface takes its end size in one step
 // The island item is this island's host for dropdowns of the widgets in it (SideIsland.qml's header).
@@ -44,6 +45,8 @@ PanelWindow {
     property bool peeking: false
     property bool wantsKeyboard: false
     property real growing: 0
+    // the panel is open only because the pointer came to the island
+    property bool byHover: false
     default property alias content: col.data
 
     // ---- state and motion ----
@@ -146,7 +149,8 @@ PanelWindow {
     implicitHeight: surfaceH
     WlrLayershell.namespace: "sleepyshell-popup"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: wantsKeyboard || (card !== null && card.drop.wantsKeyboard) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // Exclusive: on demand, the keys came only after a click into the surface
+    WlrLayershell.keyboardFocus: (open && !byHover) || (card !== null && card.drop.takesKeys) ? WlrKeyboardFocus.Exclusive : wantsKeyboard ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     // input only where the island is drawn, the outline's three columns (rounded outward to whole pixels), so the
     // empty corners under a stepped edge stay click-through and do not hold the panel open
     mask: Region {
@@ -208,6 +212,7 @@ PanelWindow {
             Popouts.opened(root);
             armGrab.restart();
         } else {
+            byHover = false;
             grab.active = false;
             Popouts.closed(root);
         }
@@ -225,8 +230,10 @@ PanelWindow {
             leaveTimer.stop();
             // not while a card is open: the pointer on the card is for the card (a click on the clock still opens
             // the panel)
-            if (!open && Settings.hoverOpen && card === null)
+            if (!open && Settings.hoverOpen && card === null) {
+                byHover = true;
                 open = true;
+            }
         } else {
             leaveTimer.restart();
         }
@@ -251,6 +258,12 @@ PanelWindow {
         id: island
         anchors.fill: parent
 
+        Shortcut {
+            sequence: "Escape"
+            enabled: root.open
+            onActivated: root.open = false
+        }
+
         // ---- host contract (SideIsland.qml's header) ----
         // An island in another window than the bar (hostX: that window's left edge on screen, 0 as it spans the screen
         // like the bar's; hostWindow for the focus grab). It draws a slot's card itself, as one deeper part of its
@@ -261,6 +274,7 @@ PanelWindow {
         readonly property var hostWindow: root
         readonly property real hangY: root.sky.cardY
         readonly property bool canExtend: true
+        readonly property bool drawsFill: true
         readonly property bool drawsPanel: true
         readonly property Item dropLayer: dropLayerItem
         // the card takes the side of the slot it sits under; its place comes back on screen
@@ -330,7 +344,10 @@ PanelWindow {
                 titleFont: root.titleFont
                 titleSize: root.titleSize
                 closedH: root.startH
-                onClockClicked: root.open = true
+                onClockClicked: {
+                    root.byHover = false;
+                    root.open = true;
+                }
             }
 
             // the peek row sits under the title, inside the collapsed island's width

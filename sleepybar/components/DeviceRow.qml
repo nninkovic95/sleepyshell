@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs
 import qs.components
+import "../../services/NotifText.js" as NotifText
 
 // One row of a device or network list. Left click: primary action, right click: secondary.
 Item {
@@ -70,8 +71,8 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: root.title
-                    // network and device names are set by other people's hardware: never markup (review 4)
+                    // network and device names are set by other people's hardware: never markup (review 4), one line
+                    text: NotifText.name(root.title)
                     textFormat: Text.PlainText
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize
@@ -83,7 +84,7 @@ Item {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     visible: root.sub !== ""
-                    text: root.sub
+                    text: NotifText.name(root.sub)      // can hold a device name as well
                     textFormat: Text.PlainText
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize - 2

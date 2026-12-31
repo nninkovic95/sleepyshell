@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.services
 
@@ -15,16 +16,34 @@ import qs.services
 //  - Lid: logind would suspend on its own, so the shell holds a handle-lid-switch inhibitor
 //    (PowerActions.inhibitCommand) and does what lidAc / lidBat says when Hyprland reports the lid
 //    (`switch:on:Lid Switch` bound to the custom event "sleepyshell:lid:closed", shell.qml hands it to
-//    lid()). If the inhibitor cannot be taken, logind stays in charge: lid() then does nothing
-//    (or both would act) and Battery.lidControl says "logind", which the Power tab shows.
+//    lid()). Without such a bind in the config and in the running Hyprland the shell never hears of the lid, so it takes no inhibitor and logind stays in
+//    charge (Battery.lidControl says "unbound"). If the inhibitor cannot be taken, logind stays in charge: lid() then does nothing
+//    (or both would act). With another monitor connected nothing happens until that one has been gone for a moment (holdOff). Battery.lidControl says "logind", which the Power tab shows.
 QtObject {
     id: root
 
-    // "off" | "starting" | "active" | "failed"
+    // "off" | "unbound" | "starting" | "active" | "failed"
     property string inhibitor: "off"
     // the source the last set was applied for ("ac" | "battery" | "")
     property string applied: ""
     property string lidState: "open"
+    // the names of the monitors that are connected now
+    property var monitors: Quickshell.screens.map(s => s.name)
+    // is there another one than the laptop's own? HEADLESS and FALLBACK are Hyprland's, with no screen to look at
+    readonly property bool docked: root.monitors.some(n => n !== "" && !/^(eDP|LVDS|DSI|HEADLESS|FALLBACK)/i.test(n))
+    // unplugged with the lid still closed: nobody may be there, so the lid counts. Only once the monitor stays gone: a
+    // loose cable or a monitor's power saving drops it for a moment, many times
+    property int holdOff: 3000
+    onDockedChanged: {
+        if (root.docked)
+            root.undocked.stop();
+        else
+            root.undocked.restart();
+    }
+    readonly property Timer undocked: Timer {
+        interval: root.holdOff
+        onTriggered: root.lidClosed()
+    }
 
     readonly property string source: Battery.onBattery ? "battery" : "ac"
     readonly property string sourceWatch: Battery.present ? root.source : ""
@@ -36,6 +55,7 @@ QtObject {
         root.applied = root.sourceWatch;
     }
     Component.onCompleted: {
+        root.askLid();
         if (root.sourceWatch !== "") {
             root.applySource(false);
             root.applied = root.sourceWatch;
@@ -45,7 +65,15 @@ QtObject {
     function applySource(withProfile) {
         if (withProfile)
             root.applyProfile();
-        PowerActions.runIdle(root.source);
+        idleSoon.restart();
+    }
+
+    // once the source holds: a loose plug changes it many times, and each rewrite restarts hypridle, which holds the
+    // lock before sleep. Without a battery nothing rewrites the file; an old one is only reported.
+    readonly property Timer idleSoon: Timer {
+        interval: 2000
+        running: true
+        onTriggered: PowerActions.runIdle(root.sourceWatch)
     }
 
     function applyProfile() {
@@ -67,7 +95,12 @@ QtObject {
     // arg: "closed" | "open"
     function lid(arg) {
         root.lidState = arg;
-        if (arg !== "closed" || root.inhibitor !== "active")
+        root.lidClosed();
+    }
+
+    // logind does the same: with another monitor the laptop stays in use while its lid is closed
+    function lidClosed() {
+        if (root.lidState !== "closed" || root.docked || root.inhibitor !== "active")
             return;
         root.lidAction(Battery.onBattery ? Settings.lidBat : Settings.lidAc);
     }
@@ -84,19 +117,55 @@ QtObject {
             PowerActions.lockSession();
     }
 
+    // Is the lid bound? Asked when a battery is there and again when Hyprland has read its config again; the old answer
+    // counts until the new one is there.
+    property bool lidBound: false
+    property bool askAgain: false
+    readonly property bool laptop: Battery.present
+    onLaptopChanged: root.askLid()
+    function askLid() {
+        // the first change can come before the check below exists: onCompleted asks then
+        if (!root.laptop || !root.bindCheck)
+            return;
+        if (root.bindCheck.running)
+            root.askAgain = true;
+        else
+            root.bindCheck.running = true;
+    }
+    readonly property Process bindCheck: Process {
+        command: PowerActions.lidBoundCommand
+        onExited: code => {
+            root.lidBound = code === 0;
+            if (!root.lidBound)
+                root.inhibitor = root.laptop ? "unbound" : "off";
+            if (root.askAgain) {
+                root.askAgain = false;
+                Qt.callLater(root.askLid);
+            }
+        }
+    }
+    readonly property Connections configRead: Connections {
+        target: Hyprland
+        function onRawEvent(e) {
+            if (e.name === "configreloaded")
+                root.askLid();
+        }
+    }
+
     // the inhibitor lives as long as the process does; it is taken only on a machine with a battery
     // (a laptop), so a desktop never holds a lid inhibitor
     readonly property Process hold: Process {
         command: PowerActions.inhibitCommand
-        running: Battery.present
+        stdinEnabled: true
+        running: root.laptop && root.lidBound
         onRunningChanged: {
             if (running) {
                 root.inhibitor = "starting";
-                settle.restart();
+                root.settle.restart();
             } else {
-                // gone while wanted: refused or killed, logind decides again; gone because the battery went: off
-                settle.stop();
-                root.inhibitor = Battery.present ? "failed" : "off";
+                // gone while wanted: refused or killed, logind decides again; gone because the battery or the bind went
+                root.settle.stop();
+                root.inhibitor = !root.laptop ? "off" : root.lidBound ? "failed" : "unbound";
             }
         }
     }
@@ -108,6 +177,6 @@ QtObject {
             root.inhibitor = "active"
     }
 
-    readonly property string control: root.inhibitor === "active" ? "shell" : root.inhibitor === "failed" ? "logind" : ""
+    readonly property string control: root.inhibitor === "active" ? "shell" : root.inhibitor === "failed" ? "logind" : root.inhibitor === "unbound" ? "unbound" : ""
     onControlChanged: Battery.lidControl = root.control
 }

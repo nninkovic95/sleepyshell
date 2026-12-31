@@ -1,13 +1,10 @@
-# The linter ratchet and the QML tests on each PR into dev or main. No secrets, no API cost.
-# Arch, because the counts in .github/ratchet.txt depend on the qmllint and shellcheck versions and the
-# installed QML modules.
-# The image and the package snapshot are pinned, so a count only moves when someone moves them: take a newer
-# image tag and digest, set ARCH_SNAPSHOT to the same date, and fix or account for new findings in that PR.
+# The tests on each PR, also one that is stacked on another PR. No secrets, no API cost.
+# Arch, because the Shell runs there. The image and the package snapshot are pinned, so a test does not turn red because a
+# package changed: take a newer image tag and digest, and set ARCH_SNAPSHOT to the same date.
 name: checks
 
 on:
   pull_request:
-    branches: [dev, main]
 
 permissions: {}
 
@@ -18,32 +15,39 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # into dev each changed test runs 40 times, so a pull request with many of them needs long
+    timeout-minutes: 60
     permissions:
       contents: read
     container:
       image: archlinux:base-20261220.0.641360@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334
+      # the keyboard sandbox tests start bwrap, which the container's own limits refuse. The runner is thrown away after
+      # the job, and the job has no secrets and only reads
+      options: --privileged
     defaults:
       run:
         shell: bash
     env:
       ARCH_SNAPSHOT: 2026/12/20
+      TEST_REPORT: /var/lib/ci/1-tests.md
     steps:
-      # before the checkout: without git, actions/checkout downloads an archive and ratchet.py has no repository
+      # before the checkout: without git, actions/checkout downloads an archive and the tests have no repository
       - name: Install packages
         run: |
           echo "Server=https://archive.archlinux.org/repos/$ARCH_SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
-          pacman -Syyuu --noconfirm --needed git python qt6-declarative quickshell shellcheck
-          pacman -Q qt6-base qt6-declarative quickshell shellcheck
+          pacman -Syyuu --noconfirm --needed bubblewrap git python qt6-declarative quickshell uv wtype
+          pacman -Q qt6-base qt6-declarative quickshell
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
         with:
           persist-credentials: false
+          # the pull request's test merge and its parents: the first one is the base branch
+          fetch-depth: 2
       # the checkout belongs to the runner's user, the container runs as root
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Linter ratchet
-        run: python3 -I .github/scripts/ratchet.py
+      - name: Let the tests make a sandbox
+        run: sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # tests/run.sh finds the tests itself. As a normal user: install.sh refuses root, and a read-only folder
       # does not stop root. The home is outside /tmp: there the settings socket is refused by name.
       - name: Tests
@@ -52,3 +56,30 @@ jobs:
           useradd --system ci
           install -d -o ci -g ci -m 700 /var/lib/ci
           HOME=/var/lib/ci SOCKET_TEST_DIR=/var/lib/ci setpriv --reuid=ci --regid=ci --clear-groups tests/run.sh
+      # a test that depends on timing passes most of the time, so one green run says little about a new one.
+      # Not into main: a release holds every test changed since the last one, more than fit in the time limit,
+      # and each was repeated on its way into dev
+      - name: Changed tests, 40 times each
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.base_ref != 'main' }}
+        run: |
+          # -z: without it git writes a name such as größe.py in another way; a file, so a failure of git is seen
+          git diff -z --name-only --diff-filter=d HEAD^1 HEAD -- tests >"$RUNNER_TEMP/changed"
+          mapfile -d '' -t files <"$RUNNER_TEMP/changed"
+          HOME=/var/lib/ci SOCKET_TEST_DIR=/var/lib/ci setpriv --reuid=ci --regid=ci --clear-groups tests/run.sh --repeat 40 "${files[@]}"
+      # it shows what the tests reach and decides nothing. uv takes only the packages in test-coverage.py.lock, by hash
+      - name: Test coverage
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          COVERAGE_REPORT: /var/lib/ci/2-coverage.md
+          UV_NO_BUILD: 1
+          UV_PYTHON_DOWNLOADS: never
+          TTY_COMPATIBLE: 1
+          TTY_INTERACTIVE: 0
+        run: |
+          HOME=/var/lib/ci SOCKET_TEST_DIR=/var/lib/ci setpriv --reuid=ci --regid=ci --clear-groups uv run --locked --script tools/test-coverage.py
+      # the tables on the page of the run. The user ci reads them: a test could put a link to another file there
+      - name: Show the results
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: |
+          setpriv --reuid=ci --regid=ci --clear-groups bash -c 'shopt -s nullglob; cat /dev/null /var/lib/ci/*.md' >>"$GITHUB_STEP_SUMMARY"

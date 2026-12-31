@@ -74,9 +74,9 @@ PanelWindow {
     color: "transparent"
     WlrLayershell.namespace: "sleepyshell"
     WlrLayershell.layer: WlrLayer.Top
-    // a layer surface gets no keys unless it asks: only while an open dropdown has a text field in use
-    // (the Wi-Fi password)
-    WlrLayershell.keyboardFocus: drops.some(d => d.open && d.wantsKeyboard) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // a layer surface gets no keys unless it asks: only while a dropdown opened by a click or by name is open, for
+    // Escape, walking it and its text fields. Exclusive: on demand, the keys came only after a click into it
+    WlrLayershell.keyboardFocus: drops.some(d => d.takesKeys) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // "Keep awake" from the control centre (it needs a window)
     IdleInhibitor {

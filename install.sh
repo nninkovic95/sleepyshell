@@ -38,9 +38,11 @@ for a in "$@"; do
     esac
 done
 
-# an empty or relative XDG_CONFIG_HOME counts as unset (XDG Base Directory spec; scripts/xdgdirs.py does the same)
+# an empty or relative XDG folder counts as unset (XDG Base Directory spec; scripts/xdgdirs.py does the same)
 case ${XDG_CONFIG_HOME:-} in /*) CFG=$XDG_CONFIG_HOME ;; *) CFG=$HOME/.config ;; esac
-STATE_BASE=${XDG_STATE_HOME:-$HOME/.local/state}/sleepyshell/install
+case ${XDG_STATE_HOME:-} in /*) STATE_BASE=$XDG_STATE_HOME ;; *) STATE_BASE=$HOME/.local/state ;; esac
+STATE_BASE=$STATE_BASE/sleepyshell/install
+case ${XDG_DATA_HOME:-} in /*) DATA=$XDG_DATA_HOME ;; *) DATA=$HOME/.local/share ;; esac
 STAMP=$(date +%Y%m%d-%H%M%S)
 BK=$STATE_BASE/backups/$STAMP
 MANIFEST=$STATE_BASE/manifest.tsv
@@ -137,9 +139,11 @@ BODY=()
 body_clear() { BODY=(); }
 # say STYLE TEXT...: one paragraph (styles: n plain, b bold, d dim, a accent, g green, y yellow, e red)
 say() {
-    local s=$1
+    local s=$1 t
     shift
-    BODY+=("$s"$'\t'"$*")
+    # names from the user's configs are shown too: a control character in one must not reach the terminal
+    t=${*//[$'\t\n']/ }
+    BODY+=("$s"$'\t'"${t//[[:cntrl:]]/?}")
 }
 blank() { BODY+=("n"$'\t'""); }
 # the body wrapped to width W into WRAPPED (continuation lines keep the paragraph's indent)
@@ -150,6 +154,8 @@ wrap_body() {
         s=${e%%$'\t'*} t=${e#*$'\t'}
         if [ -z "$t" ]; then WRAPPED+=("n"$'\t'""); continue; fi
         ind=${t%%[! ]*}
+        # a line of a shown file keeps its "| " on every row it is wrapped to, at any width
+        [[ $t == "| "* ]] && ind="| "
         while IFS= read -r line; do
             WRAPPED+=("$s"$'\t'"$line")
         done < <(printf '%s\n' "${t#"$ind"}" | fold -s -w $((w - ${#ind})) | sed "s/^/$ind/;s/ *$//")
@@ -286,12 +292,12 @@ page() {
 # ---------------------------------------------------------------------------------------------------------------------
 # The parts. Each: id|label|what it enables|packages|on. "core" is always installed. "on" starts picked; the others start
 # picked only when all their packages are installed already (preset_parts), so a second run keeps what is in use.
-# Not listed: systemd, util-linux, glib2 and pciutils, which Arch's "base" brings.
+# Not listed: systemd, util-linux and pciutils, which Arch's "base" needs, and glib2, which comes with its other packages.
 COMPONENTS=(
     "core|Sleepy Shell|Always installed: Quickshell, the Nerd Font for text and icons, Python 3, polkit for the password prompt, and the clocks' font IBM 3270 (from its own project; see the summary).|quickshell ttf-jetbrains-mono-nerd python polkit|on"
     "theme|Wallpaper theming|Colours from your wallpaper, the wallpaper picker and Shuffle colours.|matugen imagemagick awww"
     "idle|Idle timers|Dim, lock and sleep after a while. Without it the screen does not lock by itself, also not before sleep.|hypridle|on"
-    "audio|Audio|The audio pill and panels, and the microphone, camera and screen-share indicators.|pipewire wireplumber|on"
+    "audio|Audio|The audio pill and panels, and the microphone, camera and screen-share indicators.|pipewire pipewire-audio pipewire-pulse wireplumber|on"
     "network|Network|The network widget and the Wi-Fi tile.|networkmanager|on"
     "bluetooth|Bluetooth|The Bluetooth tile and widget.|bluez"
     "updates|Package updates|The updates widget and Update now.|paru fakeroot"
@@ -299,7 +305,6 @@ COMPONENTS=(
     "battery|Battery|The battery widget, low battery warnings and the battery details in the Power tab (laptops).|upower"
     "power|Power profiles|The power profile tile and a profile per power source.|power-profiles-daemon"
     "system|System tools|Default apps and opening links, the font list, test notifications and battery warnings.|xdg-utils fontconfig libnotify|on"
-    "logout|Log out|Log out from the session menu.|uwsm"
     "walker|Clipboard button|The clipboard button (walker's clipboard mode).|walker elephant elephant-clipboard"
     "calendar|Calendar|The calendar popup and the Calendar tool.|khal"
     "apps|Mixer and colour picker|The Audio mixer tool and the Colour picker tool.|pwvucontrol hyprpicker"
@@ -476,9 +481,11 @@ v = json.load(open(sys.argv[1]))
 for k in sys.argv[2].split("."):
     v = v[int(k)] if isinstance(v, list) else v.get(k) if isinstance(v, dict) else None
 print("" if v is None else json.dumps(v) if isinstance(v, (bool, list, dict)) else v, end="")' "$PLAN" "$1"; }
+# own_pgrep ARGS...: pgrep among the user's own programs; one that another user runs does nothing in this session
+own_pgrep() { pgrep -u "$(id -u)" "$@" >/dev/null; }
 # running NAME: is a program of that name running (pgrep -x sees only the first 15 characters of a name)
 running() {
-    if [ ${#1} -le 15 ]; then pgrep -x -- "$1" >/dev/null; else pgrep -f -- "(^|/)$1( |\$)" >/dev/null; fi
+    if [ ${#1} -le 15 ]; then own_pgrep -x -- "$1"; else own_pgrep -f -- "(^|/)$1( |\$)"; fi
 }
 # enabled --user UNIT: does the unit start with the session
 enabled() { systemctl --user is-enabled --quiet "$2" 2>/dev/null; }
@@ -571,7 +578,10 @@ main() {
 
     # what the user's files look like (read only)
     python3 -I -B "$SRC/tools/install.py" plan $(picked theme && echo --theming) $(picked screenshots && echo --screenshots) >"$PLAN" 2>"$WORK/plan.err" || {
-        body_clear; say e "The installer could not read your configuration:"; say n "$(tail -3 "$WORK/plan.err")"; page "Stopped"; return 1
+        body_clear; say e "The installer could not read your configuration:"
+        while IFS= read -r l; do say n "$l"; done < <(tail -3 "$WORK/plan.err")
+        blank; say n "Nothing was changed. Fix this, then run install.sh again."
+        page "Stopped"; return 1
     }
 
     # the link Quickshell finds the shell by
@@ -802,7 +812,7 @@ for c in json.load(open(sys.argv[1]))["hypr"]["conflicts"]:
     fi
 
     # start it now
-    if pgrep -f '^(qs|quickshell) -c sleepyshell( -d)?$' >/dev/null; then
+    if own_pgrep -f '^([^ ]*/)?(qs|quickshell) -c sleepyshell( -d)?$'; then
         START=0
     else
         body_clear
@@ -838,7 +848,7 @@ summary() {
     blank
     say b "New files (the installer's own)"
     local any=0
-    [ "$DO_FONT" = 1 ] && { say n "  The clocks' font IBM 3270 (3270font 3.0.1, downloaded from github.com and checked against a fixed SHA-256) in ${XDG_DATA_HOME:-$HOME/.local/share}/fonts"; any=1; }
+    [ "$DO_FONT" = 1 ] && { say n "  The clocks' font IBM 3270 (3270font 3.0.1, downloaded from github.com and checked against a fixed SHA-256) in $DATA/fonts"; any=1; }
     case $DO_LINK in new | move) say n "  $LINK -> $SRC"; any=1 ;; esac
     [ "$DO_SETTINGS" = 1 ] && { say n "  $SRC/sleepysettings.toml (the default settings)"; any=1; }
     [ "$DO_MODULE" = new ] && { say n "  $(jget module.path) (starts the shell, its window rules and keys)"; any=1; }
@@ -930,7 +940,8 @@ run_steps() {
     [ "$DO_THEME" = 1 ] && plan_steps+=("theme|First theme run")
     [ "$START" = 1 ] && plan_steps+=("start|Start the shell")
     for i in "${plan_steps[@]}"; do STEPS+=("${i#*|}") STEP_ST+=(wait); done
-    mkdir -p "$STATE_BASE"
+    # the copies of the user's files lie below: a copy must not be easier to reach than the file was
+    mkdir -p "$STATE_BASE" && chmod 700 "$STATE_BASE"
     pacman -Qq >"$WORK/before" 2>/dev/null
     local core_ok=1 n=0 id st
     for i in "${plan_steps[@]}"; do
@@ -1065,8 +1076,8 @@ do_link() {
 }
 # font_present: is IBM 3270 installed (fontconfig knows the family, or its three files are in the user's font folder)
 font_present() {
-    local f dir=${XDG_DATA_HOME:-$HOME/.local/share}/fonts all=1
-    command -v fc-list >/dev/null && fc-list : family | grep -qxF 'IBM 3270' && return 0
+    local f dir=$DATA/fonts all=1
+    command -v fc-list >/dev/null && grep -qxF 'IBM 3270' <(fc-list : family) && return 0
     for f in "${FONT_FILES[@]}"; do [ -f "$dir/$f" ] || all=0; done
     [ "$all" = 1 ]
 }
@@ -1074,13 +1085,13 @@ do_font() {
     if font_present; then
         DONE+=("The clocks' font IBM 3270 is already installed"); return 0
     fi
-    local dir=${XDG_DATA_HOME:-$HOME/.local/share}/fonts zip=$WORK/3270.zip x=$WORK/3270 want=$FONT_SHA sum f src ok=0
+    local dir=$DATA/fonts zip=$WORK/3270.zip x=$WORK/3270 want=$FONT_SHA sum f src ok=0
     if [ -n "${SLEEPYSHELL_FONT_ZIP:-}" ]; then
         cp -- "$SLEEPYSHELL_FONT_ZIP" "$zip" || { FAIL_WHY="$SLEEPYSHELL_FONT_ZIP could not be read"; return 1; }
         want=${SLEEPYSHELL_FONT_SHA256:-$FONT_SHA}
     else
         command -v curl >/dev/null || { FAIL_WHY="curl is not installed, so the font could not be downloaded"; return 1; }
-        quiet curl -L --fail --proto '=https' --tlsv1.2 --max-time 120 -o "$zip" -- "$FONT_URL" ||
+        quiet curl -L --fail --proto '=https' --tlsv1.2 --max-time 120 --max-filesize 100M -o "$zip" -- "$FONT_URL" ||
             { FAIL_WHY="the download failed ($FONT_URL)"; return 1; }
     fi
     sum=$(sha256sum -- "$zip" | cut -d' ' -f1)
@@ -1238,7 +1249,8 @@ do_theme() {
     local outs=() o list
     command -v matugen >/dev/null && command -v magick >/dev/null || { FAIL_WHY="matugen or ImageMagick is missing"; return 1; }
     # every file a run writes, as the config lists them now (the template may just have been added)
-    python3 -I -B "$SRC/tools/install.py" plan --theming $(picked screenshots && echo --screenshots) >"$WORK/plan2.json" 2>>"$LOG" || { FAIL_WHY="matugen's config could not be read"; return 1; }
+    python3 -I -B "$SRC/tools/install.py" plan --theming $(picked screenshots && echo --screenshots) >"$WORK/plan2.json" 2>>"$LOG" || { FAIL_WHY="your config files could not be read again (the log says why), so the theme did not run"; return 1; }
+    [ "$(PLAN=$WORK/plan2.json jget matugen.parses)" = true ] || { FAIL_WHY="matugen's config has a mistake ($(PLAN=$WORK/plan2.json jget matugen.error)), so the theme did not run"; return 1; }
     # what the config writes now (the colours file only when the template is really there)
     while IFS= read -r o; do [ -n "$o" ] && outs+=("$o"); done < <(python3 -I -B -c 'import json,sys
 d = json.load(open(sys.argv[1])); m = d["matugen"]
@@ -1257,15 +1269,23 @@ for o in m["outputs"]:
         [ -n "$o" ] && copy_of[$o]=$list
     done < <(python3 -I -B -c 'import json,sys
 for b in json.load(open(sys.argv[1]))["backups"]: print(b["path"] + "\t" + b["backup"])' "$WORK/theme-bk.json")
+    for o in "${outs[@]}" "$cache"; do
+        # a device such as /dev/null has no content to keep
+        [ ! -e "$o" ] || [ -c "$o" ] || [ -n "${copy_of[$o]:-}" ] || { FAIL_WHY="$o could not be copied first, so the theme did not run"; return 1; }
+    done
     for o in "${outs[@]}" "$cache"; do ensure_dir "$(dirname "$o")"; record pending "$o"; done
     local daemon=awww
     command -v awww >/dev/null || daemon=swww
-    if command -v "$daemon" >/dev/null && ! pgrep -x "$daemon-daemon" >/dev/null; then
+    if command -v "$daemon" >/dev/null && ! own_pgrep -x "$daemon-daemon"; then
         setsid -f "$daemon-daemon" >/dev/null 2>&1 </dev/null
         sleep 1
     fi
     local rc=0
-    quiet python3 -I -B "$SRC/scripts/theme.py" || rc=$?
+    # from the folder of matugen's config: a community theme takes a relative output_path from where it is started
+    local from
+    from=$(dirname -- "$(readlink -m -- "$(jget matugen.path)")")
+    [ -d "$from" ] || from=$HOME
+    quiet env -C "$from" python3 -I -B "$SRC/scripts/theme.py" || rc=$?
     # recorded whatever the run did: a failed run may have written some of them
     for o in "${outs[@]}" "$cache"; do
         if [ -n "${copy_of[$o]:-}" ]; then
@@ -1284,16 +1304,18 @@ do_start() {
     local i
     for i in 1 2 3 4 5 6; do
         sleep 0.5
-        pgrep -f '^qs -c sleepyshell( -d)?$' >/dev/null && { DONE+=("Started the shell (qs -c sleepyshell)"); return 0; }
+        own_pgrep -f '^qs -c sleepyshell( -d)?$' && { DONE+=("Started the shell (qs -c sleepyshell)"); return 0; }
     done
     FAIL_WHY="it did not start; see qs log -c sleepyshell"
     return 1
 }
 
 report() {
-    local s file=$STATE_BASE/report-$STAMP.txt
+    local s file=$STATE_BASE/report-$STAMP.txt core=1
+    pacman -T quickshell >/dev/null 2>&1 || core=0
     body_clear
-    if [ ${#FAILED[@]} -eq 0 ]; then say g "Sleepy Shell is installed."; else say e "Sleepy Shell is installed, but some steps failed (below)."; fi
+    if [ "$core" = 0 ]; then say e "Sleepy Shell cannot start yet: Quickshell is not installed. Install the package quickshell, then run install.sh again."
+    elif [ ${#FAILED[@]} -eq 0 ]; then say g "Sleepy Shell is installed."; else say e "Sleepy Shell is installed, but some steps failed (below)."; fi
     blank
     if [ ${#DONE[@]} -gt 0 ]; then say b "Done"; for s in "${DONE[@]}"; do say n "  - $s"; done; blank; fi
     if [ ${#CHANGED[@]} -gt 0 ]; then say b "Your files that changed (each with a copy)"; for s in "${CHANGED[@]}"; do say n "  - $s"; done; blank; fi
@@ -1315,7 +1337,7 @@ report() {
     { local e; for e in "${BODY[@]}"; do printf '%s\n' "${e#*$'\t'}"; done
       printf '\n-- log --\n'; cat "$LOG" 2>/dev/null; } >"$file"
     page "Finished"
-    [ ${#FAILED[@]} -eq 0 ]
+    [ ${#FAILED[@]} -eq 0 ] && [ "$core" = 1 ]
 }
 
 # sourced (tests/installer_security.py): the functions only

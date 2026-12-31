@@ -7,23 +7,26 @@ import Quickshell.Services.SystemTray
 import qs
 import qs.components
 import qs.services
-import "../../../services/LocalImage.js" as LocalImage
 
 // StatusNotifier tray. Quickshell registers org.kde.StatusNotifierWatcher itself,
 // so the gdbus wait in autostart.lua keeps working. Left: activate, middle: secondary,
 // right: the item's menu, drawn themed by TrayMenu. An icon that cannot be shown locally (a URL, a
 // theme icon that does not exist, a file that fails to load) draws the generic app glyph instead of
-// Quickshell's checkerboard; nothing is ever fetched (iconSource).
+// Quickshell's checkerboard; nothing is ever fetched (ImageGate).
 RowLayout {
     id: root
     required property var bar
     spacing: 4
     // `shown` is what the right island's Loader follows (Sleepybar.qml), so an empty tray takes no slot
-    readonly property bool shown: SystemTray.items.values.length > 0
+    readonly property var items: SystemTray.items.values
+    readonly property bool shown: items.length > 0
     visible: shown
 
     Repeater {
-        model: SystemTray.items
+        // one program can register any number, and a thousand made the Bar 28,000 px wide
+        model: ScriptModel {
+            values: root.items.slice(0, 30)
+        }
 
         MouseArea {
             id: item
@@ -32,9 +35,15 @@ RowLayout {
             // delegate is rebuilt with a new item and only the id stays the same
             readonly property bool isVoxtype: modelData.id === "voxtype"
             // no local icon, or one that failed to load: the glyph shows in its place
-            readonly property string iconSrc: root.iconSource(modelData.icon)
-            readonly property bool iconMissing: iconSrc === "" || trayImg.status === Image.Error
-            implicitWidth: 24
+            // null while a file icon is checked (ImageGate): neither icon nor glyph for that moment
+            readonly property var iconChecked: root.shownIcon(modelData.icon)
+            readonly property string iconSrc: iconChecked ?? ""
+            readonly property bool iconMissing: iconChecked === "" || trayImg.status === Image.Error
+            // the language badge sits on the icon's bottom right corner: the item is wider by what the badge adds, and
+            // the icon moves left by half of that, so the two are centred together
+            readonly property bool badged: isVoxtype && Settings.trayVoxtypeLang && VoxtypeLang.language !== ""
+            readonly property int badgeRoom: badged ? 8 : 0
+            implicitWidth: 24 + badgeRoom
             implicitHeight: Theme.buttonHeight
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
@@ -88,6 +97,7 @@ RowLayout {
                 id: trayImg
                 objectName: "trayIcon"
                 anchors.centerIn: parent
+                anchors.horizontalCenterOffset: -item.badgeRoom / 2
                 anchors.verticalCenterOffset: Theme.insetPad / 2
                 implicitSize: Theme.barIconSize
                 asynchronous: true
@@ -115,6 +125,10 @@ RowLayout {
                 source: tintFill
                 maskEnabled: true
                 maskSource: trayImg
+                // a mask is all or nothing by default, which fills the icon's soft edges and turns thin lines into a
+                // blob; this spread keeps the icon's own transparency
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
             }
             Rectangle {
                 id: tintFill
@@ -128,10 +142,12 @@ RowLayout {
             // the language, from Voxtype's config (VoxtypeLang): its tray item carries no overlay icon
             Rectangle {
                 objectName: "voxtypeBadge"
-                visible: item.isVoxtype && Settings.trayVoxtypeLang && VoxtypeLang.language !== ""
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: Theme.insetPad / 2
+                visible: item.badged
+                // from the icon's middle outwards, so it covers one corner and the icon stays readable
+                anchors.left: trayImg.horizontalCenter
+                anchors.leftMargin: 2
+                anchors.top: trayImg.verticalCenter
+                anchors.topMargin: 1
                 // sized to the letters' ink, not the text line (which adds room for descenders the capitals never
                 // use): one pixel of fill between the letters and the outline
                 width: badgeInk.tightBoundingRect.width + 2 * (border.width + 1)
@@ -183,28 +199,8 @@ RowLayout {
         }
     }
 
-    // A tray icon as a local source only (LocalImage.js), else "" (the glyph shows). Quickshell gives
-    // "image://icon/<name>", "image://icon/<name>?path=<dir>" (the app's own icon folder) or its pixmap
-    // provider. A bare name is the theme icon only when the theme has it, a path or file: URL loads as a
-    // file, and anything else (a web address) never loads: the same rules as Notifs.localIcon, kept here
-    // so the tray does not start the notification server. For a folder the theme icon wins, else the
-    // file in that folder when the folder is an absolute path.
-    function iconSource(icon) {
-        const s = String(icon ?? "");
-        if (!s.includes("?path=")) {
-            if (!s.startsWith("image://icon/"))
-                return LocalImage.only(s);
-            const name = s.slice("image://icon/".length);
-            if (name.startsWith("/"))
-                return LocalImage.fileUrl(name);
-            if (name.startsWith("file:"))
-                return LocalImage.fromFileUrl(name);
-            if (name === "" || name.includes(":") || name.includes("?"))
-                return "";
-            return Quickshell.iconPath(name, true);
-        }
-        const [name, path] = s.split("?path=");
-        const file = name.slice(name.lastIndexOf("/") + 1);
-        return Quickshell.iconPath(file, true) || LocalImage.fileUrl(path.replace(/\/+$/, "") + "/" + file);
+    // what the tray's image loads: null while a file is checked, "" for the glyph
+    function shownIcon(icon) {
+        return ImageGate.safe(icon, "tray"); // qmllint disable unqualified
     }
 }

@@ -17,7 +17,10 @@ import qs.components
 
 ShellRoot {
     id: root
-    // the compositor confirmed the lock at least once: an unlock after that is a normal end, never "did not take the lock"
+    // no reload while locked: a file saved, pulled or switched in the shell folder would run unchecked code in the
+    // locked process, which could unlock or leave a face that takes no password. A change applies at the next lock.
+    Component.onCompleted: Quickshell.watchFiles = false
+    // the compositor confirmed the running lock: an unlock after that is a normal end, never "did not take the lock"
     property bool taken: false
 
     Sleepylock {
@@ -29,17 +32,27 @@ ShellRoot {
         // (a lock the compositor refused or ended later also unlocks: Sleepylock.qml's watchdog)
         onLockedChanged: {
             root.hintWaits = 0;
-            locked ? quit.stop() : quit.start();
+            if (locked) {
+                // a new lock has to be confirmed too, or its refusal would look like an unlock
+                root.taken = lock.secure;
+                confirm.restart();
+                quit.stop();
+            } else {
+                quit.start();
+            }
         }
     }
 
     // never acknowledged and never refused: end, so that -n does not keep the next launch out
     Timer {
-        interval: 3000
+        id: confirm
+        // longer than the 5 s Hyprland waits at most for every monitor to draw the lock: it hides the session at once,
+        // and ending before it confirms left a hidden screen without a password field
+        interval: 8000
         running: true
         onTriggered: {
             if (!lock.secure && !root.taken) {
-                console.warn("lock: the compositor did not take the lock within 3 s");
+                console.warn("lock: the compositor did not take the lock within 8 s");
                 Qt.exit(1);
             }
         }
@@ -60,11 +73,11 @@ ShellRoot {
                 quit.start();
                 return;
             }
-            Qt.exit(0);
+            // a lock that never held ends in failure: the launchers then say that it did not start
+            Qt.exit(lock.refused && !root.taken ? 1 : 0);
         }
     }
 
-    // keeps Quickshell's own reload popup away, as in the bar (a lock file edited while locked
-    // reloads this instance; the lock state survives the reload, see Sleepylock.qml)
+    // keeps Quickshell's own reload popup away, as in the bar
     ReloadToast {}
 }

@@ -38,17 +38,35 @@ function isSpace(c) {
     return c === " " || c === "\t";
 }
 
+// s without the white space at its end (a /\s+$/ replace is tried from every space of a long run: square time)
+function trimRight(s) {
+    var n = s.length;
+    while (n > 0 && /\s/.test(s.charAt(n - 1)))
+        n--;
+    return s.slice(0, n);
+}
+
 function parse(input) {
     var text = String(input === undefined || input === null ? "" : input).replace(/\r\n?/g, "\n");
-    if (text.charCodeAt(0) === 0xFEFF)
-        text = text.slice(1);
     var n = text.length;
+    // not even in a comment: the scripts' reader (scripts/settingsfile.py) refuses such a file too
+    var control = text.search(/[\u0000-\u0008\u000B-\u001F\u007F]/);
+    if (control >= 0)
+        return fail(text, control, "there is an invisible control character in this line");
     var p = 0;
     var sections = [{ name: "", entries: [] }];
-    var seenSections = { "": true };
+    // no prototype, so "constructor" or "__proto__" is a name like any other
+    var seenSections = Object.create(null);
     var cur = sections[0];
     var comments = [];
     var lineStart = true;
+    // the line a key is on, counted on from the last key: counting from the start for every key made a file of many keys
+    // take time with the square of its length, and the bar froze while it read one
+    var lineNo = 1;
+    var counted = 0;
+    // the keys seen in the current section, and those above the first one
+    var keys = Object.create(null);
+    var topKeys = keys;
 
     function skipSpace() {
         while (p < n && isSpace(text.charAt(p)))
@@ -61,11 +79,12 @@ function parse(input) {
             var s = parseString();
             return s;
         }
-        var m = /^[A-Za-z0-9_-]+/.exec(text.slice(p, p + 200));
-        if (!m)
+        var start = p;
+        while (p < n && BARE.test(text.charAt(p)))
+            p++;
+        if (p === start)
             throw new Failure(p, "expected a key name");
-        p += m[0].length;
-        return m[0];
+        return text.slice(start, p);
     }
 
     function parseString() {
@@ -103,8 +122,6 @@ function parse(input) {
                 }
                 continue;
             }
-            if (q === '"' && c < " " && c !== "\t")
-                throw new Failure(p, "a control character in a string must be escaped");
             out += c;
             p++;
         }
@@ -137,7 +154,7 @@ function parse(input) {
         }
         m = /^[+-]?[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9](?:_?[0-9])*)?(?![A-Za-z0-9_.:-])/.exec(rest);
         if (m) {
-            if (/^[+-]?0[0-9]/.test(m[0]))
+            if (/^[+-]?0_?[0-9]/.test(m[0]))
                 throw new Failure(p, "a number cannot start with a zero");
             p += m[0].length;
             return Number(m[0].replace(/_/g, ""));
@@ -214,7 +231,7 @@ function parse(input) {
                 var e = text.indexOf("\n", p);
                 if (e < 0)
                     e = n;
-                comments.push(text.slice(p + 1, e).replace(/^ /, "").replace(/\s+$/, ""));
+                comments.push(trimRight(text.slice(p + 1, e).replace(/^ /, "")));
                 p = e;
                 continue;
             }
@@ -225,15 +242,20 @@ function parse(input) {
                 var nl = text.indexOf("\n", p);
                 if (close < 0 || (nl >= 0 && close > nl))
                     throw new Failure(p, "the section header is not closed");
-                var name = text.slice(p + 1, close).trim();
-                if (!BARE.test(name))
-                    throw new Failure(p, name.indexOf(".") >= 0 ? "dotted section names are not supported" : "a section name is letters, digits, _ and - only");
+                var inside = text.slice(p + 1, close);
+                var header = /^[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(inside);
+                if (!header)
+                    throw new Failure(p, inside.indexOf(".") >= 0 ? "dotted section names are not supported" : "a section name is letters, digits, _ and - only");
+                var name = header[1];
                 if (seenSections[name])
                     throw new Failure(p, "the section [" + name + "] appears twice");
+                if (topKeys[name])
+                    throw new Failure(p, "the name " + name + " is a key above the first section already");
                 seenSections[name] = true;
                 p = close + 1;
                 endOfLine();
                 cur = { name: name, entries: [], comments: comments };
+                keys = Object.create(null);
                 comments = [];
                 sections.push(cur);
                 continue;
@@ -247,18 +269,19 @@ function parse(input) {
                 throw new Failure(p, p >= n || text.charAt(p) === "\n" ? "expected = after the key" : "expected = after the key (put text in quotes)");
             p++;
             skipSpace();
-            var line = 1;
-            for (var i = 0; i < startPos; i++)
-                if (text.charAt(i) === "\n")
-                    line++;
+            for (; counted < startPos; counted++)
+                if (text.charAt(counted) === "\n")
+                    lineNo++;
+            var line = lineNo;
             var value;
             if (text.charAt(p) === "[")
                 value = parseArray();
             else
                 value = parseScalar(false);
             endOfLine();
-            if (cur.entries.some(function (x) { return x.key === key; }))
+            if (keys[key])
                 throw new Failure(startPos, "the key " + key + " appears twice in this section");
+            keys[key] = true;
             cur.entries.push({ key: key, value: value, comments: comments, line: line });
             comments = [];
         }
@@ -325,7 +348,8 @@ function isScalar(v) {
 function plain(v) {
     if (isScalar(v))
         return true;
-    if (v !== null && typeof v === "object" && typeof v.length === "number" && !(v instanceof String)) {
+    // an object may have a key called length, a list has nothing but its items
+    if (v !== null && typeof v === "object" && Object.keys(v).length === v.length && !(v instanceof String)) {
         for (var i = 0; i < v.length; i++)
             if (!isScalar(v[i]))
                 return false;
@@ -366,15 +390,17 @@ function serialise(sections) {
         if (lines.length > 0)
             lines.push("");
         if (sec.comment && sec.comment.length > 0)
-            lines = lines.concat(commentLines(sec.comment));
+            lines.push(commentLines(sec.comment).join("\n"));
         if (sec.name !== "")
             lines.push("[" + sec.name + "]");
+        else if (sec.entries.length > 0 && sec.comment && sec.comment.length > 0)
+            lines.push("");   // else the first key takes this block for its own comment when it is read
         for (var i = 0; i < sec.entries.length; i++) {
             var e = sec.entries[i];
             if (i > 0 && e.comment && e.comment.length > 0)
                 lines.push("");
             if (e.comment && e.comment.length > 0)
-                lines = lines.concat(commentLines(e.comment));
+                lines.push(commentLines(e.comment).join("\n"));
             lines.push(formatKey(e.key) + " = " + formatValue(e.value, e.literal === true));
         }
     }

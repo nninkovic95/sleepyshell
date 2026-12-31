@@ -2,15 +2,19 @@ import QtQuick
 import QtQuick.Layouts
 import qs
 import qs.services
+import "KeyPress.js" as KeyPress
 
 // One row of the clock dropdown menu: nerd-font glyph, label, hover highlight.
 // `requires` names the programs the row runs (services/Deps.qml): while one is missing the row is
 // greyed out, does not react, never emits clicked(), and hovering it shows "Needs ... (not
 // installed)" in place of the label.
+// With activeFocusOnTab set, Tab reaches the row, and Enter and Space do what a click does.
 Item {
     id: root
     property int icon: 0
     property string label: ""
+    // a short figure after the label, such as a battery level; a long label is cut before it
+    property string note: ""
     property int iconSize: Theme.iconSize
     // glyph and label centred in the row instead of from the left
     property bool centred: false
@@ -32,6 +36,11 @@ Item {
     // above its neighbours while lifted, so the shadow is not covered
     z: surface.z
     opacity: root.available ? 1 : 0.5
+
+    Keys.onPressed: event => KeyPress.press(event, () => {
+        if (root.available)
+            root.clicked();
+    })
 
     // Edge tilt like the big cards,
     // gentler, since the tiles are short. Only the background lifts; the glyph and label lean with it
@@ -61,6 +70,11 @@ Item {
                 carry: [itemLean]
                 pointer: mouse
             }
+
+            FocusMark {
+                visible: root.activeFocus
+                radius: root.radius
+            }
         }
     }
 
@@ -82,15 +96,26 @@ Item {
             Text {
                 id: labelText
                 anchors.verticalCenter: parent.verticalCenter
-                // the message instead of the label while the pointer is on a row that cannot run
-                text: !root.available && mouse.containsMouse ? root.needsText : root.label
-                width: Math.min(implicitWidth, Math.max(40, root.width - 20 - (root.icon !== 0 ? root.iconSize + 6 : 0)))
+                // the message instead of the label while the pointer or the keyboard is on a row that cannot run
+                text: !root.available && (mouse.containsMouse || root.activeFocus) ? root.needsText : root.label
+                width: Math.min(implicitWidth, Math.max(40, root.width - 20 - (root.icon !== 0 ? root.iconSize + 6 : 0) - (noteText.visible ? noteText.implicitWidth + 6 : 0)))
                 elide: Text.ElideRight
                 // labels carry device, sink and file names: a < in one must not start rich text (review 4)
                 textFormat: Text.PlainText
                 font.family: Theme.font
                 font.pixelSize: Theme.fontSize
                 color: root.danger && mouse.containsMouse ? Theme.urgentFg : Theme.fg
+            }
+
+            Text {
+                id: noteText
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.note !== ""
+                text: root.note
+                textFormat: Text.PlainText
+                font.family: Theme.font // qmllint disable unqualified
+                font.pixelSize: Theme.fontSize - 2 // qmllint disable unqualified
+                color: root.danger && mouse.containsMouse ? Theme.urgentFg : Theme.fgMuted // qmllint disable unqualified
             }
         }
     }

@@ -29,6 +29,9 @@ TabPage {
     note: "Apply saves; the shell applies the set of the current power source"
 
     readonly property bool bat: Battery.present
+    // why the lid choice does nothing now ("" when it works)
+    readonly property string lidError: Battery.lidControl === "logind" ? "The shell could not take over the lid switch; logind decides what the lid does."
+        : Battery.lidControl === "unbound" ? "Hyprland doesn't tell the shell when the lid closes and opens, so the system decides what the lid does. Run install.sh again. If it says the lid switch is already bound, copy the two lid lines from the README into your config." : ""
     readonly property int lowPct: Settings.get("lowBatteryPct")
     readonly property int critPct: Settings.get("criticalPct")
 
@@ -108,7 +111,7 @@ TabPage {
                     SettingRow {
                         visible: Brightness.available
                         label: "Screen brightness"
-                        // the backlight is written through logind with busctl (Brightness.write)
+                        // the backlight is written through logind with busctl (Brightness.flush)
                         requires: ["busctl"]
                         info: "Changes at once, like the control centre's slider; nothing is staged."
                         tags: "backlight display dim"
@@ -159,8 +162,8 @@ TabPage {
                     ChoiceRow {
                         label: "When lid closes"
                         key: "lidAc"
-                        info: "What closing the lid does while plugged in. The shell takes over the lid switch from logind, so this replaces its setting."
-                        error: Battery.lidControl === "logind" ? "The shell could not take over the lid switch; logind decides what the lid does." : ""
+                        info: "What closing the lid does while plugged in. Nothing happens as long as another monitor is connected. The shell takes over the lid switch from logind, so this replaces its setting."
+                        error: tab.lidError
                         tags: "laptop sleep suspend hibernate lock (plugged in)"
                         options: tab.lidOptions
                         custom: tab.commandSpec("the moment the lid closes", "")
@@ -182,8 +185,8 @@ TabPage {
                     ChoiceRow {
                         label: "When lid closes"
                         key: "lidBat"
-                        info: "What closing the lid does on battery."
-                        error: Battery.lidControl === "logind" ? "The shell could not take over the lid switch; logind decides what the lid does." : ""
+                        info: "What closing the lid does on battery. Nothing happens as long as another monitor is connected."
+                        error: tab.lidError
                         tags: "laptop sleep suspend hibernate lock (on battery)"
                         options: tab.lidOptions
                         custom: tab.commandSpec("the moment the lid closes", "")

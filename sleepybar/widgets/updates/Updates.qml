@@ -125,7 +125,12 @@ BarButton {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: DefaultApps.openUrl(pkgRow.url)
+                        // closed first: an open dropdown keeps the keyboard from the browser
+                        onClicked: {
+                            const url = pkgRow.url;
+                            pop.open = false;
+                            DefaultApps.openUrl(url);
+                        }
                     }
                 }
             }

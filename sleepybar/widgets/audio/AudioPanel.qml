@@ -90,7 +90,7 @@ ColumnLayout {
         label: "Audio mixer"
         onClicked: {
             Popouts.current.open = false;
-            Quickshell.execDetached(["pwvucontrol"]);
+            DefaultApps.start(["pwvucontrol"]);
         }
     }
 }

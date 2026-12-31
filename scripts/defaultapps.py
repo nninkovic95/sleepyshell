@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 """Default applications for Sleepysettings' Apps tab (services/DefaultApps.qml).
 
   defaultapps.py scan
@@ -31,7 +31,7 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import theme  # noqa: E402  (theme.write_target: the file an atomic write replaces, through a link)
+import userfile  # noqa: E402
 import xdgdirs  # noqa: E402
 
 # id, label, the types a default is written to (`types` plus every cached type that starts with a
@@ -147,7 +147,7 @@ def read_desktop(desktop_id):
 
 def xdg_default(mime):
     try:
-        r = subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True, text=True, errors="replace", timeout=5)
     except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip() if r.returncode == 0 else ""
@@ -204,7 +204,8 @@ def apply(pairs):
     errors = []
     for pair in pairs:
         cid, _, desktop = pair.partition("=")
-        if cid not in cats or not desktop.endswith(".desktop") or "/" in desktop:
+        # xdg-mime hands the name to awk, which turns \n in it into a new line: a second default in the file
+        if cid not in cats or not desktop.endswith(".desktop") or "/" in desktop or "\\" in desktop:
             errors.append("refused: " + pair)
             continue
         service = webmail_service(desktop)
@@ -216,20 +217,27 @@ def apply(pairs):
                 continue
         # only the types the app declares: an image viewer for PNG and JPEG is not made the default for RAW files
         mine = declared(desktop, cache)
-        types = [t for t in expand_types(cats[cid], cache) if t in mine]
+        types = [t for t in expand_types(cats[cid], cache) if t in mine and "\\" not in t]
         if not types:
             errors.append(desktop + " does not say it opens any " + cats[cid]["label"].lower() + " type")
             continue
         cmds = [["xdg-mime", "default", desktop] + types]
         if cid == "browser":
             cmds.append(["xdg-settings", "set", "default-web-browser", desktop])
+        before = len(errors)
         for cmd in cmds:
             try:
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+                r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=15)
                 if r.returncode != 0:
                     errors.append(cmd[0] + " failed for " + desktop + ": " + (r.stderr.strip() or str(r.returncode)))
             except (OSError, subprocess.SubprocessError) as e:
                 errors.append(cmd[0] + ": " + str(e))
+        # xdg-mime exits 0 also when it could not write the file, so the file itself is asked
+        held = {(k, v.split(";")[0]) for k, v in read_ini(mimeapps_path()).get("Default Applications", [])}
+        missing = [t for t in types if (t, desktop) not in held]
+        if missing and len(errors) == before:
+            errors.append(desktop + " was not set as the default for " + ", ".join(missing[:3])
+                          + (" and more" if len(missing) > 3 else "") + ": mimeapps.list does not hold it")
     return {"ok": not errors, "errors": errors}
 
 
@@ -256,7 +264,7 @@ def write_webmail(service):
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, WEBMAIL_PREFIX + service + ".desktop")
     # the shell folder through the config folder's link, so the handler still runs after the clone moves
-    argv = ["python3", str(xdgdirs.shell_dir(__file__) / "scripts" / os.path.basename(__file__)), "webmail", service]
+    argv = ["python3", "-I", str(xdgdirs.shell_dir(__file__) / "scripts" / os.path.basename(__file__)), "webmail", service]
     text = ("[Desktop Entry]\n"
             "# Written by Sleepysettings (Apps, Mail); choosing the service there again rewrites it.\n"
             "Type=Application\n"
@@ -268,11 +276,7 @@ def write_webmail(service):
             # a mailto: handler, not an app to start from a launcher
             "NoDisplay=true\n")
     # a link (applications kept in a dotfiles repository) stays a link: its file is replaced, the temporary file beside it
-    real = str(theme.write_target(path))
-    tmp = real + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, real)
+    userfile.write_atomic(Path(path), text)
 
 
 def webmail(service, link):
@@ -281,7 +285,7 @@ def webmail(service, link):
         sys.stderr.write("unknown web mail service: " + service + "\n")
         return 2
     if link and not link.lower().startswith("mailto:"):
-        sys.stderr.write("not a mailto: link: " + link + "\n")
+        sys.stderr.write("not a mailto: link\n")
         return 2
     url = svc["compose"] + urllib.parse.quote(link, safe="") if link else svc["home"]
     # not waited for: xdg-open stays until the browser exits when it has to start it
@@ -308,4 +312,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # a name that is not UTF-8 is printed with "?" instead of emptying the whole answer
+    sys.stdout.reconfigure(errors="replace")
     sys.exit(main())

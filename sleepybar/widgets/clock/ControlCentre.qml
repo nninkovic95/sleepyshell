@@ -139,15 +139,13 @@ RowLayout {
     // ---- actions ----
     function run(cmd) {
         root.centre.open = false;
-        Quickshell.execDetached(["sh", "-c", cmd]);
+        DefaultApps.start(["sh", "-c", cmd]);
     }
 
     // scripts/theme.py (wallpaper and palette), with its arguments
     function theme(args) {
         root.centre.open = false;
-        if (!Settings.okToRun("The wallpaper wasn't changed"))
-            return;
-        Quickshell.execDetached([Quickshell.shellPath("scripts/theme.py")].concat(args));
+        ThemeRun.start(args, false);
     }
 
     function toggleSection(s) {
@@ -213,6 +211,7 @@ RowLayout {
 
         Text {
             id: uptimeText
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             Layout.leftMargin: 10
             Layout.bottomMargin: 6
@@ -481,6 +480,7 @@ RowLayout {
                     readonly property var custom: Settings.customTool(modelData, false)
                     Layout.fillHeight: true
                     iconSize: Theme.iconSize + 6
+                    activeFocusOnTab: true
                     // icon and label live in Settings, which the settings window shares; the user can give a built-in tool
                     // another label or icon (Settings.toolOverrides)
                     icon: Settings.toolIcon(modelData, false)
@@ -510,6 +510,7 @@ RowLayout {
                 Layout.fillHeight: true
                 iconSize: Theme.iconSize + 6
                 centred: true
+                activeFocusOnTab: true
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 icon: Settings.powerIcon

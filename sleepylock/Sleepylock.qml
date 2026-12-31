@@ -29,14 +29,19 @@ Scope {
     readonly property bool locked: persist.locked
     // the compositor holds the lock for this instance (sleepylock.qml ends when it never comes or goes)
     readonly property bool secure: sessionLock.secure
+    // the compositor refused the lock or ended it (the watchdog below), so the unlock that follows is not the user's
+    property bool refused: false
+    // the running lock was confirmed: losing it then is not "did not start", and the user may be away believing in it
+    property bool held: false
+    onSecureChanged: if (secure) held = true
     property string currentText: ""
     // the password as it was when the check started: PAM asks for it a moment later, and Escape (which empties the
     // field) or more typing in between must not change what is checked, above all never answer with an empty one
     property string checkingText: ""
     property bool unlockInProgress: false
     property bool showFailure: false
-    // what the face says on a failed check: a wrong password, PAM's own reason (LockMessage.js), or a check that hung
-    // (checkTimeout)
+    // what the face says on a failed check: a wrong password, PAM's own reason or a PAM that does not work
+    // (LockMessage.js), or a check that hung (checkTimeout)
     property string failureText: "Wrong password"
     // what PAM said during the running check, emptied when the next one starts
     property var pamSaid: []
@@ -76,11 +81,16 @@ Scope {
     function lock() {
         if (persist.locked)
             return;
+        // a check that still runs from before an unlock by logind must not open this lock
+        pam.abort();
+        checkingText = "";
         currentText = "";
         unlockInProgress = false;
         showFailure = false;
         sleeping = true;
         sleepQuery.running = true;
+        refused = false;
+        held = false;
         wallpaperQuery.running = true;
         persist.locked = true;
     }
@@ -96,7 +106,7 @@ Scope {
             checkingText = "";
             currentText = "";
             unlockInProgress = false;
-            failureText = "Wrong password";
+            failureText = LockMessage.failureText([], true);
             showFailure = true;
         }
     }
@@ -201,7 +211,7 @@ Scope {
             if (result == PamResult.Success) {
                 root.unlock();
             } else {
-                root.failureText = LockMessage.failureText(root.pamSaid);
+                root.failureText = LockMessage.failureText(root.pamSaid, result == PamResult.Error);
                 root.showFailure = true;
             }
         }
@@ -325,11 +335,21 @@ Scope {
     // true, which would leave sleepylock.qml idling without surfaces and its -n keeping every later
     // launch out. Giving persist.locked up then ends sleepylock.qml; nothing is left to unlock on the
     // compositor. A hot reload hands the lock over before the first tick.
+    // A lock never confirmed ends in failure, which the Shell and hypridle's lock_cmd tell. One lost after that is told here, as no
+    // launcher does; it is not requested again, which could go on for ever.
     Timer {
         interval: 1000
         repeat: true
         running: persist.locked
-        onTriggered: if (!sessionLock.locked) persist.locked = false
+        onTriggered: {
+            if (sessionLock.locked)
+                return;
+            if (root.held)
+                Quickshell.execDetached(["notify-send", "-u", "critical", "-a", "Sleepylock",
+                    "The lock screen was closed by the system", "Your screen may not be locked. Lock it again."]);
+            root.refused = true;
+            persist.locked = false;
+        }
     }
 
     WlSessionLock {

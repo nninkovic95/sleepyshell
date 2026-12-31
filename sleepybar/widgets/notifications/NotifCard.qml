@@ -7,10 +7,12 @@ import qs.components
 import qs.services
 
 // One notification, used by the dropdown and by the toasts. The whole card activates it (the
-// app's "default" action, then dismiss); other actions are buttons, the x dismisses.
+// app's "default" action, then dismiss); other actions are buttons, the x dismisses. The dropdown's list marks the
+// card it walked to with the keyboard (`picked`).
 Item {
     id: root
     required property var notif
+    property bool picked: false
     // critical, or from an app on the urgent list (Notifs.isUrgent): as the Urgent look setting says, a
     // red edge, a red-tinted card (reads apart at a glance) and an "Urgent" chip (says why in words)
     readonly property bool urgent: Notifs.isUrgent(notif)
@@ -25,15 +27,24 @@ Item {
     // to load gives way to the app's icon, and with none left the bell shows
     readonly property var iconSources: Notifs.iconUrls(notif)
     property int iconTry: 0
-    onIconSourcesChanged: iconTry = 0
+    // by content: the list is rebuilt whenever any image is answered
+    readonly property string iconList: JSON.stringify(iconSources)
+    onIconListChanged: iconTry = 0
     readonly property string iconSource: iconSources[iconTry] ?? ""
     // a screenshot the notification names (Notifs.screenshotPath), shown large under the text;
     // a click copies it, the buttons open it or its folder
     readonly property string shotPath: Notifs.screenshotPath(notif)
     readonly property string previewPath: Settings.shotPreview ? shotPath : ""
+    // the checked copy (ImageGate): null while checked, "" when there is none to show
+    readonly property var previewCopy: previewPath !== "" ? ImageGate.url(Notifs.fileUrl(previewPath)) : "" // qmllint disable unqualified
+    // a drawing is no screenshot: the check allows it as much work as an icon may take, and as large as a preview
+    // that takes Qt half a minute. The copy is named by what the file is, not by what the sender called it
+    readonly property var previewSource: /\.svgz?$/.test(previewCopy ?? "") ? "" : previewCopy
     // "Copied to clipboard" for a moment after a click on a screenshot, then the card goes
     property bool copied: false
-    readonly property var extraActions: (notif?.actions ?? []).filter(a => a.identifier !== "default")
+    // a card with repeats, or a password manager's, offers to mute its program (Notifs.canMute: not for urgent or unnamed ones)
+    readonly property bool offerMute: (Notifs.countOf(notif) > 1 || Notifs.mutesAtOnce(notif)) && Notifs.canMute(notif) // qmllint disable unqualified
+    readonly property var extraActions: Notifs.buttonsOf(notif) // qmllint disable unqualified
     // the hover lean in degrees: 4 in the dropdown, less on the toasts (NotifPopups)
     property real tiltMax: 4
     signal activated()
@@ -60,7 +71,7 @@ Item {
             // one scrolled out above the view (the list moved during the clear) goes at once, as the
             // dropdown drops those at the start: swiped there it slid out unseen
             if (root.y + root.height <= v.contentY + 4) {
-                n.dismiss();
+                Notifs.dismissSwiped(n); // qmllint disable unqualified
                 return;
             }
             swipe.start();
@@ -85,7 +96,7 @@ Item {
             }
         }
         ScriptAction {
-            script: root.notif?.dismiss()
+            script: Notifs.dismissSwiped(root.notif) // qmllint disable unqualified
         }
     }
 
@@ -131,6 +142,11 @@ Item {
                 radius: width / 2
                 color: Theme.urgent
             }
+
+            FocusMark {
+                visible: root.picked
+                radius: root.radius
+            }
         }
     }
 
@@ -140,16 +156,19 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            const shot = root.shotPath !== "" && Deps.has("wl-copy");
-            Notifs.activate(root.notif);
-            if (!shot) {
-                root.activated();
-                return;
-            }
-            root.copied = true;
-            copiedTimer.restart();
+        onClicked: root.activate()
+    }
+
+    // what a click on the card does
+    function activate() {
+        const shot = root.shotPath !== "" && Deps.has("wl-copy");
+        Notifs.activate(root.notif);
+        if (!shot) {
+            root.activated();
+            return;
         }
+        root.copied = true;
+        copiedTimer.restart();
     }
 
     Timer {
@@ -157,7 +176,7 @@ Item {
         interval: 900
         onTriggered: {
             if (!root.notif?.resident)
-                root.notif?.dismiss();
+                Notifs.dismiss(root.notif); // qmllint disable unqualified
             root.activated();
         }
     }
@@ -179,13 +198,17 @@ Item {
                 IconImage {
                     anchors.fill: parent
                     visible: root.iconSource !== ""
-                    source: root.iconSource
+                    asynchronous: root.iconSource.startsWith("file:")
+                    // a file waits for asynchronous: when the gate's answer changed the source first, the file was
+                    // decoded on the thread that draws, and a slow one froze the Bar
+                    source: asynchronous === root.iconSource.startsWith("file:") ? root.iconSource : ""
                     onStatusChanged: if (status === Image.Error) root.iconTry++
                 }
 
                 Glyph {
                     anchors.centerIn: parent
-                    visible: root.iconSource === ""
+                    // null: the image is still being checked
+                    visible: root.iconSource === "" && root.iconSources[root.iconTry] !== null
                     cp: 0xF009A
                     color: Theme.fgMuted
                 }
@@ -211,17 +234,19 @@ Item {
                         font.bold: true
                         color: Theme.fg
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                     }
 
                     BarButton {
                         id: closeButton
+                        objectName: "close"
                         glyph: 0xF0156
                         glued: false
                         hpad: 4
                         implicitHeight: 22
                         fg: Theme.fgMuted
                         hoverFg: Theme.fg
-                        onClicked: Notifs.dismiss(root.notif)
+                        onClicked: Notifs.dismiss(root.notif) // qmllint disable unqualified
                     }
                 }
 
@@ -261,21 +286,22 @@ Item {
                     }
 
                     Text {
+                        objectName: "sender"
                         Layout.fillWidth: true
-                        text: [Notifs.appLabel(root.notif), Notifs.ago(root.notif)].filter(t => t !== "").join("  ·  ")
+                        text: [Notifs.countLabel(root.notif), Notifs.ago(root.notif)].filter(t => t !== "").join("  ·  ")
                         textFormat: Text.PlainText
                         font.family: Theme.font
                         font.pixelSize: Theme.fontSize + 1
                         color: Theme.fgMuted
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                     }
                 }
 
                 Text {
                     Layout.fillWidth: true
                     visible: text !== ""
-                    // apps send <b>/<i>/<u> even unasked (Hyprshot's saved path); dropped, not rendered
-                    text: (root.notif?.body ?? "").replace(/<\/?[biu]>/g, "")
+                    text: Notifs.bodyOf(root.notif) // qmllint disable unqualified
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     maximumLineCount: 3
@@ -296,10 +322,12 @@ Item {
                     // ready: a list places the cards below against a card's height when it is added, and a card
                     // that grew once its picture was decoded (a large screenshot takes a moment) had the next
                     // card under its picture
-                    Layout.preferredHeight: root.previewPath !== "" && status !== Image.Error ? Settings.shotPreviewMax : 0
-                    visible: root.previewPath !== "" && status !== Image.Error
-                    source: root.previewPath !== "" ? Notifs.fileUrl(root.previewPath) : ""
+                    Layout.preferredHeight: root.previewSource !== "" && status !== Image.Error ? Settings.shotPreviewMax : 0
+                    visible: root.previewSource !== "" && status !== Image.Error
+                    source: root.previewSource ?? ""
                     sourceSize.width: 400
+                    // a narrow picture would be decoded at any height: twice the tallest preview, for a screen at 200%
+                    sourceSize.height: 720
                     // drawn smaller than decoded in the dropdown: averaged, not skipped
                     mipmap: true
                     // never paints past its own box onto the next card
@@ -346,26 +374,63 @@ Item {
                                 else
                                     Notifs.revealFile(root.shotPath);
                                 if (!root.notif?.resident)
-                                    root.notif?.dismiss();
+                                    Notifs.dismiss(root.notif); // qmllint disable unqualified
                             }
                         }
                     }
 
-                    Repeater {
+                    NotifActions {
                         model: root.extraActions
+                        onHoverCounted: step => root.buttonHovers += step
+                    }
+                }
+
+                // what is muted, then how long
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    visible: root.offerMute
+                    spacing: 4
+
+                    Glyph {
+                        cp: 0xF009B
+                        color: Theme.fgMuted // qmllint disable unqualified
+                    }
+
+                    Text {
+                        objectName: "muteLabel"
+                        Layout.fillWidth: true
+                        text: root.offerMute ? "Mute " + Notifs.programName(root.notif) : "" // qmllint disable unqualified
+                        // app text, never markup
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.family: Theme.font // qmllint disable unqualified
+                        font.pixelSize: Theme.fontSize - 1 // qmllint disable unqualified
+                        color: Theme.fgMuted // qmllint disable unqualified
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    visible: root.offerMute
+                    spacing: 6
+
+                    Repeater {
+                        model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
 
                         BarButton {
-                            onHoveredChanged: root.buttonHovers += hovered ? 1 : -1
-                            // a hovered button destroyed by a rebuild must give its count back
-                            Component.onDestruction: if (hovered)
-                                root.buttonHovers -= 1
                             required property var modelData
+                            objectName: "mute" + modelData.minutes
+                            onHoveredChanged: root.buttonHovers += hovered ? 1 : -1 // qmllint disable unqualified
+                            Component.onDestruction: if (hovered) // qmllint disable unqualified
+                                root.buttonHovers -= 1
                             text: modelData.text
+                            glyph: modelData.glyph
+                            glyphFirst: true
                             glued: false
                             hpad: 10
-                            bg: Theme.tileBg
-                            // invoking closes a non-resident notification by itself; a dismiss on top logged a warning
-                            onClicked: modelData.invoke()
+                            bg: Theme.tileBg // qmllint disable unqualified
+                            onClicked: Notifs.mute(root.notif, modelData.minutes) // qmllint disable unqualified
                         }
                     }
                 }

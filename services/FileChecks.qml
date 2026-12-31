@@ -44,11 +44,11 @@ Singleton {
     signal themeRunRequested()
     // "Set up" on a file Hyprland does not load: the window asks first (a dialog with the line), then calls setUp(id)
     signal setupRequested(var problem)
-    // Create of hypridle.conf: the window shows `path` and `content` and asks, then calls createIdle()
-    signal idleCreateAsked(string path, string content)
 
-    // what idle.py --find says: { active, how, launches, conflict, auto, path, exists, owned }, null until it answered
+    // what idle.py --find says: { active, how, launches, conflict, auto, path, exists, owned, old }, null until it answered
     property var idleFound: null
+    // the shell's own hypridle.conf still has the lock command of an older version
+    readonly property bool idleOld: root.idleFound?.old === true
     property string idleFoundText: ""
     readonly property bool idleAuto: Settings.hypridleAuto
     // the file the Idle tab writes: the chosen one, else the one hypridle reads ("" while not known yet)
@@ -60,13 +60,25 @@ Singleton {
     }
 
     function findIdle() {
-        if (Deps.has("python3") && !idleFinder.running)
+        if (!Deps.has("python3"))
+            return;
+        // the one at work may have looked before the change that this call is about
+        if (idleFinder.running)
+            root.findAgain = true;
+        else
             idleFinder.running = true;
     }
+    property bool findAgain: false
 
     Process {
         id: idleFinder
-        command: ["python3", Quickshell.shellPath("scripts/idle.py"), "--find"]
+        command: ["python3", "-I", Quickshell.shellPath("scripts/idle.py"), "--find"]
+        onRunningChanged: {
+            if (idleFinder.running || !root.findAgain)
+                return;
+            root.findAgain = false;
+            Qt.callLater(root.findIdle);
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 // the same answer again keeps the old object, so nothing that reads it is worked out anew
@@ -127,7 +139,7 @@ Singleton {
         const k = { hypridle: "pathHypridle", monitors: "pathMonitors", custombinds: "pathCustombinds", colors: "pathColors", wallpaper: "wallpaperDir" }[id];
         if (id === "hypridle" && Settings.isHypridleAuto(Settings.get(k)))
             return root.idleFound ? root.idleFound.active : "";
-        return k ? Settings.expand(String(Settings.get(k))) : root.pathOf(id);
+        return k ? Settings.placeOf(k, Settings.get(k)) : root.pathOf(id);
     }
 
     // every path to ask about: the applied and staged path of each id, and the extra keybind files
@@ -172,7 +184,7 @@ Singleton {
             root.again = true;
             return;
         }
-        check.command = ["python3", Quickshell.shellPath("scripts/filecheck.py")].concat(root.paths);
+        check.command = ["python3", "-I", Quickshell.shellPath("scripts/filecheck.py")].concat(root.paths);
         check.running = true;
     }
 
@@ -288,6 +300,9 @@ Singleton {
                 root.tipOf("Sleepysettings needs the " + root.b(prog) + " program for this. It never installs anything itself: copy the command and run it in a terminal.", shown), { requireLine: i.line, prog: prog });
         }
         if (id === "settings") {
+            if (Settings.unreadable)
+                return root.make(id, "damaged", false, "The " + ab.name.toLowerCase() + " (" + file + ") can't be read, so your last working settings are used. Check its permissions.",
+                    root.tipOf("Sleepysettings leaves the file alone until it can read it again.", shown), { action: "openSettings", actionText: "Open settings file" });
             if (Settings.broken) {
                 // the failing line is named and quoted; the last good settings stay in use, not the defaults (toml job)
                 const copy = Settings.brokenCopy !== "" ? root.base(Settings.brokenCopy) : "sleepysettings.toml.broken";
@@ -382,7 +397,7 @@ Singleton {
     }
     Process {
         id: keyreportProc
-        command: ["python3", HyprConfig.script, "keyreport-state", "--root", HyprConfig.dir]
+        command: ["python3", "-I", HyprConfig.script, "keyreport-state", "--root", HyprConfig.dir]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -452,8 +467,8 @@ Singleton {
             return;
         root.setupBusy = id;
         // the reporter's line goes above the binds, and only the line that was shown (its hash)
-        setup.command = id === "keyreport" ? ["python3", HyprConfig.script, "add-keyreport", "--expect", root.keyreport ? root.keyreport.sha : "", "--root", HyprConfig.dir]
-                                           : ["python3", HyprConfig.script, "add-require", p, "--root", HyprConfig.dir];
+        setup.command = id === "keyreport" ? ["python3", "-I", HyprConfig.script, "add-keyreport", "--expect", root.keyreport ? root.keyreport.sha : "", "--root", HyprConfig.dir]
+                                           : ["python3", "-I", HyprConfig.script, "add-require", p, "--root", HyprConfig.dir];
         setup.running = true;
     }
 
@@ -501,9 +516,8 @@ Singleton {
         if (p === "" || root.creating !== "")
             return;
         if (id === "hypridle") {
-            // show the content first: the window asks, then createIdle() writes
-            root.idleSource = Battery.onBattery ? "--battery" : "--ac";
-            idlePrinter.running = true;
+            // shows the content and asks first
+            Hypridle.create();
             return;
         }
         root.creating = id;
@@ -525,9 +539,11 @@ Singleton {
 
     function finishCreate() {
         root.creating = "";
-        // a confirmation counts once
-        root.idleConfirmed = "";
-        root.idleConfirmedTarget = "";
+        root.written();
+    }
+
+    // a file was written, or a write was refused: look again
+    function written() {
         HyprConfig.refresh();
         Qt.callLater(root.refresh);
         // the file was written a moment ago: ask again after it is on disk
@@ -547,49 +563,6 @@ Singleton {
                 root.made(root.creating);
             else
                 root.creating = "";
-        }
-    }
-
-    // the power source read once, so the file made is the one the question showed
-    property string idleSource: "--ac"
-
-    Process {
-        id: idlePrinter
-        command: ["python3", Quickshell.shellPath("scripts/idle.py"), "--print", root.idleSource]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const content = text.trim();
-                if (content === "") {
-                    console.warn("filechecks: idle.py --print gave nothing, so Create asks nothing");
-                    return;
-                }
-                root.idleConfirmed = root.idlePath;
-                // the file the path leads to, when idle.py --find looked at this same path
-                root.idleConfirmedTarget = root.idleFound && root.idleFound.path === Settings.expand(root.idlePath) ? root.idleFound.target : "";
-                root.idleCreateAsked(root.idlePath, content);
-            }
-        }
-    }
-
-    // the path the Create question showed (and the file it leads to): idle.py writes nothing if it is another by then
-    property string idleConfirmed: ""
-    property string idleConfirmedTarget: ""
-
-    // after the window's yes: idle.py --create writes the file only while it is still missing (its folder too)
-    function createIdle() {
-        if (root.creating !== "" || root.idleConfirmed === "")
-            return;
-        root.creating = "hypridle";
-        idleCreator.running = true;
-    }
-
-    Process {
-        id: idleCreator
-        command: ["python3", Quickshell.shellPath("scripts/idle.py"), "--create", root.idleSource, "--expect", root.idleConfirmed].concat(root.idleConfirmedTarget !== "" ? ["--expect-target", root.idleConfirmedTarget] : [])
-        onExited: code => {
-            if (code !== 0)
-                console.warn("filechecks: idle.py --create exited with", code);
-            root.finishCreate();
         }
     }
 

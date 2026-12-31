@@ -112,6 +112,7 @@ TabPage {
             {
                 title: "System",
                 rows: [
+                    { label: "Sleepy Shell", value: tab.val(i.sleepyshell), fraction: -1 },
                     { label: "OS", value: tab.val(i.os), fraction: -1 },
                     { label: "Machine", value: tab.val(i.host), fraction: -1 },
                     { label: "Kernel", value: tab.val(i.kernel), fraction: -1 },
@@ -154,7 +155,7 @@ TabPage {
 
     Process {
         id: reader
-        command: ["python3", Quickshell.shellPath("scripts/sysinfo.py")]
+        command: ["python3", "-I", Quickshell.shellPath("scripts/sysinfo.py")]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {

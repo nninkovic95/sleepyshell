@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 """System information for sleepyshell's settings window (System tab), printed as one JSON object.
 
 Python standard library only. Reads /etc/os-release, /proc, /sys and os.uname; asks hyprctl and qs
-for their versions and lspci for GPU names when they are there. No network details (addresses,
+for their versions and lspci for GPU names when they are there, and git which sleepyshell this is. No network details (addresses,
 Wi-Fi names) on purpose: the tab may end up in a screenshot.
+
+`sysinfo.py versions <quickshell program>...` prints only the running Hyprland and Quickshell versions beside the
+tested ones (data/tested-versions.json), for the Config tab. The programs are /proc/<pid>/exe paths, the Shell's
+first: the installed package can be newer than what is still running.
 """
 import json
 import os
@@ -11,21 +15,23 @@ import pwd
 import re
 import shutil
 import subprocess
+import sys
 
 
 def read(path, default=""):
     try:
-        with open(path) as f:
+        # a mount's name need not be UTF-8: kept as it is, so the folder is still found
+        with open(path, errors="surrogateescape") as f:
             return f.read().strip()
     except OSError:
         return default
 
 
-def run(cmd):
+def run(cmd, env=None):
     if not shutil.which(cmd[0]):
         return ""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout.strip()
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=3, env=env).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
@@ -83,8 +89,9 @@ def memory():
 
 def disks():
     seen, out = set(), []
-    for line in read("/proc/mounts").splitlines():
-        dev, mnt, fs = line.split()[:3]
+    # only "\n" and " " separate here: another user's mount name can hold any other character that Python splits at
+    for line in read("/proc/mounts").split("\n"):
+        dev, mnt, fs = (line.split(" ") + ["", ""])[:3]
         if not dev.startswith("/dev/") or fs not in {"ext4", "btrfs", "xfs", "f2fs", "bcachefs", "zfs", "ntfs3", "exfat"}:
             continue
         mnt = mnt.replace("\\040", " ")
@@ -119,16 +126,62 @@ def displays():
     return [f"{label(m)}: {m['width']}x{m['height']} @ {round(m['refreshRate'])} Hz" for m in mons]
 
 
-def versions():
+def versions(quickshell="qs"):
     try:
         hypr = json.loads(run(["hyprctl", "version", "-j"]) or "{}").get("version", "")
     except ValueError:
         hypr = ""
-    qs = re.search(r"Quickshell (\S+)", run(["qs", "--version"]))
+    qs = re.search(r"Quickshell (\S+)", run([quickshell, "--version"]) if quickshell else "")
     return {"hyprland": hypr, "quickshell": qs.group(1) if qs else ""}
 
 
+def newer(running, tested):
+    """Whether `running` is past `tested`, to as many numbers as `tested` names: 0.57.2 is not newer than 0.57."""
+    numbers = lambda v: [int(n) for n in re.findall(r"\d+", v)]
+    return numbers(running)[:len(numbers(tested))] > numbers(tested)
+
+
+def compared(programs):
+    # only a program that is Quickshell is started: the number of an ended process can be any program's by now
+    quickshell = next((p for p in programs
+                       if os.path.basename(os.path.realpath(p)).removesuffix(" (deleted)") == "quickshell"), "")
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "data", "tested-versions.json")
+    tested = json.loads(read(path, "{}"))
+    return {name: {"running": v, "tested": tested.get(name, ""), "newer": bool(tested.get(name)) and newer(v, tested[name])}
+            for name, v in versions(quickshell).items()}
+
+
+def git(*args):
+    """Asks the Shell's own repository. --git-dir keeps git from going on to a folder above, and the caller's GIT_
+    variables are left out so they name no other one. Only commands that read refs belong here: others run programs
+    that a repository's config names."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_NO_LAZY_FETCH"] = "1"
+    shell = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    return run(["git", "--git-dir", os.path.join(shell, ".git"), *args], env)
+
+
+def sleepyshell():
+    """The release or the Dev commit this Shell is, "" when there is no telling."""
+    commit = git("rev-parse", "-q", "--verify", "HEAD")[:7]
+    if not commit:
+        return ""
+    ref = git("symbolic-ref", "-q", "HEAD")
+    branch = ref.removeprefix("refs/heads/")
+    if branch == "dev":
+        day = git("for-each-ref", "--format=%(committerdate:short)", ref)
+        return f"Dev, commit {commit} of {day}"
+    if branch not in ("main", ""):
+        return f"Branch {branch}, commit {commit}"
+    tags = git("for-each-ref", "--points-at=HEAD", "--sort=-version:refname", "--format=%(refname:lstrip=2)", "refs/tags")
+    release = next((t for t in tags.split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)), "")
+    return release or f"Unknown release ({'Main, ' if branch else ''}commit {commit})"
+
+
 def main():
+    if sys.argv[1:2] == ["versions"]:
+        print(json.dumps(compared(sys.argv[2:])))
+        return
     u = os.uname()
     up = read("/proc/uptime").split()
     print(json.dumps({
@@ -143,6 +196,7 @@ def main():
         "displays": displays(),
         # the login shell from the user database, not $SHELL of whatever started this
         "shell": os.path.basename(pwd.getpwuid(os.getuid()).pw_shell),
+        "sleepyshell": sleepyshell(),
         **versions(),
     }))
 

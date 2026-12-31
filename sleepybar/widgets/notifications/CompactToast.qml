@@ -6,30 +6,50 @@ import qs
 import qs.components
 import qs.services
 
-// One line for a notification that arrived while a toast was hovered (NotifPopups): it joins the
-// far end of the chain small, so the hovered card does not move, and becomes a full toast when the
-// pointer leaves. A click
-// opens it like a full card.
+// A toast without room for a full card (NotifPopups): one line, or a pill with only the icon and the title when the
+// lines are full too. One that arrived while a toast was hovered starts like this, so the hovered card does not move.
+// A click opens it like a full card. A line has the card's action buttons under it; a pill has no room for them.
 Rectangle {
     id: row
     required property var notif
-    readonly property bool hovered: mouse.containsMouse
+    property bool pill: false
+    property int buttonHovers: 0
+    readonly property bool hovered: mouse.containsMouse || buttonHovers > 0
+    readonly property var extraActions: pill ? [] : Notifs.buttonsOf(notif) // qmllint disable unqualified
     readonly property bool urgent: Notifs.isUrgent(notif)
     // the local icons this notification can show, best first, like NotifCard: an image that fails to
     // load gives way to the app's icon, and with none left the bell shows
     readonly property var iconSources: Notifs.iconUrls(notif)
     property int iconTry: 0
-    onIconSourcesChanged: iconTry = 0
+    // by content: the list is rebuilt whenever any image is answered
+    readonly property string iconList: JSON.stringify(iconSources)
+    onIconListChanged: iconTry = 0
     readonly property string iconSource: iconSources[iconTry] ?? ""
-    implicitHeight: 34
-    radius: Theme.radiusMd
+    readonly property int lineHeight: pill ? 30 : 34
+    implicitHeight: lineHeight + (buttons.visible ? buttons.height + 6 : 0)
+    radius: pill ? height / 2 : Theme.radiusMd
     // tinted like an urgent card when the Urgent look tints them (NotifCard)
     color: Qt.tint(Qt.tint(Theme.popupBg, urgent && Notifs.urgentStyle.tint > 0 ? Qt.alpha(Theme.urgent, Notifs.urgentStyle.tint / 100) : "transparent"), hovered ? Theme.hoverBg : "transparent")
     border.width: urgent ? 1 : 0
     border.color: Theme.urgent
 
-    RowLayout {
+    MouseArea {
+        id: mouse
         anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            Notifs.activate(row.notif);
+            Notifs.unpop(row.notif);
+        }
+    }
+
+    RowLayout {
+        id: line
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: row.lineHeight
         anchors.leftMargin: 10
         anchors.rightMargin: 10
         spacing: 8
@@ -41,13 +61,17 @@ Rectangle {
             IconImage {
                 anchors.fill: parent
                 visible: row.iconSource !== ""
-                source: row.iconSource
+                asynchronous: row.iconSource.startsWith("file:")
+                // a file waits for asynchronous: when the gate's answer changed the source first, the file was
+                // decoded on the thread that draws, and a slow one froze the Bar
+                source: asynchronous === row.iconSource.startsWith("file:") ? row.iconSource : ""
                 onStatusChanged: if (status === Image.Error) row.iconTry++
             }
 
             Glyph {
                 anchors.centerIn: parent
-                visible: row.iconSource === ""
+                // null: the image is still being checked
+                visible: row.iconSource === "" && row.iconSources[row.iconTry] !== null
                 cp: 0xF009A
                 color: Theme.fgMuted
             }
@@ -58,16 +82,20 @@ Rectangle {
             text: Notifs.titleOf(row.notif)
             textFormat: Text.PlainText   // app text, never markup (review 4)
             elide: Text.ElideRight
+            maximumLineCount: 1
             font.family: Theme.font
-            font.pixelSize: Theme.fontSize + 1
+            font.pixelSize: Theme.fontSize + (row.pill ? 0 : 1)
             font.weight: Font.Medium
             color: Theme.fg
         }
 
         Text {
-            text: Notifs.appLabel(row.notif)
+            visible: !row.pill
+            text: Notifs.countLabel(row.notif)
             textFormat: Text.PlainText
-            elide: Text.ElideRight
+            // in the middle: the count at the end stays
+            elide: Text.ElideMiddle
+            maximumLineCount: 1
             Layout.maximumWidth: 120
             font.family: Theme.font
             font.pixelSize: Theme.fontSize - 1
@@ -75,14 +103,20 @@ Rectangle {
         }
     }
 
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            Notifs.activate(row.notif);
-            Notifs.unpop(row.notif);
+    // under the title, past the icon
+    Flow {
+        id: buttons
+        visible: row.extraActions.length > 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: line.bottom
+        anchors.leftMargin: 36
+        anchors.rightMargin: 10
+        spacing: 6
+
+        NotifActions { // qmllint disable required
+            model: row.extraActions
+            onHoverCounted: step => row.buttonHovers += step
         }
     }
 }

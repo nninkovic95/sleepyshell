@@ -25,13 +25,39 @@ Singleton {
 
     readonly property string logPath: Quickshell.env("SLEEPYSHELL_APPS_LOG") ?? ""
 
-    // ---- the one place an outside program starts from this file -----------------------------------
+    // ---- starting the user's programs ---------------------------------------------------------
 
     function run(argv) {
         if (root.logPath !== "")
             Quickshell.execDetached(["sh", "-c", 'printf "RUN %s\\n" "$1" >> "$2"', "sh", JSON.stringify(argv), root.logPath]);
         else
-            Quickshell.execDetached(argv);
+            root.start(argv);
+    }
+
+    // In a UWSM session a program the shell opens gets a systemd unit of its own (`uwsm app`), as the Arch wiki asks:
+    // else it is part of the bar's, and ends when the bar's unit does. "" outside such a session. Else what a `$$`
+    // arrives as: systemd-run replaces variables in the arguments and halves `$$`, so each `$` is then written twice
+    property string uwsm: ""
+    Process {
+        running: true
+        command: ["sh", "-c", "command -v uwsm >/dev/null 2>&1 && systemctl --user -q is-active 'wayland-wm@*.service' && exec uwsm app -- printf %s '$$'"]
+        stdout: StdioCollector {
+            onStreamFinished: root.uwsm = text
+        }
+    }
+    // `argv` as it is started: the same program with the same arguments, in a unit of its own where there is one
+    function wrap(argv) {
+        if (root.uwsm === "")
+            return argv;
+        const args = root.uwsm === "$" ? Array.from(argv, a => String(a).split("$").join("$$")) : Array.from(argv);
+        return ["uwsm", "app", "--"].concat(args);
+    }
+    function start(argv, workingDirectory) {
+        const command = root.wrap(argv);
+        Quickshell.execDetached(workingDirectory ? {
+            command: command,
+            workingDirectory: workingDirectory
+        } : command);
     }
 
     // ---- terminal -----------------------------------------------------------------------------
@@ -108,6 +134,10 @@ Singleton {
     function openUrl(url) {
         root.run(["xdg-open", url]);
     }
+    // an image file another program named: opened only when its first bytes say it is one (the script)
+    function openImage(path) {
+        root.run(["sh", Quickshell.shellPath("scripts/copyimage.sh"), path, "--open"]);
+    }
     // A folder goes to the default file manager (xdg-mime's default for inode/directory). xdg-open cannot
     // start a terminal file manager (yazi, ranger, lf: Terminal=true) unless $TERMINAL, x-terminal-emulator
     // or xdg-terminal-exec exists, and then "Show in folder" did nothing; such a manager is run in the
@@ -182,7 +212,7 @@ Singleton {
             return;
         root.applying = true;
         root.error = "";
-        applyProc.command = ["python3", Quickshell.shellPath("scripts/defaultapps.py"), "apply"].concat(pairs);
+        applyProc.command = ["python3", "-I", Quickshell.shellPath("scripts/defaultapps.py"), "apply"].concat(pairs);
         applyProc.running = true;
     }
 
@@ -207,7 +237,7 @@ Singleton {
 
     Process {
         id: scanProc
-        command: ["python3", Quickshell.shellPath("scripts/defaultapps.py"), "scan"]
+        command: ["python3", "-I", Quickshell.shellPath("scripts/defaultapps.py"), "scan"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -342,7 +372,7 @@ Singleton {
 
     Process {
         id: programsProc
-        command: ["python3", Quickshell.shellPath("scripts/hyprconf.py"), "programs"]
+        command: ["python3", "-I", Quickshell.shellPath("scripts/hyprconf.py"), "programs"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -389,7 +419,7 @@ Singleton {
         root.programsWanted = want;
         if (Object.keys(want).length === 0 || root.programsFile === "")
             return;
-        planProc.command = ["python3", root.hyprconf, "set-programs", "--dry-run"].concat(root.hyprRootArgs, Object.keys(want).map(k => k + "=" + want[k]));
+        planProc.command = ["python3", "-I", root.hyprconf, "set-programs", "--dry-run"].concat(root.hyprRootArgs, Object.keys(want).map(k => k + "=" + want[k]));
         planProc.running = true;
     }
 
@@ -398,7 +428,7 @@ Singleton {
         if (root.programsWriting || Object.keys(root.programsWanted).length === 0)
             return;
         root.programsWriting = true;
-        writeProc.command = ["python3", root.hyprconf, "set-programs"].concat(root.hyprRootArgs, Object.keys(root.programsWanted).map(k => k + "=" + root.programsWanted[k]));
+        writeProc.command = ["python3", "-I", root.hyprconf, "set-programs", "--expect", root.programsPlan.sha ?? "none"].concat(root.hyprRootArgs, Object.keys(root.programsWanted).map(k => k + "=" + root.programsWanted[k]));
         writeProc.running = true;
     }
 

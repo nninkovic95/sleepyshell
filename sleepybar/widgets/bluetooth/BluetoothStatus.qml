@@ -7,9 +7,11 @@ import qs.components
 import qs.services
 import qs.sleepybar.components
 import "BtGlyph.js" as BtGlyph
+import "BtBattery.js" as BtBattery
+import "../../../services/NotifText.js" as NotifText
 
-// Bluetooth status on the right island: shown only while the adapter is on, with the number of
-// connected devices before the glyph when there are any.
+// Bluetooth status on the right island: shown only while the adapter is on. Before the glyph is the lowest battery
+// of the connected devices, or their number when none reports one; the menu shows each device's battery.
 // Left click opens bluetui in the terminal: it does the pairing and the device work, since the shell has
 // no Bluetooth panel of its own here. Right click opens a short menu: the paired devices to connect or
 // disconnect, Bluetooth settings (bluetui) and switching Bluetooth off. Switching it on stays a
@@ -20,6 +22,10 @@ BarButton {
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property bool on: adapter?.enabled ?? false
     readonly property int connected: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
+    // as the Battery Widget: red at the low level
+    readonly property int battery: adapter ? BtBattery.lowest(adapter.devices.values) : -1
+    readonly property bool low: battery >= 0 && battery <= Settings.lowBatteryPct // qmllint disable unqualified
+    fg: low ? Theme.urgentFg : Theme.fg // qmllint disable unqualified
     // the menu's devices: paired ones with a name, connected first; capped so the menu cannot outgrow the screen
     readonly property int maxRows: 6
     readonly property var paired: on ? adapter.devices.values.filter(d => d.paired && d.name && d.name !== "").sort((a, b) => (b.connected - a.connected) || a.name.localeCompare(b.name)) : []
@@ -31,7 +37,7 @@ BarButton {
     onShownChanged: if (!shown)
         menu.open = false
 
-    text: connected > 0 ? String(connected) : ""
+    text: adapter ? BtBattery.figure(adapter.devices.values) : ""
     // the figure keeps the bar's text colour, the glyph is coloured by the state: drawn here, not by `glyph`
     iconItem: btGlyph
     inset: true
@@ -54,11 +60,13 @@ BarButton {
     }
 
     function stateText(d) {
+        // the device names itself: one line, and no characters that turn the text around
+        const name = NotifText.name(d.name);
         if (d.state === BluetoothDeviceState.Connecting)
-            return "Connecting to " + d.name + "…";
+            return "Connecting to " + name + "…";
         if (d.state === BluetoothDeviceState.Disconnecting)
-            return "Disconnecting " + d.name + "…";
-        return (d.connected ? "Disconnect " : "Connect ") + d.name;
+            return "Disconnecting " + name + "…";
+        return (d.connected ? "Disconnect " : "Connect ") + name;
     }
 
     Component {
@@ -67,7 +75,7 @@ BarButton {
             // connected / on
             cp: root.connected > 0 ? 0xF00B1 : 0xF00AF
             font.pixelSize: root.glyphSize
-            color: root.connected > 0 ? Theme.primary : Theme.fgMuted
+            color: root.low ? Theme.urgentFg : root.connected > 0 ? Theme.primary : Theme.fgMuted // qmllint disable unqualified
         }
     }
 
@@ -101,6 +109,7 @@ BarButton {
                 // a connected device keeps the chosen colour, so the state shows before the label is read
                 selected: modelData.connected
                 label: root.stateText(modelData)
+                note: BtBattery.note(modelData)
                 onClicked: {
                     menu.open = false;
                     if (modelData.connected)

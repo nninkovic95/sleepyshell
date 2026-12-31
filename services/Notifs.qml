@@ -6,6 +6,9 @@ import Quickshell.Io
 import Quickshell.Services.Notifications
 import "Lua.js" as Lua
 import "LocalImage.js" as LocalImage
+import "NotifText.js" as NotifText
+import "NotifCap.js" as NotifCap
+import "NotifGroups.js" as NotifGroups
 import qs.services
 
 // The bar is the notification daemon; it replaced swaync. Notifications arrive here, stay in `list` until dismissed, and new ones pop
@@ -13,6 +16,12 @@ import qs.services
 // Notifications carry no timestamp of their own, so the receive time is kept in a map by id.
 // Do not disturb is a stored setting (Settings.dnd). Urgent ones (isUrgent) still pop up under it.
 // Opening the bell's list sends the normal toasts into it (listOpen); one updated by its app (replaces_id) pops up again.
+// Repeats (NotifGroups.js) show as one with a count. All of them stay tracked; the card shows and acts on the newest,
+// and dismissing it dismisses them all. One with buttons is never grouped.
+// A card with repeats offers to mute its program for one of muteChoices: no toast, still listed. Urgent ones are
+// never muted. A program is known by the names it sends (desktop entry and app name), which any program on the session
+// bus can copy: muting a copy mutes the original too, and the dropdown names what is muted. Not saved: a restart
+// or reload of the bar ends every mute.
 Singleton {
     id: root
 
@@ -77,10 +86,123 @@ Singleton {
     readonly property var urgentStyle: lookParts(Settings.urgentLook)
     readonly property var list: server.trackedNotifications.values.slice().reverse()
     readonly property int count: server.trackedNotifications.values.length
+    // Built once for each notification and kept: built on every comparison, a flood took the square of its size.
+    readonly property var keyCache: ({ byId: {} })
+    // up on every change to a notification that is part of a key, so the bindings read it again
+    property int keyRevision: 0
+    // One with buttons is a group of its own: each is a question waiting for its answer (two requests to approve
+    // something), and a card that stands for two would answer one and dismiss the other.
+    function groupKey(n) {
+        root.keyRevision; // qmllint disable confusing-expression-statement
+        const urgent = root.isUrgent(n);
+        const kept = root.keyCache.byId[n.id];
+        if (kept !== undefined && kept.urgent === urgent)
+            return kept.key;
+        // the texts as a card would show them, so a key is no longer than they are
+        const key = root.buttonsOf(n).length > 0 ? "id " + n.id : NotifGroups.key(NotifText.name(n.desktopEntry),
+            NotifText.name(n.appName), NotifText.title(n.summary), NotifText.body(n.body), root.pictureOf(n), urgent);
+        root.keyCache.byId[n.id] = { key: key, urgent: urgent };
+        return key;
+    }
+    // what it shows, as sent: a file, an icon name, or a picture held in memory, whose address is each
+    // notification's own, so two with picture data are never taken for the same
+    function pictureOf(n) {
+        return JSON.stringify([String(n.image ?? "").slice(0, 4096), String(n.appIcon ?? "").slice(0, 4096)]);
+    }
+    // every group by its key, newest first: read by each card for its count
+    readonly property var groups: {
+        const out = new Map();
+        for (const n of root.list) {
+            const k = root.groupKey(n);
+            if (out.has(k))
+                out.get(k).push(n);
+            else
+                out.set(k, [n]);
+        }
+        // only what is still listed keeps its key: one that is closing was asked for again on its way out
+        const kept = {};
+        for (const n of root.list)
+            kept[n.id] = root.keyCache.byId[n.id];
+        root.keyCache.byId = kept;
+        return out;
+    }
+    // the list as it is shown: the newest of each group
+    readonly property var groupedList: Array.from(groups.values(), g => g[0])
+    function sameGroup(a, b) {
+        return !!a && !!b && root.groupKey(a) === root.groupKey(b);
+    }
+    // n and its repeats, newest first
+    function membersOf(n) {
+        if (!n)
+            return [];
+        return root.groups.get(root.groupKey(n)) ?? [n];
+    }
+    function newestOf(n) {
+        return n ? root.membersOf(n)[0] : null;
+    }
+    function countOf(n) {
+        return root.membersOf(n).length;
+    }
+    // ---- mute ----
+    // what a card offers, in minutes; 0: until the bar restarts
+    readonly property var muteChoices: [
+        { minutes: 10, text: "10 Min", glyph: 0xF0150 },
+        { minutes: 60, text: "1 Hour", glyph: 0xF051F },
+        { minutes: 0, text: "Until Restart", glyph: 0xF0709 }
+    ]
+    // a test sets its own
+    property var clock: () => Date.now()
+    property var mutes: ({})
+    // for the dropdown: [{ program, name, until }]
+    readonly property var mutedList: Object.keys(mutes).map(p => ({ program: p, name: mutes[p].name, until: mutes[p].until }))
+    function programOf(n) {
+        return n ? NotifGroups.program(NotifText.name(n.desktopEntry), NotifText.name(n.appName)) : "";
+    }
+    function programName(n) {
+        return (NotifGroups.shown(root.appLabel(n)) || NotifGroups.shown(n?.desktopEntry)).slice(0, 40);
+    }
+    function isMuted(n) {
+        return NotifGroups.muted(root.mutes, root.programOf(n), root.clock());
+    }
+    // a password manager asks often and each time anew: its card offers the mute from the first one on
+    function mutesAtOnce(n) {
+        return /keepassxc/i.test(root.programOf(n));
+    }
+    function canMute(n) {
+        return root.programOf(n) !== "" && !root.isUrgent(n) && !root.isMuted(n);
+    }
+    // its toasts go at once; urgent ones stay
+    function mute(n, minutes) {
+        if (!canMute(n))
+            return;
+        const program = programOf(n);
+        mutes = NotifGroups.withMute(mutes, program, programName(n), minutes > 0 ? clock() + minutes * 60000 : Infinity);
+        for (const p of popups.filter(p => !isUrgent(p) && programOf(p) === program))
+            unpop(p);
+    }
+    function unmute(program) {
+        mutes = NotifGroups.without(mutes, program);
+    }
+    // drops the ended ones from the dropdown; a mute ends on time without this (isMuted reads the clock)
+    function pruneMutes() {
+        mutes = NotifGroups.running(mutes, clock());
+    }
+    // ticks against the clock, not one long wait: that would run late after a suspend
+    Timer {
+        interval: 5000
+        repeat: true
+        running: root.mutedList.length > 0
+        onTriggered: root.pruneMutes()
+    }
+
     // stored in Settings
     readonly property bool dnd: Settings.dnd
-    // notifications currently shown as toasts, newest first
+    // notifications currently shown as toasts, newest first, one for each group of repeats. A repeat does not
+    // replace the one here (the toast would slide in again): its toast shows the newest of its group.
     property var popups: []
+    // by id: the toasts whose time a repeat has started again. Only the first does: a program that repeats
+    // without end would else hold its toast up for ever.
+    readonly property var restarted: ({})
     property var times: ({})
     // bumped every 30 s so ago() labels refresh
     property int tick: 0
@@ -144,24 +266,54 @@ Singleton {
             n.tracked = true;
             n.closed.connect(() => root.forget(n));
             root.capHistory(n);
+            if (n.lastGeneration)
+                root.rung[n.id] = root.isUrgent(n);     // rang before the reload
             // kept ones too: an update to one after a reload pops it like any other
             root.watchReplace(n);
+            root.refreshImages(n);
             if (n.lastGeneration)
                 return;
-            const urgent = root.pop(n);
-            // rings under do not disturb too, since urgent is what must not be missed (urgentSound
-            // silences it); an app's own "no sound" hint is kept
-            if (urgent && n.hints?.["suppress-sound"] !== true)
-                Chime.play();
+            root.ring(n, root.pop(n));
         }
     }
 
-    // A toast for n, unless do not disturb holds it back or the list is open (it shows there already);
-    // urgent ones pop up under both. Returns whether n is urgent.
+    // by notification id: was it urgent when it last came?
+    readonly property var rung: ({})
+    // Rings for one that is urgent now and was not before, new or updated. Under do not disturb too, since urgent is
+    // what must not be missed (urgentSound silences it); an app's own "no sound" hint is kept
+    function ring(n, urgent) {
+        if (urgent && !root.rung[n.id] && n.hints?.["suppress-sound"] !== true)
+            Chime.play();
+        root.rung[n.id] = urgent;
+    }
+
+    // by notification id: the group it was in when it last popped. Not watched
+    readonly property var toastKeys: ({})
+    // A toast for n, unless do not disturb or a mute holds it back or the list is open (it shows there
+    // already); urgent ones pop up under all three. Returns whether n is urgent.
     function pop(n) {
         const urgent = root.isUrgent(n);
-        if ((!root.dnd && !root.listOpen) || urgent)
-            root.popups = [n, ...root.popups.filter(p => p !== n)];
+        if (!urgent && (root.dnd || root.listOpen || root.isMuted(n)))
+            return urgent;
+        // an update can take a toast's notification out of its group: the urgent repeats left there get one again
+        const key = root.groupKey(n), was = root.toastKeys[n.id];
+        root.toastKeys[n.id] = key;
+        if (was !== undefined && was !== key && root.popups.includes(n)) {
+            const left = (root.groups.get(was) ?? []).find(o => o !== n);
+            if (left && root.isUrgent(left) && !root.popups.includes(left))
+                root.popups = [...root.popups, left];
+        }
+        const others = root.popups.filter(p => p !== n);
+        const shown = others.find(p => root.sameGroup(p, n));
+        if (!shown) {
+            root.popups = [n, ...others];
+            return urgent;
+        }
+        root.popups = others;
+        if (!root.restarted[shown.id]) {
+            root.restarted[shown.id] = true;
+            root.replaced(shown);
+        }
         return urgent;
     }
 
@@ -173,6 +325,12 @@ Singleton {
     onListOpenChanged: {
         if (listOpen)
             popups = popups.filter(p => isUrgent(p));
+    }
+
+    // a new or updated notification may name a path seen before whose content has changed
+    function refreshImages(n) {
+        ImageGate.refresh(ImageGate.local(n.image, "image"));
+        ImageGate.refresh(ImageGate.local(n.appIcon, "appIcon"));
     }
 
     // replaces_id: an app that updates its notification (a download's progress, a chat's new message) sends
@@ -190,36 +348,73 @@ Singleton {
         };
         for (const s of [n.summaryChanged, n.bodyChanged, n.imageChanged, n.appIconChanged, n.hintsChanged, n.actionsChanged, n.urgencyChanged])
             s.connect(f);
+        // what was counted of its texts, and its group, are no longer true. A new label on an old button is told
+        // by the button only
+        const stale = () => {
+            delete root.weights[n.id];
+            delete root.keyCache.byId[n.id];
+            root.keyRevision++;
+        };
+        const watchLabels = () => {
+            for (const a of n.actions) {
+                a.textChanged.disconnect(stale);    // a button that stayed is not connected twice
+                a.textChanged.connect(stale);
+            }
+        };
+        for (const s of [n.summaryChanged, n.bodyChanged, n.imageChanged, n.appIconChanged, n.hintsChanged, n.actionsChanged, n.appNameChanged, n.desktopEntryChanged])
+            s.connect(stale);
+        n.actionsChanged.connect(watchLabels);
+        watchLabels();
+        // an update may name another reader of a secret, or none
+        for (const s of [n.appNameChanged, n.bodyChanged])
+            s.connect(() => root.noteCaller(n, true));
     }
     function flushReplaced() {
         const all = server.trackedNotifications.values;
         const queue = root.replacedQueue.filter(n => all.includes(n));
         root.replacedQueue = [];
         for (const n of queue) {
+            root.refreshImages(n);
             root.times[n.id] = Date.now();
-            root.pop(n);
+            root.ring(n, root.pop(n));
             root.replaced(n);
         }
+        // an update can bring a picture or a long text as well
+        root.capHistory(null);
     }
 
     // The history is capped at the newest `maxHistory` notifications (SECURITY.md finding #40: an app that sends
     // notifications in a loop grew the list, the popups and the bell without limit). When a new one arrives and the list is over the cap,
     // the oldest are dismissed, silently: no popup, no sound, the sending app is only told the notification closed. An urgent
-    // notification that is still a popup on screen is skipped, so an urgent one is never taken away before it was seen; the next
-    // oldest goes instead.
+    // notification that is still a popup on screen is skipped; the next oldest goes instead. Only past `maxHeld` do those go too
+    // (NotifCap.js): any program may call itself urgent.
     readonly property int maxHistory: 100
+    readonly property int maxHeld: 200
+    // of these, the ones that hold a picture in memory (sent as image data, not as a file) or a very long text
+    readonly property int maxPictures: 30
+    readonly property int maxTexts: 3
+    // by notification id: the length of all its texts, counted once until an update changes one (watchReplace). Counted
+    // for the whole history at each arrival, a few with thousands of hints held up every later one
+    readonly property var weights: ({})
+    // every text of it is kept, not only what the card shows; a hint can also be bytes or a list of texts
+    function weight(n) {
+        const size = v => typeof v === "string" ? v.length : v?.byteLength ?? (v?.length ? Array.from(v, size).reduce((sum, l) => sum + l, 0) : 0);
+        if (root.weights[n.id] === undefined)
+            root.weights[n.id] = size([n.summary, n.body, n.appName, n.appIcon, n.image, Object.entries(n.hints ?? {}),
+                Array.from(n.actions, a => a.identifier + a.text)]);
+        return root.weights[n.id];
+    }
     // `arriving` is the one that triggered the cap: it is never the one dismissed (it is not yet a popup, so the
     // urgent exemption cannot see it; dismissed here it would still be added to the popups as a closed object)
     function capHistory(arriving) {
-        const all = server.trackedNotifications.values;
-        let over = all.length - root.maxHistory;
-        for (let i = 0; i < all.length && over > 0; i++) {
-            const o = all[i];
-            if (o === arriving || (root.isUrgent(o) && root.popups.includes(o)))
-                continue;
-            o.dismiss();
-            over--;
-        }
+        const all = server.trackedNotifications.values.slice();
+        const held = n => root.isUrgent(n) && root.popups.includes(n);
+        for (const n of NotifCap.leaving(all, root.maxHistory, root.maxHeld, arriving, held, n => String(n.appName ?? "")))
+            n.dismiss();
+        const left = server.trackedNotifications.values.slice();
+        for (const n of new Set([...NotifCap.heavy(left, root.maxPictures, arriving, n => String(n.image ?? "").startsWith("image://qsimage/")),
+            ...NotifCap.heavy(left, root.maxTexts, arriving, n => root.weight(n) > 65536)]))
+            n.dismiss();
     }
 
     Timer {
@@ -231,17 +426,21 @@ Singleton {
 
     function forget(n) {
         delete root.times[n.id];
-        if (root.callers[n.id] !== undefined) {
-            const rest = Object.assign({}, root.callers);
-            delete rest[n.id];
-            root.callers = rest;
+        delete root.rung[n.id];
+        delete root.toastKeys[n.id];
+        delete root.weights[n.id];
+        root.dropCaller(n.id);
+        // a toast whose own notification goes while repeats remain (history cap, its app) passes to the next
+        if (root.popups.includes(n)) {
+            const next = root.membersOf(n).find(o => o !== n);
+            if (next && !root.popups.includes(next)) {
+                root.restarted[next.id] = root.restarted[n.id];
+                root.popups = root.popups.map(p => p === n ? next : p);
+            } else {
+                root.popups = root.popups.filter(p => p !== n);
+            }
         }
-        if (root.callerPending[n.id] !== undefined) {
-            const waiting = Object.assign({}, root.callerPending);
-            delete waiting[n.id];
-            root.callerPending = waiting;
-        }
-        root.popups = root.popups.filter(p => p !== n);
+        delete root.restarted[n.id];
         // the last card of a Clear all gone: the clear is over, though newer ones may still be listed
         if (root.clearing && root.clearSet.includes(n)) {
             root.clearSet = root.clearSet.filter(x => x !== n);
@@ -264,12 +463,35 @@ Singleton {
         const gone = clearing ? all.filter(n => clearSet.includes(n)) : all;
         clearing = false;
         clearSet = [];
+        // a group that goes whole loses its toast first, so it is not passed on from one to the next
+        popups = popups.filter(p => !membersOf(p).every(o => gone.includes(o)));
         for (const n of gone)
             n.dismiss();
     }
 
+    // a card's close button: every repeat with it
     function dismiss(n) {
-        n.dismiss();
+        const all = membersOf(n);
+        unpop(n);
+        for (const o of all)
+            o.dismiss();
+    }
+
+    // the Clear all's turn for a card: its repeats too, but none that arrived after the click
+    function dismissSwiped(n) {
+        for (const o of membersOf(n).filter(x => clearSet.includes(x)))
+            o.dismiss();
+    }
+
+    // After a click on n, which takes the newest: its repeats go too, unless n is resident (it stays after use,
+    // and so do they). Returns a function, to call once n has been used.
+    function repeatsGoWith(n) {
+        const others = n.resident ? [] : membersOf(n).filter(o => o !== n);
+        return () => {
+            popups = popups.filter(p => !others.includes(p));
+            for (const o of others)
+                o.dismiss();
+        };
     }
 
     // Click on a card leads to where it came from: the app's "default" action if it sent one (kitty's
@@ -286,6 +508,9 @@ Singleton {
             return;
         }
         const a = n.actions.find(x => x.identifier === "default");
+        const done = repeatsGoWith(n);
+        if (!n.resident)
+            unpop(n);
         // an app cannot raise its own window from the default action: Hyprland needs an activation token
         // the notification never carries (and focus_on_activate is off by default), so the click focused
         // nothing and the card just went; the window is focused here first, then the action still runs
@@ -298,6 +523,7 @@ Singleton {
         // a second close on one already closed by its action logs "Cannot close destroyed notification"
         if (!a && !n.resident)
             n.dismiss();
+        done();
     }
 
     // the most recently used window whose class is the notification's desktop entry or app name
@@ -317,7 +543,7 @@ Singleton {
     function openImage(n) {
         const path = imagePath(n);
         if (path)
-            DefaultApps.openUrl(path);
+            DefaultApps.openImage(path);
     }
 
     // a file:// URL for an absolute local path, else ""
@@ -325,45 +551,26 @@ Singleton {
         return LocalImage.fileUrl(p);
     }
 
-    // One icon name, path or URL an app sent, as a local source, else "": a path or file: URL loads
-    // as a file, a name only when the icon theme has it (Quickshell draws a magenta checkerboard for
-    // one it lacks), anything else (a web address) never loads.
-    function localIcon(s) {
-        s = String(s ?? "");
-        if (s === "")
-            return "";
-        if (s.startsWith("/"))
-            return LocalImage.fileUrl(s);
-        if (s.startsWith("file:"))
-            return LocalImage.fromFileUrl(s);
-        if (s.includes(":") || s.includes("?"))
-            return "";
-        return Quickshell.iconPath(s, true);
-    }
-
     // The icons a card can show, best first, each a local source: the notification's image, then
-    // the app's icon. The card moves to the next when one fails to load, and shows the bell when
-    // none is left. Quickshell hands the image over as image data ("image://qsimage/…"), a file:
-    // URL, or "image://icon/" + whatever the app sent as its image path; a path there loads as a
-    // file (through the icon theme it warned "Could not load icon … at size QSize(2, 2)" for every
-    // Hyprshot toast).
+    // the app's icon. A file among them is the checked copy (ImageGate); while one is being checked the
+    // list ends there with null, so nothing worse shows for that moment.
+    // The card moves to the next when one fails to load, and shows the bell when none is left.
     function iconUrls(n) {
         if (!n)
             return [];
-        const img = String(n.image ?? "");
-        const out = [];
         // a KeePassXC card shows the app that read the secret, then KeePassXC's own icon
-        const caller = root.callers[n.id];
-        if (caller)
-            out.push(caller.icon);
-        if (img.startsWith("image://icon/"))
-            out.push(localIcon(img.slice("image://icon/".length)));
-        else if (img.startsWith("file:"))
-            out.push(LocalImage.fromFileUrl(img));
-        else
-            out.push(LocalImage.only(img));
-        out.push(localIcon(n.appIcon));
-        return out.filter((s, i) => s !== "" && LocalImage.isLocal(s) && out.indexOf(s) === i);
+        const sources = [root.callers[n.id]?.icon, ImageGate.local(n.image, "image"), ImageGate.local(n.appIcon, "appIcon")];
+        const shown = [];
+        for (const s of sources) {
+            const ok = ImageGate.url(s);
+            if (ok === null) {
+                shown.push(null);
+                break;
+            }
+            if (ok !== "" && !shown.includes(ok))
+                shown.push(ok);
+        }
+        return shown;
     }
 
     function iconUrl(n) {
@@ -394,7 +601,7 @@ Singleton {
             return "";
         const hint = n.hints?.["image-path"] ?? "";
         const local = x => {
-            const s = x ?? "";
+            const s = String(x ?? "");   // a hint can be of any type
             if (!s.startsWith("file://"))
                 return s;
             try {
@@ -404,13 +611,20 @@ Singleton {
             }
         };
         // only an image file: the app names these paths, and xdg-open would hand a .desktop or
-        // script file to its handler just the same (review 4)
-        const isImage = x => x.startsWith("/") && /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(x);
+        // script file to its handler just the same (review 4). No control characters: a decoded %00 would
+        // end the name early for whatever opens it, before the extension this looked at.
+        // No SVG: it is text that can hold scripts, and scripts/copyimage.sh neither copies nor opens it
+        const isImage = x => x.startsWith("/") && !/[\x00-\x1f\x7f]/.test(x) && /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(x);
         return [n.image, n.appIcon, hint].map(local).find(isImage) ?? "";
     }
 
+    // takes the toast of n's group off the screen; they all stay in the list
     function unpop(n) {
-        popups = popups.filter(p => p !== n);
+        if (!n)
+            return;
+        for (const p of popups.filter(p => p === n || sameGroup(p, n)))
+            delete restarted[p.id];
+        popups = popups.filter(p => p !== n && !sameGroup(p, n));
     }
 
     function togglePanel() {
@@ -420,15 +634,33 @@ Singleton {
     // The app name shown on a card: empty for notify-send, which sends its own name when a script does not pass
     // one (-a), and that name tells the reader nothing about who sent it
     function appLabel(n) {
-        const a = n?.appName ?? "";
+        const a = NotifText.name(n?.appName);
         return a.toLowerCase() === "notify-send" ? "" : a;
+    }
+
+    // the app name with the number of repeats next to it: "KeePassXC ×3". The name is cut so that it cannot push
+    // the count off the card
+    function countLabel(n) {
+        const c = root.countOf(n);
+        return [NotifText.line(root.appLabel(n), 40), c > 1 ? "×" + c : ""].filter(t => t !== "").join(" ");
     }
 
     // The title a card shows: the app that read the secret for a KeePassXC notification, else the summary.
     // KeePassXC stays on the small line (appLabel).
     function titleOf(n) {
         const caller = n ? root.callers[n.id] : undefined;
-        return caller ? caller.label : (n?.summary ?? "");
+        return NotifText.title(caller ? caller.label : n?.summary);
+    }
+
+    // the rest of what a card says (NotifText.js): the app's own strings reach no card any other way
+    function bodyOf(n) {
+        return NotifText.body(n?.body);
+    }
+    function buttonsOf(n) {
+        return NotifText.buttons(n?.actions);
+    }
+    function actionLabel(a) {
+        return NotifText.action(a?.text);
     }
 
     // ---- KeePassXC: which app read the secret ----
@@ -447,7 +679,7 @@ Singleton {
     property var callers: ({})
     // lookups waiting for the one /proc reader, oldest first; capped, the oldest dropped
     property var callerQueue: []
-    // by notification id: the caller's command, for the reader's answer
+    // by notification id: the caller's { cmd, pid }, for the reader's answer
     property var callerPending: ({})
 
     // pure: the command and PID in a KeePassXC notification, { cmd, pid }, else null. The command is cut to
@@ -458,7 +690,8 @@ Singleton {
         // the last one: the caller ends the text, and an entry's name could hold the same words
         const text = String(body ?? "");
         const at = Math.max(text.lastIndexOf("was used by "), text.lastIndexOf("were used by "));
-        const m = at < 0 ? null : /^(?:was|were) used by (.+?)(?: \(PID: (\d{1,10})\))?\s*$/.exec(text.slice(at));
+        // no longer than a path and a PID can be: the pattern takes the square of a long run of spaces
+        const m = at < 0 || text.length - at > 4200 ? null : /^(?:was|were) used by (.+?)(?: \(PID: (\d{1,10})\))?\s*$/.exec(text.slice(at));
         if (!m)
             return null;
         const cmd = m[1].trim().split("/").pop();
@@ -483,7 +716,7 @@ Singleton {
         const name = e?.name || who.app;
         return {
             label: who.via ? name + " (via " + who.via + ")" : name,
-            icon: root.localIcon(e?.icon ?? "") || root.localIcon("utilities-terminal")
+            icon: ImageGate.local(e?.icon, "appIcon") || ImageGate.local("utilities-terminal", "appIcon")
         };
     }
 
@@ -491,14 +724,29 @@ Singleton {
         root.callers = Object.assign({}, root.callers, { [id]: card });
     }
 
+    function dropCaller(id) {
+        if (root.callers[id] !== undefined) {
+            const rest = Object.assign({}, root.callers);
+            delete rest[id];
+            root.callers = rest;
+        }
+        if (root.callerPending[id] !== undefined) {
+            const waiting = Object.assign({}, root.callerPending);
+            delete waiting[id];
+            root.callerPending = waiting;
+        }
+        root.callerQueue = root.callerQueue.filter(job => job.id !== id);
+    }
+
     function noteCaller(n, lookUp) {
+        root.dropCaller(n.id);
         const c = root.keepassCaller(n.appName, n.body);
         if (!c)
             return;
         root.setCaller(n.id, root.callerCard(root.callerApp(c.cmd, [])));
         if (!lookUp || !root.secretHelpers.includes(c.cmd) || c.pid === null || c.pid <= 1)
             return;
-        root.callerPending = Object.assign({}, root.callerPending, { [n.id]: c.cmd });
+        root.callerPending = Object.assign({}, root.callerPending, { [n.id]: { cmd: c.cmd, pid: c.pid } });
         root.callerQueue = root.callerQueue.concat([{ id: n.id, pid: c.pid }]).slice(-8);
         root.nextCaller();
     }
@@ -508,26 +756,27 @@ Singleton {
             return;
         const job = root.callerQueue[0];
         root.callerQueue = root.callerQueue.slice(1);
-        chainReader.command = ["awk", "-v", "id=" + job.id, "-v", "p=" + job.pid, root.chainScript];
+        // the PID comes back with the answer: one for a process looked up before an update is not taken
+        chainReader.command = ["awk", "-v", "id=" + job.id + " " + job.pid, "-v", "p=" + job.pid, root.chainScript];
         chainReader.running = true;
     }
 
-    // The reader's answer: the notification id, then the names from the caller up to 6 processes, one a line
+    // The reader's answer: the notification id and the PID asked for, then the names from the caller up to 6 processes, one a line
     // (/proc escapes a newline in a name). A notification gone meanwhile is ignored.
     function gotChain(text) {
         const lines = String(text).slice(0, 2048).split("\n");
-        const id = Number(lines[0]);
-        const cmd = root.callerPending[id];
-        if (cmd === undefined)
+        const [id, pid] = lines[0].split(" ").map(Number);
+        const asked = root.callerPending[id];
+        if (asked === undefined || asked.pid !== pid)
             return;
         const rest = Object.assign({}, root.callerPending);
         delete rest[id];
         root.callerPending = rest;
         if (root.callers[id] !== undefined)
-            root.setCaller(id, root.callerCard(root.callerApp(cmd, lines.slice(1, 7))));
+            root.setCaller(id, root.callerCard(root.callerApp(asked.cmd, lines.slice(1, 7))));
     }
 
-    // prints id, then Name: of /proc/<p>/status and each parent's, until PID 1, a missing process or 6 names
+    // prints id (and the PID after it), then Name: of /proc/<p>/status and each parent's, until PID 1, a missing process or 6 names
     readonly property string chainScript: 'BEGIN { print id; for (i = 0; i < 6 && p > 1; i++) { f = "/proc/" p "/status"; n = ""; q = 0; ' +
         'while ((getline l < f) > 0) { if (l ~ /^Name:/) { sub(/^Name:[ \\t]*/, "", l); n = l } else if (l ~ /^PPid:/) { sub(/^PPid:[ \\t]*/, "", l); q = l + 0 } } ' +
         'close(f); if (n == "") exit; print n; p = q } }'

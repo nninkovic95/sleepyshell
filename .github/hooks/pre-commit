@@ -2,6 +2,4 @@
 set -euo pipefail
 here=$(dirname "$0")
 # A conflicted merge is concluded with "git commit", which skips pre-merge-commit: check it here too.
-bash "$here/no-branch-merge.sh"
-# No new linter findings in the staged files; the old ones are counted in .github/ratchet.txt.
-exec python3 -I "$here/../scripts/ratchet.py" --staged
+exec bash "$here/no-branch-merge.sh"

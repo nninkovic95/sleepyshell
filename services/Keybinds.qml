@@ -10,7 +10,7 @@ import "KeyNames.js" as KeyNames
 // require and reads the hl.bind calls of all of them, with the variables, app.* from programs.lua and numeric loops resolved. Each
 // bind carries its file and line; the tab shows the file on hover and opens it. The old parser below (binds.lua only) stays as the
 // fallback for when hyprconf.py cannot run (no python3, no hyprland.lua). Binds added in the tab go to the sleepybinds file (Config
-// tab), edited in place by this file (a removed bind's line is deleted, an added one appended, everything else in the file is left
+// tab), edited in place by hyprconf.py (a removed bind's line is deleted, an added one appended, everything else in the file is left
 // alone); it counts as "added here" and is not listed again among the built-in ones. Hyprland reloads it on save, if it loads it.
 Singleton {
     id: root
@@ -20,17 +20,17 @@ Singleton {
     readonly property string mainPath: HyprConfig.main !== "" ? HyprConfig.main : dir + "/hyprland.lua"
     // the file the Config tab names (pathCustombinds, applied); whether Hyprland loads it is FileChecks' question
     readonly property string customPath: Settings.pathCustombinds
-    readonly property string defaultCustomPath: dir + "/modules/sleepybinds.lua"
+    readonly property string defaultCustomPath: HyprMain.part("sleepybinds") // qmllint disable unqualified
     // the fallback's binds file, when hyprconf.py gave no answer
-    readonly property string fallbackBindsPath: dir + "/modules/binds.lua"
+    readonly property string fallbackBindsPath: HyprMain.part("binds") // qmllint disable unqualified
 
     property string bindsText: ""
     property string programsText: ""
     property string customText: ""
     property string mainText: ""
 
-    // hyprland.lua loads the custombinds file (the discovery says so; without it, the old test: the require line for modules/sleepybinds.lua)
-    readonly property bool customRequired: HyprConfig.ok ? HyprConfig.isLoaded(customPath) : /^\s*require\(\s*["']modules\.sleepybinds["']\s*\)/m.test(mainText)
+    // hyprland.lua loads the custombinds file (the discovery says so; without it, the old test: the require line for sleepybinds.lua)
+    readonly property bool customRequired: HyprConfig.ok ? HyprConfig.isLoaded(customPath) : /^\s*require\(\s*["'](?:modules\.)?sleepybinds["']\s*\)/m.test(mainText)
     // the binds written to customPath load (without the discovery: and customPath is the file the line names)
     readonly property bool customEnabled: HyprConfig.ok ? customRequired : customRequired && customPath === defaultCustomPath
     readonly property var app: parseAssignments(programsText, /(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"/g)
@@ -58,21 +58,26 @@ Singleton {
     readonly property var fileCustom: parse(customText, true)
     // added and removed binds wait here until Apply (null: nothing staged)
     property var staged: null
+    // the file's binds the draft removes (their `id`); Apply takes out only these
+    property var removed: []
     readonly property bool dirty: staged !== null
     readonly property var custom: staged === null ? fileCustom : staged.map((b, i) => ({
                 combo: b.combo,
                 keys: b.combo.split("+").map(x => x.trim()).filter(x => x !== ""),
-                action: b.src ? (fileCustom.find(f => f.src === b.src)?.action ?? "Run " + b.run) : (b.action ?? "Run " + b.run),
+                action: b.src ? (fileCustom.find(f => f.id === b.id)?.action ?? "Run " + b.run) : (b.action ?? "Run " + b.run),
                 run: b.run,
                 group: groupOf(b.combo, b.src ? "Run " + b.run : (b.action ?? "Run " + b.run), b.run),
-                flags: b.src ? (fileCustom.find(f => f.src === b.src)?.flags ?? []) : (b.flags ?? []),
+                flags: b.src ? (fileCustom.find(f => f.id === b.id)?.flags ?? []) : (b.flags ?? []),
                 note: "",
                 custom: true,
                 index: i,
                 src: b.src ?? "",
+                id: b.id ?? "",
+                alone: fileCustom.find(f => f.id === b.id)?.alone ?? true,
+                oneKey: fileCustom.find(f => f.id === b.id)?.oneKey ?? true,
                 lua: b.lua ?? "",
                 file: customPath,
-                line: fileCustom.find(f => f.src === b.src)?.line ?? 0
+                line: fileCustom.find(f => f.id === b.id)?.line ?? 0
             }))
     readonly property var all: binds.concat(custom)
 
@@ -97,7 +102,7 @@ Singleton {
             }
         }
         return rows.map((r, i) => {
-            let b, key, action;
+            let b, key, action, covers;
             if (r.one) {
                 b = r.one;
                 key = b.key;
@@ -105,6 +110,8 @@ Singleton {
             } else {
                 b = r.loop[0];
                 const z = r.loop[r.loop.length - 1];
+                // the keys the loop really binds: "1…0" does not say which
+                covers = r.loop.map(x => keysOf(x.mods.concat([x.key]).join(" + "))[0]);
                 key = r.loop.length > 1 && z.key !== b.key ? b.key + "…" + z.key : b.key;
                 const ta = b.action.split(" "), tz = z.action.split(" ");
                 action = ta.map((t, j) => tz[j] !== undefined && tz[j] !== t ? t + "…" + tz[j] : t).join(" ");
@@ -117,6 +124,7 @@ Singleton {
             return {
                 combo: combo,
                 keys: keys,
+                covers: covers,
                 action: action,
                 run: run,
                 group: groupOf(combo, action, run),
@@ -148,24 +156,16 @@ Singleton {
 
     // split s at sep where not inside a string, parentheses or braces
     function splitTop(s, sep) {
+        const code = Lua.scan(s).code;
         const out = [];
-        let depth = 0, quote = "", start = 0;
-        for (let i = 0; i < s.length; i++) {
-            const c = s[i];
-            if (quote) {
-                if (c === "\\")
-                    i++;
-                else if (c === quote)
-                    quote = "";
-                continue;
-            }
-            if (c === '"' || c === "'")
-                quote = c;
-            else if (c === "(" || c === "{")
+        let depth = 0, start = 0;
+        for (let i = 0; i < code.length; i++) {
+            const c = code[i];
+            if (c === "(" || c === "{")
                 depth++;
             else if (c === ")" || c === "}")
                 depth--;
-            else if (depth === 0 && s.startsWith(sep, i)) {
+            else if (depth === 0 && code.startsWith(sep, i)) {
                 out.push(s.slice(start, i));
                 start = i + sep.length;
                 i += sep.length - 1;
@@ -177,8 +177,9 @@ Singleton {
 
     function evalExpr(e) {
         return splitTop(e, "..").map(t => {
-            if (/^(".*"|'.*')$/.test(t))
-                return Lua.unstr(t.slice(1, -1));
+            const text = Lua.literal(t);
+            if (text !== null)
+                return text;
             if (t in vars)
                 return vars[t];
             const m = t.match(/^app\.(\w+)$/);
@@ -295,29 +296,21 @@ Singleton {
 
     function parse(text, isCustom) {
         const out = [];
-        const re = /hl\.bind\(/g;
+        const { clean, code } = Lua.scan(text);
+        const re = /\bhl\.bind\s*\(/g;
+        const seen = new Map();
         let m;
-        while ((m = re.exec(text)) !== null) {
+        while ((m = re.exec(code)) !== null) {
             const lineStart = text.lastIndexOf("\n", m.index) + 1;
-            if (text.slice(lineStart, m.index).includes("--"))
-                continue;
-            // find the matching ")" outside strings
-            let depth = 1, quote = "", i = re.lastIndex;
-            for (; i < text.length && depth > 0; i++) {
-                const c = text[i];
-                if (quote) {
-                    if (c === "\\")
-                        i++;
-                    else if (c === quote)
-                        quote = "";
-                } else if (c === '"' || c === "'")
-                    quote = c;
-                else if (c === "(")
+            // find the matching ")"
+            let depth = 1, i = re.lastIndex;
+            for (; i < code.length && depth > 0; i++) {
+                if (code[i] === "(")
                     depth++;
-                else if (c === ")")
+                else if (code[i] === ")")
                     depth--;
             }
-            const args = splitTop(text.slice(re.lastIndex, i - 1), ",");
+            const args = splitTop(clean.slice(re.lastIndex, i - 1), ",");
             const lineEnd = text.indexOf("\n", i);
             const rest = text.slice(i, lineEnd < 0 ? text.length : lineEnd);
             const note = (rest.match(/--\s*(.*)$/) ?? ["", ""])[1].trim();
@@ -328,6 +321,11 @@ Singleton {
             const d = describe(args[1]);
             const opts = args[2] ? table(args[2]) : {};
             const flags = ["locked", "repeating", "mouse", "release"].filter(f => opts[f] === "true");
+            const end = lineEnd < 0 ? text.length : lineEnd;
+            const src = text.slice(lineStart, end);
+            // the same line can be in the file more than once: its number tells them apart
+            const nth = (seen.get(src) ?? 0) + 1;
+            seen.set(src, nth);
             out.push({
                 combo: combo,
                 keys: combo.split("+").map(x => x.trim()).filter(x => x !== ""),
@@ -340,11 +338,21 @@ Singleton {
                 file: isCustom ? customPath : fallbackBindsPath,
                 line: lineNo,
                 index: out.length,
-                // the bind's own line(s) in the file, what writeCustom deletes when it is removed
-                src: text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd)
+                // the bind's own line(s) in the file, what goes when it is removed
+                src: src,
+                nth: nth,
+                // nothing but the bind is on its line(s): no other code, and no comment or string that goes on past them; and
+                // the code on the lines before and after does not belong to it
+                alone: depth === 0 && (lineStart === 0 || code[lineStart - 1] === "\n") && (lineEnd < 0 || code[lineEnd] === "\n")
+                    && /^[\s;]*$/.test(code.slice(lineStart, m.index) + code.slice(i, end)) && Lua.standsAlone(code, m.index, end),
+                // the keys are written out; a loop's variable (or one not known here) can stand for many keys
+                oneKey: splitTop(args[0], "..").every(t => Lua.literal(t) !== null || (t in vars && !String(vars[t]).includes("…")))
             });
             re.lastIndex = i;
         }
+        // how hyprconf.py edit-binds finds the bind again; with `of` it notices that a line like it came or went
+        for (const b of out)
+            b.id = JSON.stringify({ text: b.src, nth: b.nth, of: seen.get(b.src) });
         return out;
     }
 
@@ -374,9 +382,18 @@ Singleton {
         return keys.map(k => mods.concat([k]).join(" + "));
     }
 
+    // normalised, with the keys that have two names under one: a key code (code:36 is Return), Prior and Next. Only to compare:
+    // the descriptions are stored under the names of `normalised`.
+    function keysOf(combo) {
+        return normalised(combo).map(k => k.replace(/CODE:(\d+)$/, (code, n) => KeyNames.fromCode(Number(n)).toUpperCase() || code).replace(/\bPRIOR$/, "PAGE_UP").replace(/\bNEXT$/, "PAGE_DOWN"));
+    }
+    // does bind `b` use the keys of `combo`?
+    function uses(b, combo) {
+        return (b.covers ?? keysOf(b.combo)).includes(keysOf(combo)[0]);
+    }
+
     function conflict(combo) {
-        const want = normalised(combo)[0];
-        return all.find(b => normalised(b.combo).includes(want)) ?? null;
+        return all.find(b => uses(b, combo)) ?? null;
     }
 
     // ---- writing custom binds ----------------------------------------------------------------
@@ -385,45 +402,15 @@ Singleton {
         return Lua.str(s);
     }
 
-    // Edit sleepybinds.lua in place: the line of every file bind missing from `list` is deleted,
-    // binds without a source line (added in the tab) are appended, and the rest of the file is
-    // left as it is. Regenerating the file turned hand-written non-exec binds into exec_cmd("")
-    // and dropped their flags and comments (review 3, F6).
+    // hyprconf.py edit-binds changes the file as it is now, in place, with a backup first: `edit` names the binds to take out
+    // ({remove, add}); everything else in the file is left alone, so a hand edit that was not read here yet stays.
     // `apply`: the write is the tab's Apply (its draft is dropped once the file is written); `sha`: the change the user
-    // saw and accepted for a file Sleepysettings did not create (hyprconf.py write-binds refuses that file without it)
-    function writeCustom(list, apply, sha) {
-        const keep = list.map(b => b.src).filter(s => s);
-        let text = customText;
-        for (const b of fileCustom.slice().reverse()) {
-            const k = keep.indexOf(b.src);
-            if (k >= 0) {
-                keep.splice(k, 1);
-                continue;
-            }
-            const at = text.lastIndexOf(b.src);
-            if (at < 0)
-                continue;
-            let end = at + b.src.length;
-            if (text[end] === "\n")
-                end++;
-            text = text.slice(0, at) + text.slice(end);
-        }
-        const fresh = text.trim() === "";
-        if (fresh)
-            text = ["-- Keybinds added in Sleepysettings: managed by Sleepysettings (Keybinds tab), loaded by require(\"modules.sleepybinds\")",
-                "-- in hyprland.lua. The tab deletes the line of a removed bind and appends added ones; the rest is left alone.", ""].join("\n");
-        // an imported bind brings its canonical line (hyprconf.py parse-binds built it from the parsed values, with its options)
-        const added = list.filter(b => !b.src).map(b => b.lua ? b.lua : "hl.bind(" + luaString(b.combo) + ", hl.dsp.exec_cmd(" + luaString(b.run) + "))");
-        if (added.length > 0)
-            text = text.replace(/\s*$/, "\n") + (fresh ? "\n" : "") + added.join("\n");
-        text = text.replace(/\s*$/, "\n");
-        // hyprconf.py write-binds: in place, a backup first, the folder made when missing; a file Sleepysettings did not create
-        // is written only after the question (customAsk)
+    // saw and accepted for a file Sleepysettings did not create (the script refuses that file without it)
+    function writeCustom(edit, apply, sha) {
         writeError = "";
-        bindsProc.list = list;
-        bindsProc.apply = apply === true;
-        bindsProc.text = text;
-        bindsProc.command = ["python3", HyprConfig.script, "write-binds", customPath].concat(sha ? ["--confirmed", sha] : []);
+        bindsProc.edit = edit;
+        bindsProc.apply = apply;
+        bindsProc.command = ["python3", "-I", HyprConfig.script, "edit-binds", customPath].concat(sha ? ["--confirmed", sha] : []);
         bindsProc.stdinEnabled = true;
         bindsProc.running = true;
     }
@@ -433,13 +420,12 @@ Singleton {
         const a = customAsk;
         customAsk = null;
         if (a)
-            writeCustom(a.list, a.apply, a.sha);
+            writeCustom(a.edit, a.apply, a.sha);
     }
 
-    // a new custom keybinds file with nothing in it but its header (FileChecks "Create"; the file is missing, so the list is empty)
+    // a new custom keybinds file with nothing in it but its header (FileChecks "Create")
     function createCustomFile() {
-        customText = "";
-        writeCustom([]);
+        writeCustom({ remove: [], add: [] }, false, "");
     }
 
     // returns "" on success or the reason it was refused
@@ -451,15 +437,15 @@ Singleton {
         const c = conflict(combo);
         if (c)
             return KeyNames.combo(combo) + " is already bound: " + c.action;
-        settle(current().concat([{
+        return settle(current().concat([{
                     combo: combo,
                     run: command.trim()
                 }]));
-        return "";
     }
 
+    // returns "" on success or the reason it was refused
     function remove(index) {
-        settle(current().filter((b, i) => i !== index));
+        return settle(current().filter((b, i) => i !== index));
     }
 
     // ---- plain descriptions (the Keybinds window, and the tab's lists) ----
@@ -608,7 +594,8 @@ Singleton {
         }
     ]
     function isShellBind(b, event) {
-        return String(b.lua || b.src || "").includes(luaString(event));
+        // a bind of the file by what it does: its line can also name the event in a comment
+        return b.lua ? b.lua.includes(luaString(event)) : b.run === "" && b.action === describe("hl.dsp.event(" + luaString(event) + ")").action;
     }
     // the custom bind (staged or in the file) that sends `event`, or null
     function shellBindOf(event) {
@@ -622,36 +609,54 @@ Singleton {
             return "Use at least one modifier (SUPER, CTRL, ALT or SHIFT).";
         const mine = shellBindOf(event);
         const c = conflict(combo);
-        if (c && !(mine && normalised(mine.combo).includes(normalised(combo)[0])))
+        if (c && !(mine && uses(mine, combo)))
             return KeyNames.combo(combo) + " is already bound: " + c.action;
         const action = describe("hl.dsp.event(" + luaString(event) + ")").action;
-        settle(current().filter(b => !root.isShellBind(b, event)).concat([{
+        return settle(current().filter(b => !root.isShellBind(b, event)).concat([{
                     combo: combo,
                     run: "",
                     lua: "hl.bind(" + luaString(combo) + ", hl.dsp.event(" + luaString(event) + "))",
                     flags: [],
                     action: action
                 }]));
-        return "";
     }
+    // returns "" on success or the reason it was refused
     function removeShellBind(event) {
-        settle(current().filter(b => !root.isShellBind(b, event)));
+        return settle(current().filter(b => !root.isShellBind(b, event)));
+    }
+
+    // why the binds `gone` cannot be taken out of the file, or (`adds`) nothing can be added at its end; "" when all is fine
+    function refusal(gone, adds) {
+        if (gone.some(b => !b.alone))
+            return "A keybind to remove is part of other code in " + fileName(customPath) + ", so it can't be removed here. Open the file and edit it by hand.";
+        if (adds && Lua.endsInReturn(Lua.scan(customText).code))
+            return fileName(customPath) + " ends in a return, and Lua allows nothing after it, so a keybind can't be added here. Open the file and add it by hand above the return.";
+        return "";
     }
 
     // stage `list`, or nothing when it is the file's binds unchanged: removing a pending add left
     // an empty staged list behind, so the tab stayed dirty with nothing to apply (review 3, F45).
     // A bind added in the tab has no source line, so re-adding a removed file bind still differs.
+    // Returns "" or, when the file cannot be changed that way (refusal), why nothing was staged.
     function settle(list) {
-        const same = list.length === fileCustom.length && list.every((b, i) => b.src !== "" && b.src === fileCustom[i].src);
+        const gone = current().filter(b => b.id !== "" && !list.some(x => x.id === b.id));
+        const refused = refusal(gone, list.some(b => !b.src));
+        if (refused !== "")
+            return refused;
+        const same = list.length === fileCustom.length && list.every((b, i) => b.id === fileCustom[i].id);
+        removed = same ? [] : removed.concat(gone.map(b => b.id));
         staged = same ? null : list;
+        return "";
     }
 
-    // the custom binds as plain {combo, run, src}, staged or from the file (src "" for one added in the tab)
+    // the custom binds as plain {combo, run, src, id}, staged or from the file (src "" for one added in the tab)
     function current() {
         return custom.map(b => ({
                     combo: b.combo,
                     run: b.run,
                     src: b.src ?? "",
+                    id: b.id ?? "",
+                    alone: b.alone ?? false,
                     lua: b.lua ?? "",
                     flags: b.flags ?? [],
                     action: b.action
@@ -663,12 +668,16 @@ Singleton {
     function apply() {
         if (staged === null)
             return;
-        writeCustom(staged, true, "");
+        // an imported bind brings its canonical line (hyprconf.py parse-binds built it from the parsed values, with its options)
+        const added = staged.filter(b => !b.src).map(b => b.lua ? b.lua : luaLine(b.combo, b.run, []));
+        writeCustom({ remove: removed.map(id => JSON.parse(id)), add: added }, true, "");
     }
 
     function discard() {
         staged = null;
+        removed = [];
         importStaged = false;
+        writeError = "";
     }
 
 
@@ -696,7 +705,7 @@ Singleton {
     readonly property bool importBusy: parseProc.running
     // the keybinds file is being written (the tab reports it as busy)
     readonly property bool busy: bindsProc.running
-    // a write that needs the user's yes: {path, list, apply, sha, removed, added} (null otherwise); the tab asks
+    // a write that needs the user's yes: {path, edit, apply, sha, removed, added} (null otherwise); the tab asks
     property var customAsk: null
     // the last write that failed, in plain words ("" when fine)
     property string writeError: ""
@@ -721,18 +730,23 @@ Singleton {
     // the text of an export: "my" binds as sleepybinds.lua holds them (the line of a file bind, a fresh line for one still unapplied), or
     // "all": every row grouped by file, command binds as importable lines and the rest as comments
     function exportText(everything) {
+        // a row in one comment line: an action can hold a line end, and what follows it would be code
+        const comment = text => "-- " + String(text).replace(/[\r\n]+/g, " ");
         const lines = [];
         let count = 0;
         if (!everything) {
             for (const b of custom) {
-                if (b.src && /^\s*hl\.bind\(/.test(b.src)) {
+                if (b.src && !(b.alone && b.oneKey)) {
+                    // a fresh line would lose its options and write a loop's variable as one fixed key, which the line as it is cannot be imported with
+                    lines.push(comment("part of other code, not exported: " + b.combo + " (" + b.action + ")"));
+                } else if (b.src && /^\s*hl\.bind\(/.test(b.src)) {
                     lines.push(b.src.trim());
                     count++;
                 } else if (b.lua || b.run !== "") {
                     lines.push(b.lua ? b.lua : luaLine(b.combo, b.run, b.flags));
                     count++;
                 } else {
-                    lines.push("-- not a command keybind, not exported: " + b.combo + " (" + b.action + ")");
+                    lines.push(comment("not a command keybind, not exported: " + b.combo + " (" + b.action + ")"));
                 }
             }
         } else {
@@ -752,7 +766,7 @@ Singleton {
                         lines.push(luaLine(b.combo, b.run, b.flags));
                         count++;
                     } else {
-                        lines.push("-- " + b.combo + "  " + b.action);
+                        lines.push(comment(b.combo + "  " + b.action));
                     }
                 }
                 lines.push("");
@@ -770,7 +784,7 @@ Singleton {
         exportFailed = false;
         exportAsk = "";
         exportProc.text = exportText(exportAll);
-        exportProc.command = ["python3", HyprConfig.script, "export-binds", path].concat(replace ? ["--replace"] : []);
+        exportProc.command = ["python3", "-I", HyprConfig.script, "export-binds", path].concat(replace ? ["--replace"] : []);
         exportProc.stdinEnabled = true;
         exportProc.running = true;
     }
@@ -837,7 +851,7 @@ Singleton {
         importVars = d.variables ?? ({});
         const seen = new Map();
         for (const b of d.binds) {
-            const k = normalised(b.combo)[0];
+            const k = keysOf(b.combo)[0];
             if (seen.has(k)) {
                 const first = seen.get(k);
                 if (first.run === b.run && first.action === b.action)
@@ -848,23 +862,31 @@ Singleton {
             }
             seen.set(k, b);
             const ex = conflict(b.combo);
-            const it = { status: "new", line: b.line, combo: b.combo, run: b.run, action: b.action, flags: b.flags, lua: b.lua, choice: "mine", builtin: false, existing: "", note: "" };
+            // every keybind of the custom file on these keys: "Take imported" removes all of them, so the preview names them all
+            const mine = custom.filter(c => uses(c, b.combo));
+            const it = { status: "new", line: b.line, combo: b.combo, run: b.run, action: b.action, flags: b.flags, lua: b.lua, choice: "mine", builtin: false, existing: "", note: "", replaces: mine.map(rowName) };
             if (ex) {
                 it.existing = ex.action;
-                it.builtin = !ex.custom;
+                // a bind of the custom file that can cover more keys, or has other code on its line, cannot be replaced from here either
+                it.builtin = !ex.custom || mine.some(c => !c.oneKey || (c.src !== "" && !c.alone));
                 it.existingFile = ex.file;
                 if (ex.run === b.run && (b.run !== "" || sameAction(ex.action, b.action))) {
                     it.status = "same";
                     it.note = (b.run !== "" ? "Already bound to the same command" : "Already bound to the same action") + (ex.custom ? "" : " in " + fileName(ex.file)) + ".";
                 } else {
                     it.status = "conflict";
-                    it.note = (ex.custom ? "Yours: " : "Built-in" + (ex.file ? " (" + fileName(ex.file) + ")" : "") + ": ") + ex.action;
+                    it.note = ex.custom ? "Yours: " + mine.map(c => c.action).join("; ") : "Built-in" + (ex.file ? " (" + fileName(ex.file) + ")" : "") + ": " + ex.action;
                 }
             }
             items.push(it);
         }
         errors.sort((a, b) => a.line - b.line);
         return { path: importPath, defaults: importDefaults, format: d.format, items: items, errors: errors, ignored: d.ignored ?? 0 };
+    }
+
+    // which custom bind a row is: its place in the file, or what it does when it is not written yet
+    function rowName(b) {
+        return b.id !== "" ? b.id : [b.combo, b.run, b.action].join("\n");
     }
 
     function fileName(path) {
@@ -914,7 +936,7 @@ Singleton {
         return c;
     }
 
-    // Add: stage the new binds, and the imported ones chosen over a bind of sleepybinds.lua (that bind's line goes). Writes nothing.
+    // Add: stage the new binds, and the imported ones chosen over a bind of sleepybinds.lua (the lines of the binds the preview named go). Writes nothing.
     function confirmImport() {
         if (!importPlan)
             return 0;
@@ -926,18 +948,23 @@ Singleton {
                 list.push(imported);
                 n++;
             } else if (it.status === "conflict" && !it.builtin && it.choice === "theirs") {
-                const want = normalised(it.combo)[0];
-                list = list.filter(b => normalised(b.combo)[0] !== want);
+                // only what the preview named: the file can have changed since
+                list = list.filter(b => !it.replaces.includes(rowName(b)));
                 list.push(imported);
                 n++;
             }
         }
+        const refused = settle(list);
+        if (refused !== "") {
+            importError = refused;
+            return 0;
+        }
+        importError = "";
         importPlan = null;
         if (n === 0) {
             importMessage = "Nothing to add.";
             return 0;
         }
-        settle(list);
         importStaged = staged !== null;
         importMessage = n + (n === 1 ? " keybind" : " keybinds") + " added to the list below. Apply saves them.";
         return n;
@@ -951,7 +978,7 @@ Singleton {
 
     Process {
         id: parseProc
-        command: ["python3", HyprConfig.script, "parse-binds", root.importPath].concat(root.importDefaults ? ["--resolve", HyprConfig.dir] : [])
+        command: ["python3", "-I", HyprConfig.script, "parse-binds", root.importPath].concat(root.importDefaults ? ["--resolve", HyprConfig.dir] : [])
         stdout: StdioCollector {
             onStreamFinished: root.takeImport(text)
         }
@@ -990,12 +1017,11 @@ Singleton {
 
     Process {
         id: bindsProc
-        property var list: []
+        property var edit: null
         property bool apply: false
-        property string text: ""
-        // the text goes in on stdin and stdin is closed at once, so the script reads all of it
+        // the edit goes in on stdin and stdin is closed at once, so the script reads all of it
         onStarted: {
-            write(text);
+            write(JSON.stringify(edit));
             stdinEnabled = false;
         }
         stdout: StdioCollector {
@@ -1007,19 +1033,21 @@ Singleton {
                 r = JSON.parse(bindsOut.text);
             } catch (e) {}
             if (code === 3 && r && r.foreign) {
-                root.customAsk = { path: r.path, list: bindsProc.list, apply: bindsProc.apply, sha: r.sha, removed: r.removed, added: r.added };
+                root.customAsk = { path: r.path, edit: bindsProc.edit, apply: bindsProc.apply, sha: r.sha, removed: r.removed, added: r.added };
                 return;
             }
             if (code === 0 && r && r.ok) {
                 if (bindsProc.apply) {
                     root.staged = null;
+                    root.removed = [];
                     root.importStaged = false;
                 }
-                root.customText = bindsProc.text;
+                root.customText = r.text;
                 customFile.reload();
                 return;
             }
-            root.writeError = (r && r.message ? r.message : "The keybinds file could not be written.") + " Your changes are still there to apply.";
+            // a stale draft never fits again, so its message says to start over
+            root.writeError = (r?.message || "The keybinds file could not be written.") + (r?.stale ? "" : " Your changes are still there to apply.");
         }
     }
     // ====================================================================================================================================
@@ -1106,7 +1134,7 @@ Singleton {
 
     FileView {
         id: programsFile
-        path: root.dir + "/modules/programs.lua"
+        path: HyprMain.part("programs") // qmllint disable unqualified
         watchChanges: true
         onFileChanged: reload()
         onLoaded: root.programsText = text()

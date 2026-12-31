@@ -39,6 +39,10 @@ side island widens so a widget's dropdown hangs flush under it ("Extend"), or th
 ("Float"). How fast they open, how the motion eases, the centre island's stepped outline and the islands'
 padding are settings.
 
+By keyboard: Escape closes an open dropdown and the control centre, Tab moves through the control centre's cards and
+island shortcuts, and arrows walk the notification list (Enter opens one, Delete dismisses it). A dropdown opened by
+hovering takes no keys.
+
 <details>
 <summary><b>Left island: workspaces</b></summary>
 
@@ -69,9 +73,8 @@ padding are settings.
     that survives a reload), Power profile (cycles power-saver, balanced, performance) and Night light;
   - a tools grid: Keybinds (the keybinds window), Wallpapers (the picker), Calendar, Audio mixer, Shuffle
     colours, Sleepysettings, and a Colour picker (hyprpicker), Shuffle wallpaper (SUPER + SHIFT + W does the
-    same) and Keyboard (a floating tenkeyless on-screen keyboard that types into the focused window through
-    wtype, for when the real keyboard fails: drag it anywhere, pick one of three sizes, or minimise it to a small
-    round button) that are off until you switch them on in the Centre island tab and drag them into place, plus your
+    same) and Keyboard (a floating on-screen keyboard for writing, without Ctrl, Alt, Super and F keys, that types into the focused window through
+    wtype, for when the real keyboard fails: drag it anywhere) that are off until you switch them on in the Centre island tab and drag them into place, plus your
     own tools (an installed app, a command with or without a terminal, or a link), each with a label and a
     Material icon picked by name. A tool whose program is missing is greyed with the reason;
   - output and input audio panels (mute, slider, a list of the real devices, without virtual ones such as Easy
@@ -97,13 +100,14 @@ Reorder and hide them in the Right island tab. Default order:
   sorted connected, saved, by signal; click to connect or disconnect; a password prompt inline; failure
   reasons), the most the connection can carry at its current signal (or the cable's speed), and a button to the
   terminal network settings.
-- **Bluetooth**: the number of connected devices while the adapter is on.
+- **Bluetooth**: while the adapter is on, the lowest battery of the connected devices, or their number when none
+  reports one; its menu shows each device's battery.
 - **Battery**: percentage and glyph on laptops, red under the low level while discharging, accent while
   charging; click opens the Power tab.
 - **Privacy**: microphone, camera and screen-share indicators, only while something uses them (read from
   PipeWire; Easy Effects, meters and muted streams are ignored; portal screencasts are detected). The dropdown
-  names the app and what it uses (the program, where the stream carries only its voice library's name, as
-  Discord's does).
+  names the app, as its `.desktop` file does where one surely fits, and what it uses (else the program's own
+  name, or the process's where the stream carries only its voice library's, as Discord's does).
 - **Notifications**: the bell with a count while notifications wait, muted under Do not disturb. The dropdown
   has a Do not disturb switch, Clear all (the cards swipe out one by one) and the cards, newest or oldest
   first.
@@ -126,7 +130,8 @@ Reorder and hide them in the Right island tab. Default order:
 
 - The shell is the notification daemon. Toasts appear under the bar, top right, newest on top or at the
   bottom, up to a set number at once; a notification's own timeout else 5 s; hovering holds them.
-- Arrivals during a hover queue as compact rows, then a "+N more" pill that opens the list.
+- Toasts without room for a card get smaller: three one-line rows (which keep the action buttons), three pills, then a
+  "+N more" pill that opens the list. Arrivals during a hover join the small end, so the toast under the pointer does not move.
 - Urgent notifications (critical ones, and those from apps you list, such as your browser) never time out,
   show even under Do not disturb, stand out (a red card and an "Urgent" label by default; other presets, or
   your own mix in `sleepysettings.toml`) and play a sound (pw-play, a file you choose) on the main output, at
@@ -134,6 +139,12 @@ Reorder and hide them in the Right island tab. Default order:
   you allowed to notify.
 - A card shows the icon, summary, app and age, the body as plain text, the app's action buttons and a close
   button. Clicking a card runs the app's default action, else focuses the app's window, then dismisses it.
+- Repeats (same program, same summary, body and picture) show as one with a count, in the toasts and the list. Its close
+  button dismisses them all; a click uses the newest. A notification with buttons is never grouped. Only the first repeat
+  restarts a toast's time.
+- A card with repeats, and each card of KeePassXC, offers to mute that program for 10 minutes, 1 hour or until a restart: no toast, still in the
+  list, which names what is muted and can end it early. Urgent ones still show; a restart or reload of the bar ends a mute. A program is known
+  by the names it sends, which another program can copy.
 - Images and icons load only from your own machine; a web address in a notification is never fetched.
 - Screenshot notifications (Hyprshot, or a file in a Screenshots folder) show a large preview; click copies the
   image, with buttons to open it or show it in its folder.
@@ -208,9 +219,9 @@ clamped to their ranges; several rows take a custom value.
   replaced only after you say yes, with a dated backup.
 - **Power**: the current profile and screen brightness live; battery charge, state, time left, health and
   cycles; profile and lid action when plugged in and on battery (Lock, Sleep, Hibernate, Do nothing or a
-  command); low battery warning and level; critical level and action.
-- **Display**: one card per monitor: resolution, refresh rate, scale, applied to `monitors.lua` with a 15 s Keep
-  or Revert countdown; brightness and contrast over DDC/CI with a setup guide when the bus is not reachable.
+  command; nothing happens while another monitor is connected); low battery warning and level; critical level and action.
+- **Display**: one card per monitor: resolution, refresh rate, scale, applied to `monitors.lua` with a dated backup
+  and a 15 s Keep or Revert countdown; brightness and contrast over DDC/CI with a setup guide when the bus is not reachable.
   Advanced: input source, colour preset, rotation, adaptive sync, 10-bit colour, HDR with SDR brightness and
   saturation (when the EDID advertises it). With several monitors: the main monitor and what the others show
   (full bar without tray and bell, workspaces and clock, or nothing). Night light warmth and strength.
@@ -234,7 +245,7 @@ clamped to their ranges; several rows take a custom value.
 
 - Its own process, started by hypridle, `loginctl lock-session`, the session menu, a keybind or IPC. It locks
   on start, exits after the unlock, and exits with an error if the compositor does not confirm the lock within
-  3 s. One lock at a time; a new instance can take over a dead one.
+  8 s. One lock at a time; a new instance can take over a dead one.
 - Every screen shows its own blurred wallpaper, the time and date, your name, a frosted password field with
   dots as you type, a Caps Lock notice, "Checking…" and a shake on a wrong password. A check that hangs is
   stopped after 30 s.
@@ -248,7 +259,7 @@ clamped to their ranges; several rows take a custom value.
 
 - By default the colours come from your wallpaper through matugen and change with it: the picker, the Shuffle
   tools, the automatic wallpaper timer and `scripts/theme.py` all go through the same path. The bar recolours
-  live when `colors.json` changes.
+  live when `colors.json` changes. Colours in a `[palette]` section of `sleepysettings.toml` count before it.
 - Or a community theme, with the exact colours its authors publish, written into the same templates so every
   themed app follows it: Ayu, Catppuccin, Cyberdream, Dracula, Everforest, Gruvbox, Kanagawa, Moonfly, Night
   Owl, Nightfox, Nord, One, Oxocarbon, Poimandres, Rosé Pine, Solarized and Tokyo Night, 34 variants in all.
@@ -273,16 +284,17 @@ All in `scripts/`, standard-library Python unless noted.
   `--replace`, after a backup, and neither with `--background`).
 - `hyprconf.py`: reads your Hyprland Lua config as text (`discover`, `programs`, `parse-binds`), adds a
   `require` line with a backup (`add-require`), updates `programs.lua` (`set-programs`), writes the Keybinds tab's
-  file (`write-binds`; a file it did not create only with the hash of the change the user accepted) and a keybind
-  export (`export-binds`; an existing file only with `--replace`, after a backup).
+  file (`edit-binds`, and `write-binds` for the installer; a file it did not create only with the hash of the change
+  the user accepted), the Display tab's file (`write-monitors`, after a backup and only when it was not changed
+  meanwhile) and a keybind export (`export-binds`; an existing file only with `--replace`, after a backup).
 - `ddc.py`: DDC/CI over `/dev/i2c-*` without ddcutil (`list`, `get`, `set`, `caps`, `probe`).
 - `defaultapps.py`: default apps (`scan`, `apply`, `webmail`). `edid.py`: HDR capability from the EDID.
-  `sysinfo.py`: the System tab's data. `filecheck.py`: file state for the Config tab. `gen_icons.py`: the
+  `sysinfo.py`: the System tab's data and the Config tab's versions. `filecheck.py`: file state for the Config tab. `gen_icons.py`: the
   Material icon index from the Nerd Font.
 - `temps.py`: the CPU, GPU and NVMe temperatures for the CPU / memory panel, from hwmon in sysfs (AMD, Intel,
   nouveau and xe sensors, in a fixed order).
 - `checkupdates.sh` (repository and AUR updates against a private database copy) and `update.sh` (the terminal
-  updater, shell).
+  updater, shell). `startlock.sh`: starts Sleepylock for the Shell, one at a time (shell).
 </details>
 
 ## Dependencies
@@ -293,8 +305,8 @@ sleepyshell targets Arch Linux and its derivatives.
 
 | Program | Why |
 |---|---|
-| Hyprland with the Lua config (`hyprland.lua`, 0.55 or newer; tested on 0.56.2 and 0.57) | The compositor. The old `hyprland.conf` format is not supported: Sleepysettings reads and writes Lua |
-| Quickshell 0.3 | The runtime for all four programs |
+| Hyprland with the Lua config (`hyprland.lua`, 0.55 or newer) | The compositor. The old `hyprland.conf` format is not supported: Sleepysettings reads and writes Lua |
+| Quickshell 0.3 | The runtime for all four programs. The tested versions of both are in `data/tested-versions.json`; the Config tab compares yours |
 | JetBrainsMono Nerd Font (with the Propo variant) | Text and every icon; without it the icons show as empty boxes |
 
 **Optional.** Each one enables a feature; without it that feature greys out with the reason (or is hidden), and
@@ -302,10 +314,10 @@ everything else works.
 
 | Program | What it enables |
 |---|---|
-| Python 3 (optional, but most of Sleepysettings needs it) | The scripts (standard library only): theming, the idle timers, the keybind lists and file checks, default apps, monitor HDR. Settings are saved and the bar and lock run without it |
+| Python 3 (optional, but most of Sleepysettings needs it) | The scripts (standard library only): theming, the idle timers, the keybind lists and file checks, default apps, monitor settings. Settings are saved and the bar and lock run without it |
 | matugen, ImageMagick (`magick`), awww or swww (optional) | Theming from the wallpaper, the wallpaper picker and Shuffle colours |
 | hypridle (optional) | Idle dim, lock and sleep timers |
-| PipeWire with WirePlumber (`wpctl`) (optional) | The audio pill and panels, and the microphone, camera and screen-share indicators |
+| PipeWire with WirePlumber (`wpctl`), pipewire-audio and pipewire-pulse (optional) | The audio pill and panels, and the microphone, camera and screen-share indicators |
 | PipeWire's `pw-play` (pipewire-audio) (optional) | The sound of urgent notifications |
 | NetworkManager (optional) | The network widget and the Wi-Fi tile |
 | BlueZ (optional) | The Bluetooth tile and widget |
@@ -319,11 +331,11 @@ everything else works.
 | xdg-utils (optional) | Default apps and opening links |
 | glib2 (`gsettings`), fontconfig (`fc-list`) (optional) | Icon theme, interface font and light or dark for GTK apps |
 | libnotify (`notify-send`) (optional) | Test notifications and battery warnings |
-| uwsm (optional) | Log out from the session menu |
+| uwsm (optional) | [Autostart](#autostart) of programs in systemd units of their own |
 | walker with its elephant service (optional) | The clipboard button (walker's clipboard mode; hidden without walker) |
 | khal (optional) | The calendar popup and the Calendar tool (hidden without it) |
 | pwvucontrol, hyprpicker (optional) | The Audio mixer tool, and the Colour picker tool once switched on |
-| wtype (optional) | The on-screen keyboard (the Keyboard tool, once switched on) |
+| wtype, bubblewrap (`bwrap`) (optional) | The on-screen keyboard (the Keyboard tool, once switched on): it types through wtype, in a sandbox. It types nothing without both, and says which one is missing. wtype must be installed under `/usr`, and the kernel must allow user namespaces |
 | A terminal, file manager, editor and browser (optional) | Your own choice, set in the Apps tab (the installer offers kitty, the tab's default terminal); the file manager (a terminal one such as Yazi works) opens Show in folder for screenshots. A missing one is reported, never assumed |
 
 ## Install
@@ -336,8 +348,8 @@ git clone https://github.com/nninkovic95/sleepyshell ~/dev/sleepyshell
 ~/dev/sleepyshell/install.sh
 ```
 
-1. **Pick the parts.** Each optional dependency from [Dependencies](#dependencies) is a part with a line saying
-   what it enables. Idle timers, audio, network, screenshots and the system tools start picked, and so does any part whose
+1. **Pick the parts.** The optional dependencies from [Dependencies](#dependencies) come as parts, each with a line
+   saying what it enables. uwsm, wtype and bubblewrap are not parts: install them yourself if you want them. Idle timers, audio, network, screenshots and the system tools start picked, and so does any part whose
    packages you have already; the rest is off until you pick it. Without the idle timers (hypridle) the screen
    does not lock by itself, also not before sleep. The shell, Quickshell, JetBrainsMono Nerd Font, Python 3 and
    polkit are always installed, and the clocks' font IBM 3270 when it is missing: no Arch package has it, so it
@@ -370,7 +382,7 @@ What it sets up:
 The interface is full-screen and needs nothing but bash; `--plain` asks plain questions instead (also chosen by
 itself when the terminal cannot show it). Everything it did is recorded in `~/.local/state/sleepyshell/install/`:
 `manifest.tsv`, copies of every file of yours it changed, and each run's report. Running it again changes only
-what is missing.
+what is missing. After a `git pull`, run it again: a new version can need new lines in its module.
 
 The shell is also your notification daemon and polkit agent: the report names any other bar, notification
 daemon, polkit agent or wallpaper program your config starts, so you can remove it.
@@ -379,6 +391,30 @@ Then open **Sleepysettings** (the gear in the control centre, or
 `qs -c sleepyshell ipc call sleepybar toggle settings`). Its Config tab checks every file the shell needs and
 offers to set things up. Anything that would change a Hyprland file is shown first and asked for, with a backup
 kept. Settings live in `sleepysettings.toml` beside the shell, ignored by git.
+
+### Autostart
+
+The installer's module starts the shell and the wallpaper daemon with Hyprland. In a session started by
+[UWSM](https://github.com/Vladimir-csp/uwsm) each gets a systemd unit of its own; in any other session they start
+directly.
+
+Do the same for the programs you start yourself when you use UWSM. A plain `hl.exec_cmd` runs a program inside
+Hyprland's own unit, which [UWSM](https://github.com/Vladimir-csp/uwsm#3-applications-and-slices) and
+[Hyprland's wiki](https://wiki.hypr.land/useful-utilities/uwsm/) advise against:
+
+1. A program with its own systemd user service (such as hypridle) is enabled there, and has no line in Hyprland's
+   config: `systemctl --user enable --now hypridle.service`.
+2. Any other program starts through `uwsm app --`:
+
+```lua
+hl.on("hyprland.start", function()
+    hl.exec_cmd("uwsm app -- easyeffects --service-mode")
+    hl.exec_cmd("uwsm app -- firefox", { workspace = "1 silent" })
+end)
+```
+
+The program keeps its process number, so its workspace rule still works, and the Apps tab lists it under its own name.
+A change takes effect at the next login; `systemctl --user list-units 'app-*'` then shows the units.
 
 ## Keybinds and scripting
 
@@ -393,6 +429,11 @@ hl.bind("Caps_Lock", hl.dsp.event("sleepyshell:capslock"), { non_consuming = tru
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("qs -n -p ~/.config/quickshell/sleepyshell/sleepylock.qml"), { locked = true })
 -- Keybinds window (Sleepysettings, Keybinds tab, Shell shortcuts can set this one for you)
 hl.bind(mainMod .. " + slash", hl.dsp.event("sleepyshell:keybinds"))
+-- a laptop's lid: without both lines the shell leaves the lid to logind
+hl.bind("switch:on:Lid Switch", hl.dsp.event("sleepyshell:lid:closed"), { locked = true })
+hl.bind("switch:off:Lid Switch", hl.dsp.event("sleepyshell:lid:open"), { locked = true })
+-- a lock screen that crashed can be started again (SUPER+L); without this line Hyprland refuses the new one
+hl.config({ misc = { allow_session_lock_restore = true } })
 ```
 
 `sleepyshell:toggle:<name>` opens any popup: `clock`, `audio`, `network`, `privacy`, `wallpaper`, `sysinfo`,
@@ -512,7 +553,8 @@ sleepyshell/
   ```
   `pre-push` refuses a push to `main` that holds a dev-only path; `pre-merge-commit` and `pre-commit` refuse a
   hand-made merge of `dev` into `main` or of `main` into `dev`; `--no-ff` turns every such merge into a merge
-  commit the hooks see, and `pull.ff only` keeps `git pull` a plain fast-forward.
+  commit the hooks see, and `pull.ff only` keeps `git pull` a plain fast-forward. The hooks come from the branch you
+  are on: read `.github/hooks` and `.github/scripts` before you commit on a branch of someone else.
 - Comments say why, not what changed; the history is in git.
 
 ## Security
@@ -546,7 +588,8 @@ on-battery timers. A file you wrote is never touched that way.
 The desktop settings you pick (default apps, icon theme, interface font, light or dark) are applied when you
 press Apply, and the Apply bar names what will be written first. Theming writes the colour files your own
 matugen config lists. The shell never asks for root, never installs anything (install commands are shown,
-never run) and makes no network connections itself; only the installer installs packages, through pacman and
+never run). Its only network use is the update check: pacman and paru ask the Arch mirrors and the AUR every 30 minutes, unless
+you take the Updates widget off the bar. Only the installer installs packages, through pacman and
 an AUR helper, after its summary. The full list of what it reads, runs and writes is in
 [SECURITY.md](SECURITY.md).
 
@@ -558,7 +601,8 @@ an AUR helper, after its summary. The full list of what it reads, runs and write
 
 ### Continuous integration
 
-The workflows do not run tests at the moment.
+Each pull request is tested: `checks.yml` runs every test in `tests/`, and on the way into `dev` repeats the
+tests that the pull request changes 40 times. `scan.yml` looks for signs of a malicious change without running any of it.
 
 Known limitations are listed in [SECURITY.md](SECURITY.md#known-limitations). To report a vulnerability, use
 the repository's **Security** tab (**Report a vulnerability**), as described in [SECURITY.md](SECURITY.md).

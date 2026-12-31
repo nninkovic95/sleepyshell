@@ -7,7 +7,7 @@ import qs.components
 // the window (Sleepysettings binds it to the open TabPage); every tab has it, and nothing a tab changes takes effect before
 // Apply. While a keep-or-revert countdown runs (Display) it turns accent and shows Revert and Keep.
 // It is only there while something is pending (`shown`: unapplied changes, an apply at work or a
-// countdown, on any tab): otherwise it fades and shrinks away and the page
+// countdown, on any tab, or an old file on the open one): otherwise it fades and shrinks away and the page
 // gets its room back. While it leaves it keeps showing what it showed (the latched v* values),
 // so "No changes" does not flash up after an Apply.
 // It is a
@@ -22,10 +22,13 @@ import qs.components
 Rectangle {
     id: ab
     property bool dirty: false
+    // nothing is changed, but Apply brings a file up to date
+    property bool outdated: false
     property bool busy: false
     property bool pending: false
     property string idleText: "No changes"
     property string dirtyText: "Unapplied changes"
+    property string outdatedText: ""
     property string pendingText: ""
     // the files the open tab's Apply writes (paths, ~ for home), and what it runs after
     property var files: []
@@ -33,7 +36,7 @@ Rectangle {
     // the window's Tooltip, for the file chips ("Open in editor")
     property var tooltip: null
     // the bar is up; Sleepysettings sets it from all the tabs
-    property bool shown: dirty || busy || pending
+    property bool shown: dirty || outdated || busy || pending
     // the layout's spacing above the bar, which a hidden bar takes back with a negative margin
     property int gap: 10
     // 8 margin, the status row (32), two lines of 20, 8 margin
@@ -50,18 +53,23 @@ Rectangle {
     }
     // what the bar looks like, held while it is leaving
     property bool vDirty: false
+    property bool vOutdated: false
+    readonly property bool vReady: vDirty || vOutdated
     property bool vBusy: false
     property bool vPending: false
     property string vIdleText: idleText
     property string vDirtyText: dirtyText
+    property string vOutdatedText: outdatedText
     property string vPendingText: pendingText
     property var vFiles: files
     property string vAfterNote: afterNote
     Binding { target: ab; property: "vDirty"; value: ab.dirty; when: ab.shown; restoreMode: Binding.RestoreNone }
+    Binding { target: ab; property: "vOutdated"; value: ab.outdated; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vBusy"; value: ab.busy; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vPending"; value: ab.pending; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vIdleText"; value: ab.idleText; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vDirtyText"; value: ab.dirtyText; when: ab.shown; restoreMode: Binding.RestoreNone }
+    Binding { target: ab; property: "vOutdatedText"; value: ab.outdatedText; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vPendingText"; value: ab.pendingText; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vFiles"; value: ab.files; when: ab.shown; restoreMode: Binding.RestoreNone }
     Binding { target: ab; property: "vAfterNote"; value: ab.afterNote; when: ab.shown; restoreMode: Binding.RestoreNone }
@@ -105,7 +113,7 @@ Rectangle {
 
                 // a dot in the accent colour: something is waiting for Apply (not an error, so not red)
                 Rectangle {
-                    visible: ab.vDirty && !ab.vPending
+                    visible: ab.vReady && !ab.vPending
                     Layout.preferredWidth: 8
                     Layout.preferredHeight: 8
                     radius: width / 2
@@ -116,10 +124,10 @@ Rectangle {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: ab.vPending ? ab.vPendingText : ab.vBusy ? "Applying…" : ab.vDirty ? ab.vDirtyText : ab.vIdleText
+                    text: ab.vPending ? ab.vPendingText : ab.vBusy ? "Applying…" : ab.vDirty ? ab.vDirtyText : ab.vOutdated ? ab.vOutdatedText : ab.vIdleText
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize
-                    color: ab.vPending ? Theme.accentFg : ab.vDirty ? Theme.fg : Theme.fgMuted
+                    color: ab.vPending ? Theme.accentFg : ab.vReady ? Theme.fg : Theme.fgMuted
                 }
 
                 BarButton {
@@ -157,10 +165,10 @@ Rectangle {
                     text: "Apply"
                     glued: false
                     hpad: 18
-                    opacity: ab.vDirty && !ab.vBusy ? 1 : 0.4
-                    bg: ab.vDirty ? Theme.accent : Qt.alpha(Theme.fg, 0.09)
-                    fg: ab.vDirty ? Theme.accentFg : Theme.fg
-                    onClicked: if (ab.dirty && !ab.busy) ab.apply()
+                    opacity: ab.vReady && !ab.vBusy ? 1 : 0.4
+                    bg: ab.vReady ? Theme.accent : Qt.alpha(Theme.fg, 0.09)
+                    fg: ab.vReady ? Theme.accentFg : Theme.fg
+                    onClicked: if ((ab.dirty || ab.outdated) && !ab.busy) ab.apply()
                 }
             }
 

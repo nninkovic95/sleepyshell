@@ -9,17 +9,35 @@ Singleton {
     id: root
 
     // the lid-switch inhibitor PowerPolicy holds for as long as the shell runs: logind then leaves the
-    // lid to the shell. `property`, not readonly: a test can swap it for a command that fails.
-    property var inhibitCommand: ["systemd-inhibit", "--what=handle-lid-switch", "--mode=block", "--who=sleepyshell", "--why=sleepyshell handles the lid itself", "sleep", "infinity"]
+    // lid to the shell. `cat` ends when the shell does, also when it crashed: its input closes then. `property`, not readonly: a test can swap it for a command that fails.
+    property var inhibitCommand: ["systemd-inhibit", "--what=handle-lid-switch", "--mode=block", "--who=sleepyshell", "--why=sleepyshell handles the lid itself", "cat"]
+
+    // does Hyprland tell the shell that the lid closes and opens? (exit 0: yes) Without "open" the shell would keep
+    // taking the lid for closed, and run its action when a monitor is unplugged
+    readonly property var lidBoundCommand: ["timeout", "20", "python3", "-I", Quickshell.shellPath("scripts/hyprconf.py"), "has-switch", "switch:on:Lid Switch", "sleepyshell:lid:closed", "switch:off:Lid Switch", "sleepyshell:lid:open"]
 
     // urgency: "low" | "normal" | "critical"
     function notify(urgency, title, body) {
         Quickshell.execDetached(["notify-send", "-a", "Battery", "-u", urgency, "-i", urgency === "critical" ? "battery-empty" : "battery-low", title, body]);
     }
 
-    // verb: "suspend" | "hibernate"
+    // Runs a session command and, when it fails, says so with the command's own reason. thenLock: ask for the lock as
+    // well then, so a machine that was to sleep with nobody there is not left open.
+    function runOrTell(command, title, thenLock) {
+        Quickshell.execDetached(["sh", "-c", root.runScript, "sh", title, thenLock ? "yes" : "no", ...command]);
+    }
+    readonly property string runScript: 'title=$1; lock=$2; shift 2; why=$("$@" 2>&1) && exit; if [ "$lock" = yes ]; then loginctl lock-session || why="$why The screen could not be locked either."; fi; notify-send -u critical -a "Sleepy Shell" "$title" "$*: $why"'
+
+    // UWSM ends a session that it started, in order. In any other one `uwsm stop` does nothing and says nothing, so there
+    // logind ends the session (this one only, the user's others stay). Asked with the unit: uwsm can be installed and not used.
+    function logOut() {
+        Quickshell.execDetached(["sh", "-c", 'if systemctl --user --quiet is-active "wayland-wm@*.service"; then set -- "$@" uwsm stop; else set -- "$@" loginctl terminate-session ""; fi; ' + root.runScript, "sh", "Log out did not work", "no"]);
+    }
+
+    // verb: "suspend" | "hibernate", for a closed lid or a critical battery: nobody may be there to type a password, so a
+    // sleep that would ask for one (another program or user holds it back) fails at once
     function systemctl(verb) {
-        Quickshell.execDetached(["systemctl", verb]);
+        root.runOrTell(["systemctl", "--no-ask-password", verb], verb === "hibernate" ? "The machine did not hibernate" : "The machine did not go to sleep", true);
     }
 
     // ---- BEGIN toml custom ----: the "Custom…" command of the lid and critical-battery pickers, run only when that event
@@ -32,14 +50,15 @@ Singleton {
 
     // `lock-session` ends in hypridle's lock_cmd (the lock screen), see scripts/idle.py
     function lockSession() {
-        Quickshell.execDetached(["loginctl", "lock-session"]);
+        root.runOrTell(["loginctl", "lock-session"], "The screen was not locked", false);
     }
 
     // rewrite hypridle.conf for a power source: "battery" | "ac". In the background, so only the shell's own file
-    // (idle.py --background): nothing until it is set up, and a file the user wrote is left for the Idle tab's Apply
+    // (idle.py --background): nothing until it is set up, and a file the user wrote is left for the Idle tab's Apply.
+    // "" (no battery) writes nothing: a notification when the shell's own file has the lock command of an older version
     function runIdle(source) {
-        if (!Settings.okToRun("The idle timers weren't switched to the new power source"))
+        if (source !== "" && !Settings.okToRun("The idle timers weren't switched to the new power source"))
             return;
-        Quickshell.execDetached([Quickshell.shellPath("scripts/idle.py"), "--background", source === "battery" ? "--battery" : "--ac"]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/idle.py"), ...(source === "" ? ["--remind"] : ["--background", source === "battery" ? "--battery" : "--ac"])]);
     }
 }

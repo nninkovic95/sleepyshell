@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
+import "NotifText.js" as NotifText
 
 // Which apps are using the microphone, the camera or a screen share right now, read off PipeWire's
 // stream nodes so nothing polls. Audio.qml already runs one PwObjectTracker over Pipewire.nodes.values,
@@ -10,6 +11,8 @@ import Quickshell.Services.Pipewire
 // Microphone: Stream/Input/Audio clients, minus Easy Effects' own nodes (it sits between the hardware
 // mic and every app), level meters (stream.monitor, "monitor" or "peak detect" media names, cava),
 // captures of a sink's monitor (stream.capture.sink) and streams whose audio object is muted.
+// All but the mute are what the program says of itself, so a recorder can hide this way (SECURITY.md): a real
+// meter records the microphone as a recorder does, and nothing PipeWire knows tells the two apart.
 //
 // Camera and screen share are both Stream/Input/Video. Following DankMaterialShell's PrivacyService, a
 // stream with media.role "Screen" is a screen share and a not-live one (stream.is-live "false") is ignored.
@@ -34,9 +37,25 @@ Singleton {
     readonly property var engineNames: ["webrtc voiceengine", "chromium input"]
     function appLabel(n) {
         const app = prop(n, "application.name"), bin = prop(n, "application.process.binary");
-        if (bin && engineNames.includes(app.toLowerCase()))
-            return bin;
-        return app || bin || n.name;
+        // a program or a file gives the name: one line, and no characters that redraw other text
+        return NotifText.name(entryName(n) || (bin && engineNames.includes(app.toLowerCase()) ? bin : app || bin || n.name));
+    }
+    // The name in the .desktop file of the stream's app, "" unless the file is surely that app's: a wrong name in this
+    // list is worse than a process name, so no guessing lookup (DesktopEntries.heuristicLookup).
+    function entryName(n) {
+        // read first: it renames the rows when the .desktop files change, which byId alone would not
+        const apps = DesktopEntries.applications.values;
+        const bin = prop(n, "application.process.binary");
+        for (const id of [prop(n, "pipewire.access.portal.app_id"), prop(n, "application.id"), bin]) {
+            const e = id !== "" ? DesktopEntries.byId(id) : null;
+            if (e?.name)
+                return e.name;
+        }
+        if (bin === "")
+            return "";
+        // else a file that starts just this program: one with arguments may be a script or a web page in a browser
+        const names = unique(apps.filter(e => e.command.length === 1 && e.command[0].replace(/^.*\//, "").toLowerCase() === bin.toLowerCase()).map(e => e.name));
+        return names.length === 1 ? names[0] : "";
     }
     function unique(list) {
         return list.filter((x, i) => list.indexOf(x) === i);

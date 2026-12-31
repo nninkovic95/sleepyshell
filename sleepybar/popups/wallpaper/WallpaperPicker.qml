@@ -49,16 +49,12 @@ PanelWindow {
 
     function pick(path) {
         open = false;
-        if (!Settings.okToRun("The wallpaper wasn't changed"))
-            return;
-        Quickshell.execDetached([Quickshell.shellPath("scripts/theme.py"), path]);
+        ThemeRun.start([path], false);
     }
 
     function shuffle() {
         open = false;
-        if (!Settings.okToRun("The wallpaper wasn't changed"))
-            return;
-        Quickshell.execDetached([Quickshell.shellPath("scripts/theme.py")]);
+        ThemeRun.start([], false);
     }
 
     function setFiles(out) {
@@ -86,7 +82,7 @@ PanelWindow {
 
     Process {
         id: lister
-        command: ["find", root.dir, "-type", "f", "(", "-iname", "*.png", "-o", "-iname", "*.jpg", "-o", "-iname", "*.jpeg", "-o", "-iname", "*.webp", ")"]
+        command: ["python3", "-I", Quickshell.shellPath("scripts/pictures.py"), root.dir]
         stdout: StdioCollector {
             onStreamFinished: root.setFiles(text)
         }

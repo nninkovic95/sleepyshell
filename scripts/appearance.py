@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 """The Theme tab's Appearance section: icon theme, interface font, GNOME's light/dark preference and the folder-colour overlay.
 Python standard library only; every answer is one JSON object on stdout.
 
@@ -15,8 +15,8 @@ Python standard library only; every answer is one JSON object on stdout.
                                        add those lines to the matugen config (backup kept, atomic, idempotent); with
                                        --expect, only when they are still the lines folders-state showed (else exit 6)
   appearance.py folders-preview --primary #RRGGBB --on #RRGGBB
-                                       five of the folder icons drawn in those colours into the cache folder (the Theme tab's
-                                       "with matched folder colours" preview, before anything is applied)
+                                       every folder icon drawn in a palette's primary and on_primary into the cache folder,
+                                       without matugen (the Theme tab's "with matched folder colours" preview)
 
 Apply: icons = gsettings icon-theme; font = gsettings font-name; colorScheme = gsettings color-scheme
 ('prefer-dark' or 'prefer-light', the Theme tab's Light or dark). The mouse pointer is not set here: it comes from the
@@ -31,7 +31,6 @@ Every outside program is a name in BIN, which APPEARANCE_GSETTINGS and APPEARANC
 elsewhere (at fakes, for a test); HOME can point at a test folder, APPEARANCE_ICON_DIRS (colon separated) replaces
 the three icon folders and APPEARANCE_CACHE the cache folder.
 """
-import datetime
 import hashlib
 import json
 import os
@@ -39,11 +38,11 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import theme  # noqa: E402  (the one reader of the settings file: theme.raw_settings)
+import theme  # noqa: E402  (theme.raw_settings)
+import userfile  # noqa: E402
 import xdgdirs  # noqa: E402
 
 BIN = {
@@ -92,7 +91,7 @@ def out(obj, code=0):
 def run(name, *args):
     """(returncode, stdout) of one of the outside programs; (127, "") when it is not there."""
     try:
-        p = subprocess.run([BIN[name], *args], capture_output=True, text=True, timeout=20)
+        p = subprocess.run([BIN[name], *args], capture_output=True, text=True, errors="replace", timeout=20)
     except (OSError, subprocess.SubprocessError):
         return 127, ""
     return p.returncode, p.stdout
@@ -219,6 +218,9 @@ def icon_themes():
         for t in subs:
             if t.name in found or t.name in ("hicolor", OVERLAY) or not t.is_dir():
                 continue
+            # the settings file is UTF-8, so a folder name that is not could never be chosen
+            if any("\ud800" <= c <= "\udfff" for c in t.name):
+                continue
             idx = parse_index(t / "index.theme").get("Icon Theme", {})
             if not idx.get("Directories") or idx.get("Hidden", "").lower() == "true":
                 continue
@@ -279,22 +281,6 @@ def cmd_fonts(_a):
     return out({"ok": rc == 0, "fonts": sorted(names, key=str.lower)})
 
 
-def write_atomic_text(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    real = theme.write_target(path)  # through a link, so the link stays; refuses a link that leads nowhere
-    fd, tmp = tempfile.mkstemp(dir=real.parent, prefix="." + real.name + ".")
-    try:
-        with os.fdopen(fd, "w") as f:
-            f.write(text)
-        os.replace(tmp, real)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
-
 def write_overlay(base):
     """$XDG_DATA_HOME/icons/Sleepytheme-Folders/index.theme, rewritten only when the base theme changed."""
     d = overlay_root() / OVERLAY
@@ -308,7 +294,7 @@ def write_overlay(base):
             return False
     except OSError:
         pass
-    write_atomic_text(idx, text)
+    userfile.write_atomic(idx, text)
     return True
 
 
@@ -447,37 +433,37 @@ def cmd_folders_setup(a):
     if expect and expect != block_sha(snippet()):
         return out({"ok": False, "error": "the entries changed since they were shown, so nothing was written; open the dialog again"}, 6)
     try:
-        old = path.read_text()
+        # not read_text: it would turn the line ends of Windows into others, in the whole file
+        old = path.read_bytes().decode("utf-8")
         theme.tomllib.loads(old)
     except OSError as e:
         return out({"ok": False, "error": f"cannot read the matugen config: {e}"}, 1)
     except ValueError as e:
         return out({"ok": False, "error": f"the matugen config is not valid TOML, left alone: {e}"}, 1)
-    block = snippet()
+    end = "\r\n" if "\r\n" in old else "\n"
+    block = snippet().replace("\n", end)
     if MARK_BEGIN in old and MARK_END in old:
         i = old.index(MARK_BEGIN)
         j = old.index(MARK_END, i) + len(MARK_END)
-        new = old[:i] + block.rstrip("\n") + old[j:]
+        new = old[:i] + block.removesuffix(end) + old[j:]
         if not new.endswith("\n"):
-            new += "\n"
+            new += end
     else:
-        new = old + ("" if old.endswith("\n") or not old else "\n") + "\n" + block
+        new = old + ("" if old.endswith("\n") or not old else end) + end + block
     if new == old:
         return out({"ok": True, "changed": False, "backup": ""})
     try:
         theme.tomllib.loads(new)
     except ValueError as e:
         return out({"ok": False, "error": f"the result would not be valid TOML, nothing written: {e}"}, 1)
-    backup = path.with_name(path.name + ".bak-" + datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
     try:
-        shutil.copy2(path, backup)
-        write_atomic_text(path, new)
+        backup = userfile.backup(path, "%Y-%m-%d-%H%M%S")
+        userfile.write_atomic(path, new)
     except OSError as e:
         return out({"ok": False, "error": f"cannot write the matugen config: {e}"}, 1)
     return out({"ok": True, "changed": True, "backup": str(backup)})
 
 
-PREVIEW_NAMES = ["folder", "user-home", "folder-download", "folder-documents", "folder-music"]
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -487,21 +473,10 @@ def cmd_folders_preview(a):
     if not HEX.match(prim) or not HEX.match(on):
         return out({"ok": False, "error": "--primary and --on need colours like #RRGGBB"}, 1)
     d = cache_dir() / "folders" / (prim[1:].lower() + "-" + on[1:].lower())
-    res = {}
-    for n in PREVIEW_NAMES:
-        src = FOLDER_TEMPLATES / (n + ".svg")
-        try:
-            text = src.read_text()
-        except OSError:
-            continue
-        text = theme.PLACEHOLDER.sub(lambda m: prim if m.group(1) == "primary" else on if m.group(1) == "on_primary" else m.group(0), text)
-        dest = d / (n + ".svg")
-        try:
-            if not dest.is_file() or dest.read_text() != text:
-                write_atomic_text(dest, text)
-        except OSError:
-            continue
-        res[n] = str(dest)
+    try:
+        res = theme.draw_folders(FOLDER_TEMPLATES, {"primary": prim, "on_primary": on}, d)
+    except (OSError, ValueError) as e:
+        return out({"ok": False, "error": f"cannot draw the folder icons: {e}", "icons": {}}, 1)
     return out({"ok": bool(res), "icons": res})
 
 
@@ -527,4 +502,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    # a path that is not UTF-8 is printed with "?" instead of emptying the whole answer
+    sys.stdout.reconfigure(errors="replace")
     sys.exit(main(sys.argv[1:]))
