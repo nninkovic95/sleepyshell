@@ -80,6 +80,10 @@ ColumnLayout {
     readonly property var keys: (page.group !== "" ? Settings.groups[page.group] : []).concat(page.extraKeys)
     readonly property int changes: page.keys.filter(k => Settings.pending.hasOwnProperty(k)).length
     property bool dirty: page.changes > 0
+    // Apply has work to do although nothing was changed here: a file it writes is from an older version of the Shell.
+    // Not `dirty`: there is nothing to discard, and leaving the tab loses nothing
+    property bool outdated: false
+    property string outdatedText: ""
     property bool busy: page.running
     // a script this tab started after Apply is at work, or waits for the keys to be saved
     property bool running: false

@@ -27,6 +27,9 @@ TabPage {
     files: [Settings.tilde(Settings.path), Settings.tilde(FileChecks.idlePath)]
     // the plugged-in set and (on a laptop) the on-battery set are both here
     note: "Apply saves and rewrites hypridle.conf"
+    // the bar's Notification at its start asks for this Apply (idle.py --remind)
+    outdated: FileChecks.idleOld && tab.needsText === "" && tab.fileText === ""
+    outdatedText: "hypridle.conf is from an older version"
 
     // the minutes of the step before this one that is switched on, 0 for none
     readonly property bool dimOn: Settings.get("idleDim")
@@ -66,8 +69,15 @@ TabPage {
         if (tab.needsText !== "" || tab.fileText !== "")
             return;
         tab.source = Hypridle.powerSource();
+        const changed = tab.keys.filter(k => Settings.pending.hasOwnProperty(k));
+        if (changed.length === 0) {
+            // an old file only: there is no save to wait for
+            tab.running = true; // qmllint disable missing-property
+            tab.run();
+            return;
+        }
         // idle.py reads the saved file
-        tab.afterSave(tab.keys.filter(k => Settings.pending.hasOwnProperty(k)), "Still waiting for Sleepy Shell's bar to save your idle settings. hypridle.conf is updated once it has; keep this window open until then.", tab.run);
+        tab.afterSave(changed, "Still waiting for Sleepy Shell's bar to save your idle settings. hypridle.conf is updated once it has; keep this window open until then.", tab.run);
     }
 
     // each step's switch sits beside its minutes (PairRow). All the
