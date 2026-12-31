@@ -31,6 +31,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -41,7 +42,6 @@ SHELL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SHELL / "scripts"))
 import settingsfile  # noqa: E402
 import theme  # noqa: E402  (how a theme run reads a path, and its cache file)
-import userfile  # noqa: E402
 import xdgdirs  # noqa: E402
 
 HOME = Path.home()
@@ -390,14 +390,12 @@ def backup_into(base, path):
     path = Path(path)
     dest = Path(base) / str(path.absolute()).lstrip("/")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    copy, n = dest, 1
-    while True:
-        try:
-            userfile.copy_new(path, copy)
-            return copy
-        except FileExistsError:
-            copy = dest.with_name(f"{dest.name}.{n}")
-            n += 1
+    base_name, n = dest.name, 1
+    while dest.exists():
+        dest = dest.with_name(f"{base_name}.{n}")
+        n += 1
+    shutil.copy2(path, dest)
+    return dest
 
 
 def write(path, was, backup_dir, text):
@@ -415,8 +413,20 @@ def write(path, was, backup_dir, text):
         backup = str(backup_into(backup_dir, real))
     real.parent.mkdir(parents=True, exist_ok=True)
     try:
-        userfile.replace(real, text)
+        mode = real.stat().st_mode & 0o777
+    except OSError:
+        mode = 0o644
+    fd, tmp = tempfile.mkstemp(dir=real.parent, prefix="." + real.name + ".")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, real)
     except BaseException as e:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
         return {"ok": False, "path": str(path), "message": f"could not write {path}: {e}"}, 1
     return {"ok": True, "path": str(path), "backup": backup, "created": backup is None, "message": ""}, 0
 
