@@ -60,13 +60,25 @@ Singleton {
     }
 
     function findIdle() {
-        if (Deps.has("python3") && !idleFinder.running)
+        if (!Deps.has("python3"))
+            return;
+        // the one at work may have looked before the change that this call is about
+        if (idleFinder.running)
+            root.findAgain = true;
+        else
             idleFinder.running = true;
     }
+    property bool findAgain: false
 
     Process {
         id: idleFinder
         command: ["python3", "-I", Quickshell.shellPath("scripts/idle.py"), "--find"]
+        onRunningChanged: {
+            if (idleFinder.running || !root.findAgain)
+                return;
+            root.findAgain = false;
+            Qt.callLater(root.findIdle);
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 // the same answer again keeps the old object, so nothing that reads it is worked out anew
