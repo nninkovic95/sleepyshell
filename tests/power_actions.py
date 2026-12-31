@@ -58,6 +58,8 @@ COMMANDS = [
     ("close eDP-1", "", [LOCK]),
     ("close HEADLESS-1", "", [LOCK]),
     ("undock DP-2", "", ["systemctl --no-ask-password suspend"]),
+    # a monitor that drops for a moment is no unplugging
+    ("blink DP-2", "", []),
     # Log out: UWSM ends its own session; in any other one uwsm stop does nothing and says nothing
     ("menu 2", "", [UWSM, "uwsm stop"]),
     ("menu 2", "uwsm", [UWSM, "uwsm stop", SAID + "Log out did not work uwsm stop: no swap"]),

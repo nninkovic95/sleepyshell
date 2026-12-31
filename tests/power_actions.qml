@@ -5,8 +5,8 @@ import qs.sleepybar
 import qs.sleepybar.popups.session
 
 // The harness of tests/power_actions.py, which copies it as shell.qml into a throwaway shell folder. $POWERTEST is
-// "lid <action>", "menu <entry>", or "close <monitor>" and "undock <monitor>" for a lid that closes beside that monitor, which
-// is then unplugged: runs that once, with stand-ins for the programs, and ends. "battery": the charge
+// "lid <action>", "menu <entry>", or "close <monitor>", "undock <monitor>" and "blink <monitor>" for a lid that closes beside that
+// monitor, which then stays, is unplugged, or is gone for a moment: runs that once, with stand-ins for the programs, and ends. "battery": the charge
 // moves while the countdown to the critical action runs; PowerActions is a stand-in that prints. The runner holds the
 // only timeout.
 ShellRoot {
@@ -79,6 +79,12 @@ ShellRoot {
         t.next();
     }
 
+    Timer {
+        id: later
+        interval: 500
+        onTriggered: Qt.quit()
+    }
+
     Loader {
         id: low
         active: t.what[0] === "battery"
@@ -97,19 +103,29 @@ ShellRoot {
         }
     }
     Loader {
-        active: t.what[0] === "close" || t.what[0] === "undock"
+        active: ["close", "undock", "blink"].includes(t.what[0])
         sourceComponent: PowerPolicy {}
         // qmllint disable missing-property
         onLoaded: {
             t.reading({ percent: 80, status: "charging", ac: true });
             item.inhibitor = "active";
+            // and stays so: what the policy finds out about binds and the battery arrives during the hold off
+            item.inhibitorChanged.connect(() => {
+                if (item.inhibitor !== "active")
+                    item.inhibitor = "active";
+            });
+            item.holdOff = 100;
             item.monitors = ["eDP-1", t.what[1]];
             item.lid("closed");
-            if (t.what[0] === "undock") {
+            if (t.what[0] !== "close") {
                 t.reading({ percent: 80, ac: false });
                 item.monitors = ["eDP-1"];
             }
-            Qt.callLater(Qt.quit);
+            // gone for a moment only
+            if (t.what[0] === "blink")
+                item.monitors = ["eDP-1", t.what[1]];
+            // past the hold off
+            later.start();
         }
         // qmllint enable missing-property
     }
