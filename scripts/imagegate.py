@@ -56,6 +56,8 @@ MAX_MEMORY = 1024 * 1024 * 1024   # for the whole helper
 
 # one way to match the spaces: two in a row tried every split of them, and a 4 KB file took hours
 URL = re.compile(r"url\(\s*(?:[\"']\s*)?#([^\"')]*)", re.I)
+# Qt reads over a comment there and follows the reference, which URL would then not see
+SPLIT_URL = re.compile(r"url(?:\s|/\*.*?\*/)*(?:/\*|\([^()]*?/\*)", re.I | re.S)
 # what a reference costs beside the elements it draws again: each of these gets a picture of its own first
 EXTRA = {"filter": 2500, "mask": 200, "pattern": 200}
 # and a filter works through every pixel of that picture once for each of its steps; a blur is the slowest of them
@@ -71,7 +73,8 @@ TEXTS = ("text", "tspan", "textArea")
 # pixels of a picture inside the file that Qt goes through in the time of one, each time it draws it
 PIXELS = 1_500_000
 SHAPES = {"path", "line", "polyline", "polygon", "rect", "circle", "ellipse"}
-NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+# ASCII: Qt reads no other digits
+NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", re.ASCII)
 COMMAND = re.compile(r"([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)")
 # how often each measure of a box, a circle or an ellipse goes into the line around it, at most
 AROUND = {"width": 2, "height": 2, "r": 8, "rx": 4, "ry": 4}
@@ -89,13 +92,21 @@ INLINE = re.compile(r"data:image/(?:png|jpeg);base64,([A-Za-z0-9+/=\s]*)")
 
 
 def dash_size(value):
-    """How long one round of a dash pattern is: 0 for an unbroken line, None when the value names no pattern."""
+    """How much line one dash of a pattern takes, gap included: 0 for an unbroken line, None when the value names no pattern."""
     value = value.strip().lower()
     if value == "none":
         return 0
     parts = re.split(r"[ \t\r\n]*,[ \t\r\n]*|[ \t\r\n]+", value)
+    # Qt reads a very long or endless number differently than Python does
+    if any(len(p) > 32 or NUMBER.fullmatch(p) and not math.isfinite(float(p)) for p in parts):
+        raise ValueError("a dash pattern this cannot read")
     if all(NUMBER.fullmatch(p) and float(p) >= 0 for p in parts):
-        return sum(map(float, parts))
+        # an odd pattern is drawn twice over, and Qt keeps 32 entries of it
+        if len(parts) % 2 and len(parts) > 1:
+            parts = parts * 2
+        parts = parts[:32]
+        # Qt draws every entry: a long pattern holds many dashes in one round
+        return sum(map(float, parts)) / max(1, len(parts) / 2)
     # with a unit or a word in it Qt may stop reading halfway: the finest dash it could find
     sizes = [abs(float(n)) for n in NUMBER.findall(value)]
     return min((n for n in sizes if n), default=0) if sizes else None
@@ -413,6 +424,9 @@ class Work:
         at = self.open[-1]
         names = [v.strip() for k, v in plain if k == "id"]
         outer = at
+        # URL ends a name at these, and Qt does not: the reference would not be counted
+        if any(c in name for name in names for c in "\"')"):
+            raise ValueError("an id that a reference cannot be read with")
         if names or tag in ASIDE:
             self.parts.append([0, []])
             self.parts[at][1].append((len(self.parts) - 1, 1))
@@ -442,6 +456,8 @@ class Work:
                     self.area.refer(at, value[1:].strip(), plain)
             if "\\" in value and key == "style":
                 raise ValueError("an escape in a style can hide a reference")
+            if SPLIT_URL.search(value):
+                raise ValueError("a comment in a reference")
             times = points if "marker" in key or "marker" in value else 1
             for target in URL.findall(value):
                 self.parts[at][1].append((target.strip(), times))
@@ -471,6 +487,9 @@ class Work:
 
     def count_dashes(self, sheet):
         anywhere = min(filter(None, self.anywhere + style_dashes(sheet)), default=0)
+        # a marker's shapes are drawn with the dashes of the line that carries it
+        if any("marker" in kinds for kinds in self.kinds.values()):
+            anywhere = min(filter(None, [anywhere, *(s for _, _, s, _ in self.shapes)]), default=0)
         if anywhere and self.words:
             raise ValueError("letters that may be dashed")
         for part, tag, size, attrs in self.shapes:
@@ -496,7 +515,7 @@ class Work:
     def total(self):
         sheet = "".join(self.sheet)
         # a style sheet can hang a reference on any element: only colours may come from there
-        if "\\" in sheet or any(not self.kinds.get(t.strip(), set()) <= {"linearGradient", "radialGradient"}
+        if "\\" in sheet or SPLIT_URL.search(sheet) or any(not self.kinds.get(t.strip(), set()) <= {"linearGradient", "radialGradient"}
                                 for t in URL.findall(sheet)):
             raise ValueError("a style sheet that refers to more than a gradient")
         self.count_dashes(sheet)
@@ -669,7 +688,7 @@ def svg_is_safe(data):
     try:
         parser.Parse(data, True)
         return seen_root == ["svg"] and work.total() <= MAX_WORK
-    except (expat.ExpatError, ValueError, LookupError):
+    except (expat.ExpatError, ValueError, LookupError, ArithmeticError, RecursionError):
         return False
 
 
@@ -785,7 +804,7 @@ def main():
             signal.alarm(MAX_SECONDS)
             copy = copy_of(url, folder)
             signal.alarm(0)
-        except (OSError, ValueError, TypeError, AttributeError, MemoryError):
+        except (OSError, ValueError, TypeError, AttributeError, MemoryError, ArithmeticError, RecursionError):
             copy = ""
         finally:
             signal.alarm(0)

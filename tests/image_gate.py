@@ -124,6 +124,21 @@ def script(files, env):
         "dashes.svg": lines(DASHED.format("0.05")), "dashes-style.svg": lines('style="stroke:red;stroke-dasharray : 0.05px, 3px"'),
         "dashes-sheet.svg": lines("", "<style>path{stroke:red;stroke-dasharray:0.05}</style><g>"),
         "dashes-around.svg": lines("", f'<g {DASHED.format("0.05")}>'),
+        # a comment inside url() hid the reference, and a long pattern hid its many dashes
+        "comment-sheet.svg": svg('<style>rect{fill:url(/**/#p)}</style><pattern id="p"/><rect/>'),
+        "comment-style.svg": svg('<pattern id="p"/><rect style="fill:url( /*x*/ &quot;#p&quot;)"/>'),
+        "comment-before.svg": svg('<pattern id="p"/><rect fill="url/**/(#p)"/>'),
+        "dashes-long.svg": lines(DASHED.format("0.001 " * 199 + "49.801")),
+        # numbers too large to measure ended the helper, and the pictures after it were never answered
+        "huge.svg": svg('<path stroke="red" stroke-dasharray="2" d="M0 0L1.5e308 1.5e308"/>'),
+        # Qt keeps 32 entries of a pattern, and reads no endless number and no other digits
+        "dashes-past-32.svg": lines(DASHED.format("0.01 " * 32 + "1000000")),
+        "dashes-endless.svg": lines(DASHED.format("0.01 1e999")),
+        "dashes-digits.svg": lines(DASHED.format("0.01 \u0661\u0660\u0660\u0660")),
+        "quoted-id.svg": svg('<pattern id="a\'0"/><rect fill="url(#a\'0)"/>'),
+        # a marker is drawn with the dashes of the line that carries it
+        "dashes-marker.svg": svg('<marker id="m"><path d="M0 0' + "h80v80h-80v-80" * 1000 + '"/></marker>'
+                                 '<path stroke-dasharray="0.02" d="M0 0H1" marker-start="url(#m)"/>'),
         "dashes-comment.svg": lines('style="stroke-dasharray:/*;*/0.05"'),
         "dashes-used.svg": svg('<defs><path id="p" d="M0 0' + "L48 48L0 0" * 100 + f'"/></defs><use {DASHED.format("0.05")} href="#p"/>'),
         "dashes-mirrored.svg": svg(f'<path {DASHED.format("0.05")} d="M0 0Q48 48 0 0{"T0 0" * 200}"/>'),
@@ -204,6 +219,7 @@ def script(files, env):
                          + 'c1 1 2 2 3 3a5 5 0 0 1 5 5zM5 5h9v9H5V5"/><text>words</text>'),
         # a diagram with twice the letters of the largest among the 135,000 of the common themes and documents
         "diagram.svg": svg('<text>some words</text>' * 230 + f"<title>{'words ' * 1000}</title>"),
+        "sheet-comment.svg": svg('<style>/* a grid */.a{fill:url(#g)/* url(x) */}</style><linearGradient id="g"/><rect class="a"/>'),
         "sheet-dashes.svg": svg('<style>.a{stroke-dasharray:4 2;stroke:red}</style><rect class="a" width="40" height="40"/>'),
         # an icon with as many points as the largest ones of the usual themes, a drawing larger than the picture that needs
         # no buffer, groups with an opacity in and a bit out of the picture, a line with a filter far wider than it is
