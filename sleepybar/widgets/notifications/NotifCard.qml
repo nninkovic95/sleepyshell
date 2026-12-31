@@ -388,12 +388,14 @@ Item {
                 // what is muted, then how long
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: 4
+                    Layout.topMargin: 2
+                    Layout.bottomMargin: -3
                     visible: root.offerMute
-                    spacing: 4
+                    spacing: 2
 
                     Glyph {
                         cp: 0xF009B
+                        font.pixelSize: Theme.iconSize - 2 // qmllint disable unqualified
                         color: Theme.fgMuted // qmllint disable unqualified
                     }
 
@@ -405,7 +407,7 @@ Item {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.family: Theme.font // qmllint disable unqualified
-                        font.pixelSize: Theme.fontSize - 1 // qmllint disable unqualified
+                        font.pixelSize: Theme.fontSize - 2 // qmllint disable unqualified
                         color: Theme.fgMuted // qmllint disable unqualified
                     }
                 }
@@ -413,7 +415,8 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     visible: root.offerMute
-                    spacing: 6
+                    // tight: the three choices share one row, also on the narrower card of the bell's list
+                    spacing: 3
 
                     Repeater {
                         model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
@@ -428,7 +431,10 @@ Item {
                             glyph: modelData.glyph
                             glyphFirst: true
                             glued: false
-                            hpad: 10
+                            hpad: 5
+                            implicitHeight: Theme.fontSize + 8 // qmllint disable unqualified
+                            textSize: Theme.fontSize - 2 // qmllint disable unqualified
+                            glyphSize: Theme.iconSize - 2 // qmllint disable unqualified
                             bg: Theme.tileBg // qmllint disable unqualified
                             onClicked: Notifs.mute(root.notif, modelData.minutes) // qmllint disable unqualified
                         }
