@@ -1575,6 +1575,18 @@ def lua_unclear(text):
     return "" if lua_closed(text) else "a string or comment is not closed"
 
 
+NOT_UTF8 = "The new text is not UTF-8; nothing was written."
+
+
+def writable(text):
+    """False for text with half a surrogate pair, which JSON from stdin can hold and no file can."""
+    try:
+        str(text).encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def read_user_text(real):
     """The text of a file that is going to be changed, its line ends as they are."""
     return real.read_bytes().decode("utf-8")
@@ -2657,7 +2669,10 @@ def main():
     args = ap.parse_args()
     if args.cmd == "write-monitors":
         asked = json.load(sys.stdin)
-        result, code = write_monitors(args.path, asked["old"], asked["new"])
+        if writable(asked["new"]):
+            result, code = write_monitors(args.path, asked["old"], asked["new"])
+        else:
+            result, code = {"ok": False, "path": args.path, "backup": "", "message": NOT_UTF8}, 1
         json.dump(result, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")
         return code
@@ -2669,7 +2684,7 @@ def main():
         try:
             text = sys.stdin.buffer.read().decode("utf-8")
         except UnicodeDecodeError:
-            json.dump({"ok": False, "changed": False, "path": args.path, "message": "The new text is not UTF-8; nothing was written."}, sys.stdout)
+            json.dump({"ok": False, "changed": False, "path": args.path, "message": NOT_UTF8}, sys.stdout)
             sys.stdout.write("\n")
             return 1
     if args.cmd == "write-binds":
@@ -2679,7 +2694,10 @@ def main():
         return code
     if args.cmd == "edit-binds":
         edit = json.load(sys.stdin)
-        result, code = edit_binds(args.path, args.confirmed, edit["remove"], edit["add"])
+        if all(writable(line) for line in edit["add"]):
+            result, code = edit_binds(args.path, args.confirmed, edit["remove"], edit["add"])
+        else:
+            result, code = {"ok": False, "changed": False, "path": args.path, "message": NOT_UTF8}, 1
         json.dump(result, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")
         return code
