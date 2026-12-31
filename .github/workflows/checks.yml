@@ -15,7 +15,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    # each changed test runs 40 times, so a pull request with many of them needs long
+    # into dev each changed test runs 40 times, so a pull request with many of them needs long
     timeout-minutes: 60
     permissions:
       contents: read
@@ -56,9 +56,11 @@ jobs:
           useradd --system ci
           install -d -o ci -g ci -m 700 /var/lib/ci
           HOME=/var/lib/ci SOCKET_TEST_DIR=/var/lib/ci setpriv --reuid=ci --regid=ci --clear-groups tests/run.sh
-      # a test that depends on timing passes most of the time, so one green run says little about a new one
+      # a test that depends on timing passes most of the time, so one green run says little about a new one.
+      # Not into main: a release holds every test changed since the last one, more than fit in the time limit,
+      # and each was repeated on its way into dev
       - name: Changed tests, 40 times each
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.base_ref != 'main' }}
         run: |
           # -z: without it git writes a name such as größe.py in another way; a file, so a failure of git is seen
           git diff -z --name-only --diff-filter=d HEAD^1 HEAD -- tests >"$RUNNER_TEMP/changed"
