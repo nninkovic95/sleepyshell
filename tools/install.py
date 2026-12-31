@@ -29,6 +29,7 @@ Python standard library only.
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tomllib
@@ -163,7 +164,9 @@ def plan(theming, screenshots=False):
         return [e for e, words in commands if words and os.path.basename(words[0]) in names]
     def is_shell(words):
         return bool(words) and os.path.basename(words[0]) in ("qs", "quickshell") and words[1:] == ["-c", "sleepyshell"]
-    shell_started = [e for e, words in commands if is_shell(words)]
+    # also in a line that chooses how to start it, as the module's own does (autostart): each command of the line counts
+    shell_started = [e for e, _ in commands
+                     if any(is_shell(without_launcher(part.split())) for part in re.split(r"&&|\|\||[;&]", e.get("command", "")))]
     conflicts = []
     for e, words in commands:
         if not words:
