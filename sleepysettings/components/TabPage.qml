@@ -160,6 +160,7 @@ ColumnLayout {
         onTriggered: {
             console.warn(page.key + ": no word from the bar yet that the settings were saved");
             page.running = false;
+            page.waiting.late = true;
             page.runError = page.waiting.lateText;
         }
     }

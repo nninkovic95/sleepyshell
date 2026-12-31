@@ -94,6 +94,8 @@ TabPage {
         tab.launch(["--preset", spec]);
     }
 
+    // Apply's icons and colour scheme, and the look for the wallpaper, are work too: a hidden window must not quit then
+    busy: tab.running || tab.appRunning || tab.applyAfterQuery
     property var nextRun: null
     function launch(args) {
         tab.runError = Settings.brokenNote("The theme wasn't changed"); // qmllint disable missing-property
@@ -145,7 +147,8 @@ TabPage {
 
     function startTheme() {
         if (!tab.themeAfterApp) {
-            tab.running = false; // qmllint disable missing-property
+            // a run that was asked for earlier may still be at work
+            tab.running = runner.running || tab.nextRun !== null; // qmllint disable missing-property
             return;
         }
         tab.themeAfterApp = false;
@@ -178,7 +181,8 @@ TabPage {
             Qt.callLater(tab.launch, args);
         }
         onExited: (code, status) => {
-            tab.running = tab.nextRun !== null; // qmllint disable missing-property
+            // also while an Apply still waits for the bar to save: its run comes after that
+            tab.running = tab.nextRun !== null || tab.waiting !== null && !tab.waiting.late; // qmllint disable missing-property
             // a killed run has a signal number for a code, none of the script's own
             tab.runError = code === 0 && status === 0 ? "" : ThemeFailure.text(status === 0 ? code : 1); // qmllint disable missing-property
             query.running = true;

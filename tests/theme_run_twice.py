@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A theme run asked for while one is at work runs after it: Apply from the leave question, or a second click, would
-otherwise save the theme and never make its colours.
+otherwise save the theme and never make its colours. And the tab stays busy while an Apply waits for the bar.
 
 Runs tests/theme_run_twice.qml headless in a throwaway copy of the shell, with a stand-in for scripts/theme.py. Needs qs.
 
@@ -33,7 +33,7 @@ def main():
         log = shell.dir / "runs"
         out = shell.run(env={"TWICE": str(log)}, timeout=30, late="TWICETEST timed out")
         runs = log.read_text().split() if log.exists() else []
-        passed = "TWICETEST done" in out and runs == ["first", "second"] and not script_errors(out)
+        passed = "TWICETEST done, waiting true" in out and runs == ["first", "second", "third"] and not script_errors(out)
         print("theme_run_twice: ok" if passed else f"theme_run_twice: FAIL runs {runs}\n" + out)
         return 0 if passed else 1
 
