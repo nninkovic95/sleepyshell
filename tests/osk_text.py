@@ -15,11 +15,14 @@ from _headless import Shell, script_errors
 
 # one line for each run: the arguments, then what came in
 FAKE = '#!/bin/sh\ncase " $* " in *" - "*) typed=$(cat) ;; *) typed= ;; esac\nprintf "%s|%s|\\n" "$*" "$typed" >>"$SEEN"\n'
+# in place of the sandbox, which hides the stand-ins: it runs what comes after "--"
+BWRAP = '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n'
 WANTED = ["-|p|", "-|é|", "-|-|", "-| |", "-M ctrl - -m ctrl|c|", "-k Return||", "-P Menu||", "-p Menu||", "-|z|"]
 
 if __name__ == "__main__":
     with Shell("osk_text.qml", "sleepybar") as shell:
         shell.stand_in("wtype", FAKE)
+        shell.stand_in("bwrap", BWRAP)
         out = shell.run(env={"SEEN": str(shell.dir / "seen")}, late="OSKTEST timed out")
         seen = (shell.dir / "seen").read_text().splitlines() if (shell.dir / "seen").exists() else []
     good = seen == WANTED and "OSKTEST DONE" in out and not script_errors(out)

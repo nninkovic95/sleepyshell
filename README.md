@@ -335,7 +335,7 @@ everything else works.
 | walker with its elephant service (optional) | The clipboard button (walker's clipboard mode; hidden without walker) |
 | khal (optional) | The calendar popup and the Calendar tool (hidden without it) |
 | pwvucontrol, hyprpicker (optional) | The Audio mixer tool, and the Colour picker tool once switched on |
-| wtype (optional) | The on-screen keyboard (the Keyboard tool, once switched on) |
+| wtype, bubblewrap (`bwrap`) (optional) | The on-screen keyboard (the Keyboard tool, once switched on): it types through wtype, in a sandbox, and does not open without both |
 | A terminal, file manager, editor and browser (optional) | Your own choice, set in the Apps tab (the installer offers kitty, the tab's default terminal); the file manager (a terminal one such as Yazi works) opens Show in folder for screenshots. A missing one is reported, never assumed |
 
 ## Install

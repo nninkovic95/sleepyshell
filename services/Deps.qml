@@ -21,7 +21,7 @@ Singleton {
     // copy: wl-copy; the calendar: khal, optional; the urgent notification sound: pw-play; the rest are tools of the system). `want()` adds the ones found out while running.
     readonly property var builtin: [
         "matugen", "magick", "awww", "swww", "nmcli", "paru", "yay", "pacman", "fakeroot", "lspci", "hypridle", "python3",
-        "notify-send", "gdbus", "flock", "loginctl", "systemctl", "wpctl", "hyprctl", "busctl", "systemd-inhibit", "wl-copy", "khal", "xdg-mime", "pw-play", "wtype"
+        "notify-send", "gdbus", "flock", "loginctl", "systemctl", "wpctl", "hyprctl", "busctl", "systemd-inhibit", "wl-copy", "khal", "xdg-mime", "pw-play", "wtype", "bwrap"
     ]
     // Programs the shell only LAUNCHES (the launcher, the audio mixer, the Bluetooth manager, the colour picker, the terminal, the file manager and the editor
     // through the desktop's opener): they are the user's own apps, not dependencies. Probed so a tool can grey out, but the message is
@@ -61,7 +61,8 @@ Singleton {
             "nmcli": "networkmanager",
             "gdbus": "glib2",
             "wpctl": "wireplumber",
-            "pw-play": "pipewire-audio"
+            "pw-play": "pipewire-audio",
+            "bwrap": "bubblewrap"
         })
     // Is the package in this machine's own repositories? Decided offline by pacman's sync database (`pacman -Si <pkg>`, read only, no
     // network), asked once per package and kept for the session; true until the answer is in. Not found there means the AUR for this user

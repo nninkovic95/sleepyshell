@@ -547,7 +547,7 @@ Singleton {
     // scripts/theme.py (python3, magick, matugen, awww).
     readonly property var toolRequires: ({
             keybinds: [],   // its own Quickshell instance (sleepykeys.qml), like settings
-            keyboard: ["wtype"],   // the on-screen keyboard types through it (services/Osk.qml)
+            keyboard: ["wtype", "bwrap"],   // the on-screen keyboard types through wtype, in a sandbox (services/Osk.qml)
             shuffle: ["python3", "magick", "matugen", "awww"],
             wallpaper: ["python3", "magick", "matugen", "awww"],
             picker: ["hyprpicker"],

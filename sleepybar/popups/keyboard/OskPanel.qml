@@ -97,6 +97,11 @@ PanelWindow {
     Component.onDestruction: Popouts.unregister(name, root)
     // a closed keyboard comes back with no modifier and no Caps on
     onOpenChanged: {
+        // also asked here: a keybind opens it past the greyed-out tool
+        if (open && !Osk.usable()) {
+            open = false;
+            return;
+        }
         Osk.shown = open;
         mods = [];
         caps = false;

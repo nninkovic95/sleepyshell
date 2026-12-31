@@ -6,6 +6,8 @@ import Quickshell.Io
 // wtype, over the compositor's virtual keyboard: the panel never takes keyboard focus, so the window typed into keeps
 // it. One wtype call per press, queued so fast presses arrive in order. The arguments are an array, never a shell line.
 // A typed character is never one of them: every user of the machine can read the arguments of a running program.
+// wtype runs in a sandbox (bwrap) that has the Wayland socket and the programs in /usr, but no home folder, network or
+// session bus. Without bwrap nothing is typed: there is no way around the sandbox.
 Singleton {
     id: root
 
@@ -14,6 +16,36 @@ Singleton {
     readonly property bool busy: proc.running || root.queue.length > 0
     // the keyboard is open or closed for the whole desktop; the focused monitor's panel shows it
     property bool shown: false
+    onShownChanged: told = false
+    // a failure is told once for each opening, not for each key
+    property bool told: false
+
+    // WAYLAND_DISPLAY is a name in the runtime folder, or a whole path
+    readonly property string display: Quickshell.env("WAYLAND_DISPLAY") || "wayland-0"
+    readonly property string socket: display.startsWith("/") ? display : Quickshell.env("XDG_RUNTIME_DIR") + "/" + display
+    // /tmp is an empty folder in memory: wtype writes its keymap there. UTF-8, or wtype cannot read é from its input
+    readonly property var sandbox: ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+        "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+        "--tmpfs", "/tmp", "--ro-bind", socket, "/run/wayland-0",
+        "--setenv", "PATH", "/usr/local/bin:/usr/bin", "--setenv", "LC_ALL", "C.UTF-8",
+        "--setenv", "XDG_RUNTIME_DIR", "/run", "--setenv", "WAYLAND_DISPLAY", "wayland-0", "--"]
+
+    // may the keyboard open? Says which program is missing when it may not
+    function usable() {
+        const why = Deps.needs(Settings.toolRequires.keyboard);
+        if (why !== "")
+            root.tell("The on-screen keyboard cannot open", why);
+        return why === "";
+    }
+    function failed(why) {
+        if (root.told)
+            return;
+        root.told = true;
+        root.tell("The on-screen keyboard could not type", why);
+    }
+    function tell(title, body) {
+        Quickshell.execDetached(["notify-send", "-a", "Sleepy Shell", title, body]);
+    }
 
     // text: one printable character typed as is; key: an XKB key name (Return, BackSpace, Left, …).
     // mods: held for this one press, from ctrl, alt, logo, shift.
@@ -50,8 +82,9 @@ Singleton {
         if (root.queue.length === 0)
             return;
         const press = root.queue[0];
-        proc.command = press.command;
+        proc.command = root.sandbox.concat(press.command);
         proc.typed = press.typed;
+        proc.begun = false;
         proc.stdinEnabled = true;
         proc.running = true;
         root.queue = root.queue.slice(1);
@@ -60,13 +93,24 @@ Singleton {
     Process {
         id: proc
         property string typed: ""
+        property bool begun: false
         // closed after the character: wtype types once its input has ended
         onStarted: {
+            begun = true;
             write(typed);
             stdinEnabled = false;
         }
+        onExited: code => {
+            if (code !== 0)
+                root.failed("wtype or its sandbox (bwrap) ended with an error.");
+        }
         // on running, not exited: a wtype that fails to start may send no exit, and the queue must still move on
-        onRunningChanged: if (!running)
-            root.next()
+        onRunningChanged: {
+            if (running)
+                return;
+            if (!begun)
+                root.failed("The sandbox (bwrap) did not start.");
+            root.next();
+        }
     }
 }

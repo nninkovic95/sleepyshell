@@ -283,6 +283,9 @@ the installer's helpers need it.
 
 - Same-user processes are trusted: they can call the IPC, connect to the settings socket, and read or write the
   shell's files. The shell is not a sandbox boundary.
+- The on-screen keyboard starts wtype in a sandbox (`bwrap`) without the home folder, the network and the session bus, and
+  does not open when `bwrap` is missing. The sandbox has the Wayland socket, so what runs in it can still type into every
+  window and use what else Hyprland offers its clients. The keyboard's panel is part of the shell and is not in the sandbox.
 - An IPC `toggle` with a name that is not a popup changes nothing; the bar logs one line naming the popups it knows.
 - The shell relies on trusted companions: Hyprland, matugen, ImageMagick, awww or swww, and the user's own
   launcher, terminal, file manager, editor and mixer. Their security is out of scope.
