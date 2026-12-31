@@ -18,8 +18,8 @@ import qs.services
 // Opening the bell's list sends the normal toasts into it (listOpen); one updated by its app (replaces_id) pops up again.
 // Repeats (NotifGroups.js) show as one with a count. All of them stay tracked; the card shows and acts on the newest,
 // and dismissing it dismisses them all. One with buttons is never grouped.
-// A card with repeats offers to mute its program for muteMinutes: no toast, still listed. Urgent ones are never
-// muted. A program is known by the names it sends (desktop entry and app name), which any program on the session
+// A card with repeats offers to mute its program for one of muteChoices: no toast, still listed. Urgent ones are
+// never muted. A program is known by the names it sends (desktop entry and app name), which any program on the session
 // bus can copy: muting a copy mutes the original too, and the dropdown names what is muted. Not saved: a restart
 // or reload of the bar ends every mute.
 Singleton {
@@ -144,7 +144,8 @@ Singleton {
         return root.membersOf(n).length;
     }
     // ---- mute ----
-    readonly property int muteMinutes: 10
+    // what a card offers, in minutes; 0: until the bar restarts
+    readonly property var muteChoices: [{ minutes: 10, text: "10 min" }, { minutes: 60, text: "1 hour" }, { minutes: 0, text: "until restart" }]
     // a test sets its own
     property var clock: () => Date.now()
     property var mutes: ({})
@@ -167,11 +168,11 @@ Singleton {
         return root.programOf(n) !== "" && !root.isUrgent(n) && !root.isMuted(n);
     }
     // its toasts go at once; urgent ones stay
-    function mute(n) {
+    function mute(n, minutes) {
         if (!canMute(n))
             return;
         const program = programOf(n);
-        mutes = NotifGroups.withMute(mutes, program, programName(n), clock() + muteMinutes * 60000);
+        mutes = NotifGroups.withMute(mutes, program, programName(n), minutes > 0 ? clock() + minutes * 60000 : Infinity);
         for (const p of popups.filter(p => !isUrgent(p) && programOf(p) === program))
             unpop(p);
     }

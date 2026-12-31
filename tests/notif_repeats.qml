@@ -202,13 +202,13 @@ ShellRoot {
         yield send("KeePassXC", "Access", "a program asks for a password", { entry: "org.keepassxc.KeePassXC" });
         card.notif = Notifs.groupedList[0];
         card.active = true;
-        check(find(card.item, "mute")?.text === "Mute KeePassXC for 10 min", "no mute on a password manager's first one");
+        check(find(card.item, "mute10")?.text === "Mute KeePassXC for 10 min", "no mute on a password manager's first one");
         card.active = false;
         Notifs.clearAll();
         yield send("KeePassXC", "Locked", "urgent", { critical: true });
         card.notif = Notifs.groupedList[0];
         card.active = true;
-        check(find(card.item, "mute") === null, "an urgent one of a password manager offers a mute");
+        check(find(card.item, "mute10") === null, "an urgent one of a password manager offers a mute");
         card.active = false;
 
         // ---- mute, on a clock of the test's own ----
@@ -218,11 +218,11 @@ ShellRoot {
         yield send("Spam", "Ping", "again");
         card.notif = Notifs.groupedList[0];
         card.active = true;
-        check(find(card.item, "mute") === null, "one Notification alone offers a mute");
+        check(find(card.item, "mute10") === null, "one Notification alone offers a mute");
         yield send("Spam", "Ping", "again");
         card.notif = Notifs.groupedList[0];
-        check(find(card.item, "mute")?.text === "Mute Spam for 10 min", "no mute button on repeats");
-        find(card.item, "mute").clicked(null);
+        check(find(card.item, "mute10")?.text === "Mute Spam for 10 min", "no mute button on repeats");
+        find(card.item, "mute10").clicked(null);
         card.active = false;
         check(Notifs.mutedList.length === 1 && Notifs.mutedList[0].until === now + 600000, "not muted for 10 min");
         check(Notifs.popups.length === 0, "the muted program's toast stayed");
@@ -246,8 +246,27 @@ ShellRoot {
         Notifs.pruneMutes();
         check(Notifs.mutedList.length === 0, "an ended mute is still listed");
 
+        // the longer choices
+        yield send("Spam", "Again", "twice");
+        yield send("Spam", "Again", "twice");
+        card.notif = Notifs.groupedList[0];
+        card.active = true;
+        check(find(card.item, "mute60")?.text === "1 hour", "no 1 hour button");
+        find(card.item, "mute60").clicked(null);
+        card.active = false;
+        check(Notifs.mutedList[0]?.until === now + 3600000, "not muted for 1 hour");
+        Notifs.unmute(Notifs.mutedList[0].program);
+        card.active = true;
+        check(find(card.item, "mute0")?.text === "until restart", "no until restart button");
+        find(card.item, "mute0").clicked(null);
+        card.active = false;
+        now += 365 * 86400000;
+        Notifs.pruneMutes();
+        check(Notifs.mutedList.length === 1 && Notifs.isMuted(Notifs.list[0]), "until restart ended");
+        Notifs.unmute(Notifs.mutedList[0].program);
+
         // ended early by hand
-        Notifs.mute(Notifs.list[0]);
+        Notifs.mute(Notifs.list[0], 10);
         Notifs.unmute(Notifs.mutedList[0].program);
         yield send("Spam", "Back", "unmuted");
         check(Notifs.popups.some(p => p.summary === "Back"), "unmute did not end the mute");

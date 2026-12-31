@@ -385,19 +385,22 @@ Item {
                     }
 
                     Repeater {
-                        model: root.offerMute ? 1 : 0
+                        model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
 
                         BarButton {
-                            objectName: "mute"
+                            required property var modelData
+                            required property int index
+                            objectName: "mute" + modelData.minutes
                             onHoveredChanged: root.buttonHovers += hovered ? 1 : -1 // qmllint disable unqualified
                             Component.onDestruction: if (hovered) // qmllint disable unqualified
                                 root.buttonHovers -= 1
-                            text: "Mute " + Notifs.programName(root.notif) + " for " + Notifs.muteMinutes + " min" // qmllint disable unqualified
-                            glyph: 0xF009B
+                            // the first one says what is muted and for whom; the others only how long
+                            text: index === 0 ? "Mute " + Notifs.programName(root.notif) + " for " + modelData.text : modelData.text // qmllint disable unqualified
+                            glyph: index === 0 ? 0xF009B : 0
                             glued: false
                             hpad: 10
                             bg: Theme.tileBg // qmllint disable unqualified
-                            onClicked: Notifs.mute(root.notif) // qmllint disable unqualified
+                            onClicked: Notifs.mute(root.notif, modelData.minutes) // qmllint disable unqualified
                         }
                     }
                 }
