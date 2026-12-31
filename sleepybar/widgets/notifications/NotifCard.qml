@@ -413,7 +413,8 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     visible: root.offerMute
-                    spacing: 6
+                    // tight: the three choices share one row, also on the narrower card of the bell's list
+                    spacing: 4
 
                     Repeater {
                         model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
@@ -428,7 +429,7 @@ Item {
                             glyph: modelData.glyph
                             glyphFirst: true
                             glued: false
-                            hpad: 10
+                            hpad: 6
                             bg: Theme.tileBg // qmllint disable unqualified
                             onClicked: Notifs.mute(root.notif, modelData.minutes) // qmllint disable unqualified
                         }
