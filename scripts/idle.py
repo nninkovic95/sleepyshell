@@ -598,6 +598,11 @@ def main(argv):
                            f"before sleep. See: systemctl --user status {UNIT}", "critical")
                     return EXIT_RESTART
                 write_note(lock, b"")
+                # one that systemd does not run was not restarted, and reads its file only when it starts: it keeps
+                # the old timers and the old lock command
+                if not same and "--background" not in argv and running() and active_state() != "active":
+                    notify("Idle timers not switched", "The running hypridle was not started by systemd, so it still uses "
+                           "the old file. Log out and in again, or stop it and start it again.")
             except (subprocess.TimeoutExpired, NoAnswer):
                 print(f"wrote {target}, but systemd gave no answer: restart {UNIT} yourself" + (f"; the old file is {saved}" if saved else ""))
                 if due:
