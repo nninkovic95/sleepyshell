@@ -131,6 +131,11 @@ def script(files, env):
         "dashes-long.svg": lines(DASHED.format("0.001 " * 199 + "49.801")),
         # numbers too large to measure ended the helper, and the pictures after it were never answered
         "huge.svg": svg('<path stroke="red" stroke-dasharray="2" d="M0 0L1.5e308 1.5e308"/>'),
+        # Qt keeps 32 entries of a pattern, and reads no endless number and no other digits
+        "dashes-past-32.svg": lines(DASHED.format("0.01 " * 32 + "1000000")),
+        "dashes-endless.svg": lines(DASHED.format("0.01 1e999")),
+        "dashes-digits.svg": lines(DASHED.format("0.01 \u0661\u0660\u0660\u0660")),
+        "quoted-id.svg": svg('<pattern id="a\'0"/><rect fill="url(#a\'0)"/>'),
         "dashes-comment.svg": lines('style="stroke-dasharray:/*;*/0.05"'),
         "dashes-used.svg": svg('<defs><path id="p" d="M0 0' + "L48 48L0 0" * 100 + f'"/></defs><use {DASHED.format("0.05")} href="#p"/>'),
         "dashes-mirrored.svg": svg(f'<path {DASHED.format("0.05")} d="M0 0Q48 48 0 0{"T0 0" * 200}"/>'),

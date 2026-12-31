@@ -73,7 +73,8 @@ TEXTS = ("text", "tspan", "textArea")
 # pixels of a picture inside the file that Qt goes through in the time of one, each time it draws it
 PIXELS = 1_500_000
 SHAPES = {"path", "line", "polyline", "polygon", "rect", "circle", "ellipse"}
-NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+# ASCII: Qt reads no other digits
+NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", re.ASCII)
 COMMAND = re.compile(r"([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)")
 # how often each measure of a box, a circle or an ellipse goes into the line around it, at most
 AROUND = {"width": 2, "height": 2, "r": 8, "rx": 4, "ry": 4}
@@ -96,7 +97,14 @@ def dash_size(value):
     if value == "none":
         return 0
     parts = re.split(r"[ \t\r\n]*,[ \t\r\n]*|[ \t\r\n]+", value)
+    # Qt reads a very long or endless number differently than Python does
+    if any(len(p) > 32 or NUMBER.fullmatch(p) and not math.isfinite(float(p)) for p in parts):
+        raise ValueError("a dash pattern this cannot read")
     if all(NUMBER.fullmatch(p) and float(p) >= 0 for p in parts):
+        # an odd pattern is drawn twice over, and Qt keeps 32 entries of it
+        if len(parts) % 2 and len(parts) > 1:
+            parts = parts * 2
+        parts = parts[:32]
         # Qt draws every entry: a long pattern holds many dashes in one round
         return sum(map(float, parts)) / max(1, len(parts) / 2)
     # with a unit or a word in it Qt may stop reading halfway: the finest dash it could find
@@ -416,6 +424,9 @@ class Work:
         at = self.open[-1]
         names = [v.strip() for k, v in plain if k == "id"]
         outer = at
+        # URL ends a name at these, and Qt does not: the reference would not be counted
+        if any(c in name for name in names for c in "\"')"):
+            raise ValueError("an id that a reference cannot be read with")
         if names or tag in ASIDE:
             self.parts.append([0, []])
             self.parts[at][1].append((len(self.parts) - 1, 1))
