@@ -214,6 +214,22 @@ ShellRoot {
                 });
             });
         });
+        // the window is closed (Apply in the leave dialog) before the question is there: it comes back with it. Never both
+        // closed and at rest before that, or the process of the window ends and the question is never seen
+        t.steps.push(() => {
+            t.plan(false, "first line\nsecond line", 0);
+            t.apply();
+            win.open = false;
+            let ended = false;
+            const watch = () => ended = ended || !win.visible && !win.current.busy;
+            win.current.busyChanged.connect(watch);
+            t.asked(() => {
+                win.current.busyChanged.disconnect(watch);
+                t.check(win.open && win.visible && !ended, "a closed window comes back with the question");
+                t.cancel();
+                t.next();
+            });
+        });
         // the file changed after the question
         t.steps.push(() => {
             const why = "Nothing was written: the file to write changed after you confirmed. Apply again.";
