@@ -35,6 +35,10 @@ def command_patterns(gap):
 LINE_COMMANDS, WHOLE_COMMANDS = command_patterns(r"[^#\n]"), command_patterns(r"[^\n]")
 # a command longer than this is not one that a person can review, and joining without an end takes minutes
 JOINED = 50
+# and a text longer than this takes the patterns seconds
+TOO_LONG = 10_000
+# a local action builds its image from a file in its own folder
+LOCAL_IMAGE = re.compile(r"image[\"']?\s*:\s*[\"']?(?:\./)?(?:[\w-]+/)*Dockerfile[\"']?\s*(?:$|[#,}])")
 # where a key of a workflow can start: at the line's start, or inside {braces} on one line; not in a comment
 KEY = r"^(?!\s*#)(?:\s*(?:-\s*)?|.*[{,]\s*)[\"']?"
 WORKFLOW = {
@@ -42,7 +46,7 @@ WORKFLOW = {
     "an action that is not pinned to a commit": re.compile(KEY + r"uses[\"']?\s*:\s*(?![\"']?\./)"
                                                            r"(?![\"']?[^\s\"',{}]+@[0-9a-f]{40}(?:[\s\"',}]|$))(?:\S|$)"),
     "an image that is not pinned to a digest": re.compile(KEY + r"(?:image[\"']?\s*:|container[\"']?\s*:(?!\s*(?:[{#]|$)))\s*"
-                                                          r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?![\"']?(?:\./)?(?:[\w-]+/)*Dockerfile\b)(?:\S|$)"),
+                                                          r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?:\S|$)"),
     "a workflow with the rights of the repository": re.compile(r"\bpull_request_target\b|\bworkflow_run\b"),
     # the value may stand on a line of its own
     "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*[\"']?write\b|"
@@ -115,7 +119,7 @@ def whole(lines):
         if not numbers and comment(line):
             continue
         line = line.rstrip()
-        cut = re.sub(r"(\|&?)\s+#.*$", r"\1", line)
+        cut = re.sub(r"(\|&?)\s*#.*$", r"\1", line)
         numbers.append(number)
         if cut.endswith("\\"):
             text += cut[:-1]      # the shell joins with nothing: a word can be split
@@ -134,14 +138,15 @@ def whole(lines):
 
 def commands(path, lines, added_numbers, binary=False):
     """What COMMANDS finds in the lines of a file that HEAD adds to, also when it adds only the end of a command."""
-    found = []
+    found, seen = [], set()
 
     def look(patterns, number, text):
         for why, p in patterns.items():
             m = p.search(text)
             # the random bytes of a picture can spell a short command; a script is text where it matters
-            if m and not (binary and not ("\ufffd" not in m[0] and m[0].replace("\t", " ").isprintable())):
-                if (path, number, why) not in found:
+            if m and not (binary and "network" in why and not ("\ufffd" not in m[0] and m[0].replace("\t", " ").isprintable())):
+                if (number, why) not in seen:
+                    seen.add((number, why))
                     found.append((path, number, why))
 
     for number, line in lines:
@@ -152,7 +157,10 @@ def commands(path, lines, added_numbers, binary=False):
         if new:
             if len(numbers) >= JOINED:
                 found.append((path, new[0], "a command over too many lines"))
-            look(WHOLE_COMMANDS, new[0], text)
+            if len(text) <= TOO_LONG:
+                look(WHOLE_COMMANDS, new[0], text)
+            elif not binary:
+                found.append((path, new[0], "a command too long to review"))
     return found
 
 
@@ -213,7 +221,8 @@ def scan(base, head):
             if workflow:
                 # "write" is an ordinary value of an action's own settings
                 findings += [(path, number, why) for why, p in WORKFLOW.items()
-                             if p.search(line) and (path.startswith(".github/") or "write rights" not in why)]
+                             if p.search(line) and (path.startswith(".github/") or "write rights" not in why
+                                                  and not ("image" in why and LOCAL_IMAGE.search(line)))]
     return findings, notes
 
 
