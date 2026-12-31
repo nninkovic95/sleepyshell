@@ -45,8 +45,10 @@ Singleton {
     // "Set up" on a file Hyprland does not load: the window asks first (a dialog with the line), then calls setUp(id)
     signal setupRequested(var problem)
 
-    // what idle.py --find says: { active, how, launches, conflict, auto, path, exists, owned }, null until it answered
+    // what idle.py --find says: { active, how, launches, conflict, auto, path, exists, owned, old }, null until it answered
     property var idleFound: null
+    // the shell's own hypridle.conf still has the lock command of an older version
+    readonly property bool idleOld: root.idleFound?.old === true
     property string idleFoundText: ""
     readonly property bool idleAuto: Settings.hypridleAuto
     // the file the Idle tab writes: the chosen one, else the one hypridle reads ("" while not known yet)
@@ -58,13 +60,25 @@ Singleton {
     }
 
     function findIdle() {
-        if (Deps.has("python3") && !idleFinder.running)
+        if (!Deps.has("python3"))
+            return;
+        // the one at work may have looked before the change that this call is about
+        if (idleFinder.running)
+            root.findAgain = true;
+        else
             idleFinder.running = true;
     }
+    property bool findAgain: false
 
     Process {
         id: idleFinder
         command: ["python3", "-I", Quickshell.shellPath("scripts/idle.py"), "--find"]
+        onRunningChanged: {
+            if (idleFinder.running || !root.findAgain)
+                return;
+            root.findAgain = false;
+            Qt.callLater(root.findIdle);
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 // the same answer again keeps the old object, so nothing that reads it is worked out anew

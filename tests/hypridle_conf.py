@@ -20,7 +20,7 @@ test = os.environ["TEST"]
 if "--find" in sys.argv:
     there = os.path.exists(conf)
     print(json.dumps({"active": conf, "how": "default", "launches": [], "conflict": False, "auto": True, "path": conf,
-                      "target": conf + ".real", "exists": there, "owned": there}))
+                      "target": conf + ".real", "exists": there, "owned": there, "old": os.path.exists(test + "/old")}))
     sys.exit(0)
 with open(test + "/plan") as f:
     plan = json.load(f)
@@ -33,6 +33,8 @@ elif "--print" in sys.argv:
         sys.exit(plan["exit"])
     print(plan["print"])
 else:
+    if plan["exit"] == 0 and os.path.exists(test + "/old"):
+        os.remove(test + "/old")
     sys.exit(plan["exit"])
 """
 

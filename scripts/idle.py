@@ -16,7 +16,7 @@
   idle.py --find      print, as JSON, the file hypridle reads ("active"), how that was found ("how": running,
                       hyprland, service or default), every launch found ("launches"), whether they disagree
                       ("conflict"), whether the setting follows hypridle ("auto"), and the file a run would write
-                      ("path") with "exists" and "owned"
+                      ("path") with "exists", "owned" and "old" (its lock command is of an older version)
   idle.py --print     print the config instead
   idle.py --path      print the file a run would write
   --expect PATH       with a writing run: write nothing (exit 6) unless the file it would write is PATH, the one
@@ -432,10 +432,15 @@ def lock_line(text):
     return next((x for x in text.splitlines() if x.lstrip().startswith("lock_cmd")), "")
 
 
+def is_old(conf, text):
+    """Is this the shell's own file, with the lock command of an older version? `text` is what a run would write."""
+    return state(conf) == "own" and lock_line(conf.read_text(errors="replace")) != lock_line(text)
+
+
 def remind(conf, text):
     """Say that the shell's own file has the lock command of an older version. Where no battery makes the bar rewrite
     the file, it keeps the old command until the next Apply, without the fixes made since."""
-    if state(conf) == "own" and lock_line(conf.read_text(errors="replace")) != lock_line(text):
+    if is_old(conf, text):
         print(f"{conf} is from an older version")
         notify("Idle settings need one Apply", "The command that locks the screen is from an older version of the shell. "
                "Open Sleepysettings, Idle tab, and press Apply.")
@@ -588,8 +593,13 @@ def main(argv):
         found = find()
         explicit = setting()
         conf = explicit or Path(found["active"])
+        try:
+            # the lock command is the same for both power sources
+            old = is_old(conf, config(settings(False)))
+        except (SettingsBroken, UnusablePath, OSError):
+            old = False    # nothing can be written now, so there is nothing to offer
         print(json.dumps(dict(found, auto=explicit is None, path=str(conf), target=os.path.realpath(conf),
-                              exists=conf.exists(), owned=state(conf) == "own")))
+                              exists=conf.exists(), owned=state(conf) == "own", old=old)))
         return 0
     def build():
         battery = True if "--battery" in argv else False if "--ac" in argv else on_battery()
