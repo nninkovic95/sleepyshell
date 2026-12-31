@@ -10,7 +10,7 @@ ShellRoot {
     readonly property string old: 'hl.monitor({\n    output = "A",\n    vrr    = 1,\n})\n'
     readonly property string edited: 'hl.monitor({\n    output = "A",\n    vrr    = 2,\n})\n'
     property int failed: 0
-    property var steps: [works, marked, waits, hangs, halfway, broken, byHand, gone, stuck, create]
+    property var steps: [works, marked, waits, hangs, mute, halfway, broken, byHand, gone, stuck, create]
     // what runs when the write of Apply has ended, and when the program `run` started has
     property var written: null
     property var ran: null
@@ -143,6 +143,21 @@ ShellRoot {
             reverted("hangs");
             next();
         });
+    }
+
+    // no answer at all: Revert still puts the byte order mark back
+    function mute() {
+        t.displays.writeSeconds = 1;
+        apply("mute", () => {
+            t.displays.writeSeconds = 10;
+            check(t.displays.pending, "mute: the countdown runs");
+            t.displays.revert();
+            reader.reload();
+            reader.text();
+            const head = new Uint8Array(reader.data());
+            check(head[0] === 0xEF && head[1] === 0xBB && head[2] === 0xBF && !t.displays.pending, "mute: Revert keeps the mark: " + head[0]);
+            next();
+        }, "\uFEFF");
     }
 
     function halfway() {

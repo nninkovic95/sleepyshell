@@ -42,6 +42,12 @@ Singleton {
             root.lines[bus].jobs = root.lines[bus].jobs.filter(j => j.kind === "set");
     }
 
+    // forget the writes that still wait on a bus
+    function dropSets(bus) {
+        if (root.lines[bus])
+            root.lines[bus].jobs = root.lines[bus].jobs.filter(j => j.kind !== "set");
+    }
+
     function argsOf(j) {
         const hex = "0x" + (j.code ?? 0).toString(16).toUpperCase().padStart(2, "0");
         if (j.kind === "caps")
@@ -61,7 +67,7 @@ Singleton {
                 if (line.current || line.runner.running || line.gap.running)
                     return;
                 // the last guard: a write of a control that is not allowed never leaves
-                while (line.jobs[0]?.kind === "set" && !root.allowed.includes(line.jobs[0].code))
+                while (line.jobs[0] && line.jobs[0].kind !== "caps" && line.jobs[0].kind !== "get" && !root.allowed.includes(line.jobs[0].code))
                     line.jobs.shift();
                 if (line.jobs.length === 0)
                     return;

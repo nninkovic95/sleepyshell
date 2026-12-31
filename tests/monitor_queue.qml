@@ -55,7 +55,8 @@ ShellRoot {
         check(MonitorCtl.setValue("A", 0x60, 99) === false, "an input that the monitor does not list was taken");
         if (typeof MonitorQueue !== "undefined")
             for (const code of [0x04, 0x05, 0x08, 0xD6])
-                MonitorQueue.add({ kind: "set", bus: 7, code: code, value: 1 });
+                for (const kind of ["set", "write"])
+                    MonitorQueue.add({ kind: kind, bus: 7, code: code, value: 1 });
         for (let v = 78; v <= 90; v++) {
             MonitorCtl.setValue("A", 0x12, v);
             Brightness.setDdc("A", v);
@@ -77,6 +78,12 @@ ShellRoot {
             Brightness.ddc = Brightness.ddc.map(m => m.output === "A" ? Object.assign({}, m, { model: "new" }) : m);
             MonitorCtl.ensure();
             check(MonitorCtl.base("A", 0x12) === null && MonitorCtl.val("A", 0x60) === null, "the values of the monitor before are still offered");
+            // another monitor on bus 7: what still waits to be written was for the one before, and its level is not the new one's
+            MonitorQueue.add({ kind: "get", bus: 7, code: 0x10 });
+            MonitorQueue.add({ kind: "set", bus: 7, code: 0x12, value: 1 });
+            Brightness.gotList(JSON.stringify([{ output: "A", bus: 7, model: "other", access: true }]));
+            check(!MonitorQueue.has("set", 7, 0x12), "a write for the monitor before still waits");
+            check(Brightness.ddcLevel("A") === -1, "the level of the monitor before is shown: " + Brightness.ddcLevel("A"));
             console.log("QUEUETEST END");
             Qt.quit();
         }

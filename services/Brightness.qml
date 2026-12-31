@@ -81,6 +81,9 @@ Singleton {
             lister.running = true;
     }
 
+    // the model last listed on each bus. Not watched
+    readonly property var busModel: ({})
+
     function gotList(text) {
         let l = [];
         try {
@@ -92,11 +95,16 @@ Singleton {
             l = [];
         const old = root.ddc;
         const next = l.filter(m => m && typeof m.output === "string" && Number.isInteger(m.bus)).map(m => {
-            const o = old.find(x => x.output === m.output && x.bus === m.bus);
+            const model = m.model ?? "";
+            // another monitor on this bus: what still waits to be written was set for the one before
+            if (root.busModel[m.bus] !== undefined && root.busModel[m.bus] !== model)
+                MonitorQueue.dropSets(m.bus);
+            root.busModel[m.bus] = model;
+            const o = old.find(x => x.output === m.output && x.bus === m.bus && x.model === model);
             return {
                 output: m.output,
                 bus: m.bus,
-                model: m.model ?? "",
+                model: model,
                 access: m.access === true,
                 pct: o ? o.pct : -1,
                 max: o ? o.max : 100,

@@ -391,8 +391,24 @@ Singleton {
         return onDisk().replace(/^\uFEFF/, "") === text;
     }
 
-    // did the script find a byte order mark? text() leaves it out, so a revert has to put it back
+    // has the file a byte order mark? text() leaves it out, so a revert has to put it back. Read before the write, for a
+    // script that gives no answer; its answer says it too
     property bool mark: false
+
+    function hasMark() {
+        // a reader of its own, made here: `file` keeps the bytes it read before when only the mark is new
+        const reader = bytes.createObject(root, { path: root.path });
+        const head = new Uint8Array(reader.data());
+        reader.destroy();
+        return head[0] === 0xEF && head[1] === 0xBB && head[2] === 0xBF;
+    }
+    Component {
+        id: bytes
+        FileView {
+            blockAllReads: true
+            printErrors: false
+        }
+    }
 
     function apply() {
         if (pending || writing || !dirty)
@@ -402,7 +418,7 @@ Singleton {
             return;
         backup = fileText;
         applied = compose();
-        mark = false;
+        mark = hasMark();
         writing = true;
         writer.command = ["timeout", "-k", "1", String(writeSeconds), "python3", "-I", HyprConfig.script, "write-monitors", path];
         writer.stdinEnabled = true;
@@ -411,7 +427,8 @@ Singleton {
 
     // the script ended; `answer` is null when it was stopped or broke
     function written(answer) {
-        mark = answer?.mark === true;
+        if (answer)
+            mark = answer.mark === true;
         fileText = onDisk();
         // stopped halfway: the file holds only the start of the new text
         if (!answer && fileText !== applied && fileText !== backup && applied.startsWith(fileText)) {
