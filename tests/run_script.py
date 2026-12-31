@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tests/run.sh does not call a run a pass that reported nothing or was killed, and names a test it would never run.
+"""tests/run.sh does not call a run a pass that ran nothing or was killed, and names a test it would never run.
 
     python3 -I tests/run_script.py
 
@@ -36,9 +36,10 @@ class Run(unittest.TestCase):
             out = self.run_it("print('a: ok')\n", *args)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
-    def test_no_reported_test_fails(self):
-        for args in ((), ("--repeat", "2")):
-            self.assertEqual(self.run_it("pass\n", *args).returncode, 1)
+    def test_a_file_that_ran_nothing_fails(self):
+        for body in ("pass\n", "import unittest\nunittest.main()\n"):
+            for args in ((), ("--repeat", "2")):
+                self.assertEqual(self.run_it(body, *args).returncode, 1)
 
     def test_all_skipped_fails_on_github_only(self):
         body = "print('SKIP a: no tool')\nprint('test_a (x) ... skipped')\n"

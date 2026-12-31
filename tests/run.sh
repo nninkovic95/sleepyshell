@@ -15,7 +15,8 @@
 # Each file gets a line with its result and time as soon as it ends, and under it a line for every single test in it
 # (tests/_cases.py). TEST_REPORT names a file that gets the same as a table
 # (Markdown): checks.yml shows it on the page of the run.
-# A file that ends well but reports no single test fails, as does, on GitHub, one whose tests are all skipped.
+# A file that ends well but ran nothing (it printed nothing, or unittest found no test) fails, as does, on GitHub,
+# one whose tests are all skipped.
 # Not as root: some tests take rights away from a folder, which does not stop root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -56,9 +57,9 @@ cases() { python3 -I -B tests/_cases.py "$@"; }
 empty() {
     local ran
     ran=$(cases "$1")
-    if [[ -z $ran ]]; then
-        echo "no test reported"
-    elif [[ -n ${GITHUB_ACTIONS:-} && $ran != *✓* && $ran != *✗* ]]; then
+    if [[ ! -s $1 ]] || grep -q '^Ran 0 tests' "$1"; then
+        echo "no test ran"
+    elif [[ -n ${GITHUB_ACTIONS:-} && -n $ran && $ran != *✓* && $ran != *✗* ]]; then
         echo "every test skipped"
     fi
 }
