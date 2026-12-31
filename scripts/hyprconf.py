@@ -7,7 +7,7 @@
                                         modules.programs returns (terminal, browser, editor, ...) and the
                                         workspace rules (as in discover); read-only, for the Apps tab
 
-  hyprconf.py has-switch KEY EVENT [--root PATH]
+  hyprconf.py has-switch KEY EVENT [KEY EVENT ...] [--root PATH]
                                         prints nothing; exit 0 when the switch bind KEY ("switch:on:Lid Switch") sends the custom
                                         event EVENT, also while the screen is locked, else 1. The only command that asks the
                                         running Hyprland (`hyprctl binds -j`)
@@ -2604,9 +2604,8 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     dp = sub.add_parser("discover", help="print the config's files, binds, workspace rules and monitors as JSON")
     dp.add_argument("--root", help="config folder or main file (default ~/.config/hypr)")
-    hs = sub.add_parser("has-switch", help="exit 0 when the switch bind KEY sends the custom event EVENT (read-only)")
-    hs.add_argument("key", help="the key of the bind, such as 'switch:on:Lid Switch'")
-    hs.add_argument("event", help="the event, such as sleepyshell:lid:closed")
+    hs = sub.add_parser("has-switch", help="exit 0 when each switch bind KEY sends its custom event EVENT (read-only)")
+    hs.add_argument("pairs", nargs="+", metavar="KEY EVENT", help="such as 'switch:on:Lid Switch' sleepyshell:lid:closed")
     hs.add_argument("--root", help="config folder or main file (default ~/.config/hypr)")
     ap2 = sub.add_parser("add-require", help="add the line that makes the config load FILE (a backup of the main file is kept)")
     ap2.add_argument("file", help="the file the config should load")
@@ -2644,7 +2643,9 @@ def main():
         sys.stdout.write("\n")
         return code
     if args.cmd == "has-switch":
-        return 0 if has_switch(args.key, args.event, args.root) else 1
+        if len(args.pairs) % 2:
+            ap.error("has-switch takes pairs of KEY and EVENT")
+        return 0 if all(has_switch(k, e, args.root) for k, e in zip(args.pairs[::2], args.pairs[1::2])) else 1
     if args.cmd in ("write-binds", "export-binds"):
         try:
             text = sys.stdin.buffer.read().decode("utf-8")
