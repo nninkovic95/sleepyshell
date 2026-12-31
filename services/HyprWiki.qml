@@ -32,6 +32,6 @@ Singleton {
     function open(key) {
         const u = root.url(key);
         if (u !== "")
-            Quickshell.execDetached(["xdg-open", u]);
+            DefaultApps.start(["xdg-open", u]);
     }
 }

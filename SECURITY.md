@@ -72,7 +72,8 @@ device names, configuration files written by someone else.
 
 Every command the shell starts is an argument array: text from outside is never part of a script or of a command
 line a shell reads; where a program needs it, it is an argument of its own. The few `sh -c` uses take fixed
-strings, with a path or a log line as a positional argument (the user's own commands, below, are the exception). The commands that do come from the user's own input
+strings, with a path or a log line as a positional argument (the user's own commands, below, are the exception). In a UWSM session a program goes through `uwsm app`, whose systemd-run
+replaces `$VAR` in arguments: the shell writes each `$` twice, so that they arrive as given. The commands that do come from the user's own input
 run with the same trust as a bind typed by hand:
 
 - the editor, file manager and terminal chosen in the Apps tab;

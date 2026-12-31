@@ -91,10 +91,10 @@ Singleton {
 
     Process {
         id: upgrade
-        command: DefaultApps.terminalCommand([Quickshell.shellPath("scripts/update.sh")], { // qmllint disable missing-property
+        command: DefaultApps.wrap(DefaultApps.terminalCommand([Quickshell.shellPath("scripts/update.sh")], { // qmllint disable missing-property
             cls: "bar-update",
             title: "System update"
-        })
+        }))
         onExited: root.check()
     }
 

@@ -130,14 +130,17 @@ Singleton {
         return /^[A-Za-z0-9_@%+=:,.\/-]+$/.test(a) ? a : "'" + String(a).replace(/'/g, "'\\''") + "'";
     }
     function commandLine(e) {
-        if (e.kind === "command")
-            return e.value.trim();
+        // a command line stays one the shell reads, unless it gets a unit of its own
+        if (e.kind === "command") {
+            const line = e.value.trim();
+            return line === "" || DefaultApps.uwsm === "" ? line : DefaultApps.wrap(["sh", "-c", line]).map(root.quote).join(" ");
+        }
         const entry = root.entryFor(e);
         const id = e.value.replace(/\.desktop$/, "");
         let argv = entry && entry.command && entry.command.length > 0 ? Array.from(entry.command).filter(x => !/^%[a-zA-Z%]$/.test(x)) : (id !== "" ? [id] : []);
         if (entry && entry.runInTerminal)
             argv = DefaultApps.terminalCommand(argv);
-        return argv.map(root.quote).join(" ");
+        return argv.length === 0 ? "" : DefaultApps.wrap(argv).map(root.quote).join(" ");
     }
 
     function workspaceRule(e) {
