@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "tools" / "default-settings.sh"
 SHIPPED = ROOT / "data" / "default-settings.toml"
 # what the script itself starts; sh is for the Shell's look for missing programs
-TOOLS = ("bash", "sh", "readlink", "dirname", "mktemp", "rm", "tar", "cp", "timeout", "tail", "sed", "cmp", "diff",
+TOOLS = ("bash", "sh", "readlink", "dirname", "mktemp", "rm", "tar", "cp", "timeout", "tail", "sed", "git",
          "head", "mkdir")
 
 
