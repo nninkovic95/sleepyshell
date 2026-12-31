@@ -257,7 +257,7 @@ ShellRoot {
         check(Notifs.mutedList[0]?.until === now + 3600000, "not muted for 1 hour");
         Notifs.unmute(Notifs.mutedList[0].program);
         card.active = true;
-        check(find(card.item, "mute0")?.text === "until restart", "no until restart button");
+        check(find(card.item, "mute0")?.text === "Until restart", "no until restart button");
         find(card.item, "mute0").clicked(null);
         card.active = false;
         now += 365 * 86400000;
