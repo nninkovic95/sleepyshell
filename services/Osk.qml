@@ -1,4 +1,5 @@
 pragma Singleton
+import QtQuick
 import Quickshell
 import Quickshell.Io
 
@@ -16,17 +17,18 @@ Singleton {
     readonly property bool busy: proc.running || root.queue.length > 0
     // the keyboard is open or closed for the whole desktop; the focused monitor's panel shows it
     property bool shown: false
-    onShownChanged: told = false
+    onShownChanged: if (shown)
+        told = false
     // a failure is told once for each opening, not for each key
     property bool told: false
 
     // WAYLAND_DISPLAY is a name in the runtime folder, or a whole path
     readonly property string display: Quickshell.env("WAYLAND_DISPLAY") || "wayland-0"
     readonly property string socket: display.startsWith("/") ? display : Quickshell.env("XDG_RUNTIME_DIR") + "/" + display
-    // /tmp is an empty folder in memory: wtype writes its keymap there. UTF-8, or wtype cannot read é from its input
-    readonly property var sandbox: ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
+    // /tmp is an empty folder of 1 MB in memory: wtype writes its keymap there. The rest is read-only. UTF-8, or wtype cannot read é from its input
+    readonly property var sandbox: ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
         "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-        "--tmpfs", "/tmp", "--ro-bind", socket, "/run/wayland-0",
+        "--size", "1048576", "--tmpfs", "/tmp", "--ro-bind", socket, "/run/wayland-0", "--remount-ro", "/",
         "--setenv", "PATH", "/usr/local/bin:/usr/bin", "--setenv", "LC_ALL", "C.UTF-8",
         "--setenv", "XDG_RUNTIME_DIR", "/run", "--setenv", "WAYLAND_DISPLAY", "wayland-0", "--"]
 
@@ -57,12 +59,18 @@ Singleton {
     }
     // a key held and let go as two presses (push-to-talk on Menu): -P presses it, -p lets it go
     function hold(name, down) {
+        // its press was forgotten: there is nothing to let go
+        if (!down && !root.held && !root.queue.some(press => press.command[1] === "-P"))
+            return;
         root.send([down ? "-P" : "-p", name], []);
     }
 
+    // a key is down in the focused window
+    property bool held: false
+
     // forgets what still waits, so it is not typed into another window later; a held key is still let go
     function drop() {
-        root.queue = root.queue.filter(press => ["-P", "-p"].includes(press.command[1]));
+        root.queue = root.held ? root.queue.filter(press => press.command[1] === "-p").slice(0, 1) : [];
     }
 
     function send(args, mods, typed) {
@@ -82,16 +90,38 @@ Singleton {
         if (root.queue.length === 0)
             return;
         const press = root.queue[0];
+        if (["-P", "-p"].includes(press.command[1]))
+            root.held = press.command[1] === "-P";
         proc.command = root.sandbox.concat(press.command);
         proc.typed = press.typed;
         proc.begun = false;
         proc.stdinEnabled = true;
+        limit.restart();
         proc.running = true;
         root.queue = root.queue.slice(1);
     }
 
+    // a wtype that hangs would hold the queue for good: it is ended, and what waited behind it is forgotten. Restarted for
+    // each press: bound to `running` it would go on from one press to the next
+    Timer {
+        id: limit
+        interval: 3000
+        onTriggered: {
+            root.failed("wtype took too long and was ended.");
+            root.drop();
+            proc.signal(9);
+        }
+    }
+
     Process {
         id: proc
+        // thrown away: without a reader the Shell keeps all of it in memory
+        stdout: SplitParser {
+            splitMarker: ""
+        }
+        stderr: SplitParser {
+            splitMarker: ""
+        }
         property string typed: ""
         property bool begun: false
         // closed after the character: wtype types once its input has ended
@@ -108,8 +138,11 @@ Singleton {
         onRunningChanged: {
             if (running)
                 return;
-            if (!begun)
+            limit.stop();
+            if (!begun) {
                 root.failed("The sandbox (bwrap) did not start.");
+                root.shown = false;   // no key can work
+            }
             root.next();
         }
     }

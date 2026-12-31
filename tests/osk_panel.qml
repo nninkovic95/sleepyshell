@@ -113,7 +113,21 @@ ShellRoot {
             t.click("caps");
             t.click("close");
             t.check(!osk.open && !Osk.shown && osk.mods.length === 0 && !osk.caps, "Close leaves something on");
-            // a queue that is full still takes the release
+            // a Menu that still waits is forgotten, with its release
+            Osk.hold("Menu", true);
+            Osk.drop();
+            Osk.hold("Menu", false);
+            menu.running = true;
+        }
+    }
+
+    // a queue that is full still takes the release of a Menu that is down
+    Timer {
+        id: menu
+        interval: 20
+        repeat: true
+        onTriggered: if (!Osk.busy) {
+            running = false;
             Osk.hold("Menu", true);
             for (let i = 0; i < 80; i++)
                 Osk.text("z", []);
