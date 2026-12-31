@@ -50,7 +50,11 @@ ShellRoot {
         key.click(!!rightButton);
     }
 
-    Component.onCompleted: Qt.callLater(() => {
+    // the settings file is read beside the start: before that, the keys have the default text size
+    readonly property bool settingsRead: Settings.onDisk !== ""
+    onSettingsReadChanged: Qt.callLater(t.start)
+
+    function start() {
         t.check(t.keys().length === 0, "a closed keyboard has keys");
         osk.open = true;
         for (const width of [1920, 1080]) {
@@ -93,7 +97,7 @@ ShellRoot {
         t.click("backspace");
         t.click("menu");
         typed.running = true;
-    })
+    }
 
     // closed with presses waiting: only the one that already runs is typed
     Timer {
