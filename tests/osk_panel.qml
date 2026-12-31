@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 import qs
 import qs.services
@@ -11,10 +12,42 @@ import qs.sleepybar.popups.keyboard
 ShellRoot {
     id: t
 
-    OskPanel {
-        id: osk
-        bar: QtObject {
-            readonly property var screen: Quickshell.screens[0]
+    // a window, so that the mouse events of TestEvent reach the keys
+    FloatingWindow {
+        implicitWidth: 1920
+        implicitHeight: 1080
+
+        OskPanel {
+            id: osk
+            bar: QtObject {
+                readonly property var screen: Quickshell.screens[0]
+            }
+        }
+    }
+    TestEvent {
+        id: mouse
+    }
+    function at(name) {
+        return t.keys().find(k => k.objectName === "osk-key-" + name);
+    }
+    function mouseClick(name, button) {
+        const key = t.at(name);
+        t.check(mouse.mouseClick(key, key.width / 2, key.height / 2, button, Qt.NoModifier, -1), "no mouse click on " + name);
+    }
+
+    // presses made while the mouse holds a key
+    property int held: -1
+    Connections {
+        target: Osk
+        function onBusyChanged() {
+            if (!Osk.busy || t.held < 0)
+                return;
+            if (++t.held === 4) {
+                const key = t.at("delete");
+                mouse.mouseRelease(key, key.width / 2, key.height / 2, Qt.LeftButton, Qt.NoModifier, -1);
+                t.held = -1;
+                Qt.callLater(() => typed.running = true);
+            }
         }
     }
 
@@ -106,8 +139,25 @@ ShellRoot {
         t.click("shift");
         t.click("shift");   // a second click lets go
         t.click("space");
+        t.click("shift");
+        t.click("space");
         t.click("backspace");
-        typed.running = true;
+        mouseStep.running = true;
+    }
+
+    // the real mouse: both buttons, and a key that is held repeats
+    Timer {
+        id: mouseStep
+        interval: 20
+        repeat: true
+        onTriggered: if (!Osk.busy) {
+            running = false;
+            t.mouseClick("a", Qt.RightButton);
+            t.mouseClick("b", Qt.LeftButton);
+            t.held = 0;
+            const key = t.at("delete");
+            mouse.mousePress(key, key.width / 2, key.height / 2, Qt.LeftButton, Qt.NoModifier, -1);
+        }
     }
 
     // closed with presses waiting: only the one that already runs is typed
@@ -120,9 +170,14 @@ ShellRoot {
             t.click("x");
             for (let i = 0; i < 80; i++)
                 t.click("y");
+            t.check(Osk.queue.length === 64, "the presses that wait are not capped: " + Osk.queue.length);
             t.click("shift");
             t.click("caps");
             t.click("close");
+            Osk.told = true;
+            Osk.shown = true;
+            t.check(!Osk.told, "the next opening does not tell a failure again");
+            Osk.shown = false;
             t.check(!osk.open && !Osk.shown && !osk.shifted && !osk.caps, "Close leaves something on");
             ended.running = true;
         }

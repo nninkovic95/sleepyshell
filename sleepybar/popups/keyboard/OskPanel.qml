@@ -144,8 +144,10 @@ PanelWindow {
                 shifted = true;
             if (k.length === 1)
                 Osk.text(label(k));
-            else if (k === "space")
+            else if (k === "space" && !shifted)
                 Osk.text(" "); // qmllint disable unqualified
+            else if (k === "space")
+                Osk.key("space", true); // qmllint disable unqualified
             else
                 Osk.key(named[k][1], shifted);
             shifted = false;
