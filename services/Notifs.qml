@@ -418,6 +418,7 @@ Singleton {
     function forget(n) {
         delete root.times[n.id];
         delete root.rung[n.id];
+        delete root.toastKeys[n.id];
         delete root.weights[n.id];
         root.dropCaller(n.id);
         // a toast whose own notification goes while repeats remain (history cap, its app) passes to the next
