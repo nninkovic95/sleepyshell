@@ -20,7 +20,7 @@ AUTORUN = re.compile(r"(^|/)(\.claude|\.codex|\.vscode|\.zed|\.idea|\.cursor|\.d
                      r"(^|/)(\.mcp\.json|\.envrc|\.gitmodules|\.gitattributes|\.cursorrules|package\.json|conftest\.py|"
                      r"sitecustomize\.py|usercustomize\.py)$|\.pth$")
 # not the end of a longer word: "hash=$(curl" runs nothing
-SHELL = r"(?<![\w.-])(?:sudo\s+)?(?:env\s+)?(?:/(?:usr/)?bin/)?(?:ba|z|da|fi|k|a)?sh\b|(?<![\w.-])(?:sudo\s+)?python3?\b"
+SHELL = r"(?<![\w.-])(?:sudo\s+)?(?:env\s+)?(?:/(?:usr/)?bin/)?(?:r?ba|z|da|fi|m?k|pdk|t?c|ya|po|a)?sh\b|(?<![\w.-])(?:sudo\s+)?python3?\b"
 def command_patterns(gap):
     return {
         "a download is run at once": re.compile(rf"\b(?:curl|wget)\b{gap}*\|&?\s*(?:{SHELL})|"
@@ -60,6 +60,9 @@ WORKFLOW = {
         r"\$\{\{(?!\s*github\.event\.(?:action|(?:pull_request|issue)\.number|pull_request\.(?:head|base)\.sha|"
         r"repository\.default_branch)\s*\}\})(?:(?!\}\}).)*\bgithub\s*(?:\.\s*(?:head_ref|base_ref|ref_name|event)\b|\[|\))", re.I),
     "an expression over several lines": re.compile(r"\$\{\{(?!.*\}\})"),
+    # YAML joins its lines, so that no line here shows the whole command
+    "an entry in braces over several lines": re.compile(r"^\s*(?:-\s+)?(?:[\w-]+\s*:\s*)?" + PROPS +
+                                                        r"\{(?:[^{}$]|\$\{\{[^{}]*\}\}|\$|\{[^{}]*\})*$"),
 }
 MAGIC = {"png": rb"\x89PNG\r\n\x1a\n", "jpg": rb"\xff\xd8\xff", "jpeg": rb"\xff\xd8\xff", "gif": rb"GIF8[79]a",
          "webp": rb"RIFF.{4}WEBP", "ttf": rb"\x00\x01\x00\x00", "otf": rb"OTTO"}
@@ -153,7 +156,7 @@ def run_values(lines):
         if len(numbers) > 1:
             yield numbers, " ".join(parts)
         numbers, parts = [], []
-        key = re.match(r"(\s*(?:-\s+)?)[\"']?run[\"']?\s*:(?!\s*(?:[&!]\S*\s+)*\|)", line)
+        key = re.match(r"(\s*(?:-\s+)?)" + PROPS + r"[\"']?run[\"']?\s*:(?!\s*(?:[&!]\S*\s+)*\|)", line)
         if key:
             numbers, parts, column = [number], [line[key.end():].strip()], len(key[1])
 
@@ -234,7 +237,9 @@ def scan(base, head):
                 new = {n for n, _ in lines}
                 for numbers, text in run_values(every):
                     at = [n for n in numbers if n in new]
-                    if at and len(text) <= TOO_LONG:
+                    if at and len(text) > TOO_LONG:
+                        found.append((path, at[0], "a command too long to review"))
+                    elif at:
                         known = {why for _, n, why in found if n in numbers}
                         found += [(path, at[0], why) for why, p in WHOLE_COMMANDS.items() if why not in known and p.search(text)]
             findings += found
