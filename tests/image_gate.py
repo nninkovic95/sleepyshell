@@ -136,6 +136,9 @@ def script(files, env):
         "dashes-endless.svg": lines(DASHED.format("0.01 1e999")),
         "dashes-digits.svg": lines(DASHED.format("0.01 \u0661\u0660\u0660\u0660")),
         "quoted-id.svg": svg('<pattern id="a\'0"/><rect fill="url(#a\'0)"/>'),
+        # a marker is drawn with the dashes of the line that carries it
+        "dashes-marker.svg": svg('<marker id="m"><path d="M0 0' + "h80v80h-80v-80" * 1000 + '"/></marker>'
+                                 '<path stroke-dasharray="0.02" d="M0 0H1" marker-start="url(#m)"/>'),
         "dashes-comment.svg": lines('style="stroke-dasharray:/*;*/0.05"'),
         "dashes-used.svg": svg('<defs><path id="p" d="M0 0' + "L48 48L0 0" * 100 + f'"/></defs><use {DASHED.format("0.05")} href="#p"/>'),
         "dashes-mirrored.svg": svg(f'<path {DASHED.format("0.05")} d="M0 0Q48 48 0 0{"T0 0" * 200}"/>'),

@@ -57,7 +57,7 @@ MAX_MEMORY = 1024 * 1024 * 1024   # for the whole helper
 # one way to match the spaces: two in a row tried every split of them, and a 4 KB file took hours
 URL = re.compile(r"url\(\s*(?:[\"']\s*)?#([^\"')]*)", re.I)
 # Qt reads over a comment there and follows the reference, which URL would then not see
-SPLIT_URL = re.compile(r"url(?:\s|/\*.*?\*/)*(?:/\*|\([^)]*?/\*)", re.I | re.S)
+SPLIT_URL = re.compile(r"url(?:\s|/\*.*?\*/)*(?:/\*|\([^()]*?/\*)", re.I | re.S)
 # what a reference costs beside the elements it draws again: each of these gets a picture of its own first
 EXTRA = {"filter": 2500, "mask": 200, "pattern": 200}
 # and a filter works through every pixel of that picture once for each of its steps; a blur is the slowest of them
@@ -487,6 +487,9 @@ class Work:
 
     def count_dashes(self, sheet):
         anywhere = min(filter(None, self.anywhere + style_dashes(sheet)), default=0)
+        # a marker's shapes are drawn with the dashes of the line that carries it
+        if any("marker" in kinds for kinds in self.kinds.values()):
+            anywhere = min(filter(None, [anywhere, *(s for _, _, s, _ in self.shapes)]), default=0)
         if anywhere and self.words:
             raise ValueError("letters that may be dashed")
         for part, tag, size, attrs in self.shapes:
