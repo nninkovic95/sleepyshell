@@ -42,6 +42,12 @@ Singleton {
             root.lines[bus].jobs = root.lines[bus].jobs.filter(j => j.kind === "set");
     }
 
+    // another monitor is on this bus: nothing that waits was meant for it
+    function drop(bus) {
+        if (root.lines[bus])
+            root.lines[bus].jobs = [];
+    }
+
     function argsOf(j) {
         const hex = "0x" + (j.code ?? 0).toString(16).toUpperCase().padStart(2, "0");
         if (j.kind === "caps")

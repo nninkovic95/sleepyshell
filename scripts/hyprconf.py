@@ -1956,6 +1956,7 @@ def write_monitors(path_arg, expect, text):
         return out, 1
     # the window reads the file without its byte order mark, which stays in the file
     bom = BOM if old.startswith(BOM) else ""
+    out["mark"] = bool(bom)
     if old.removeprefix(BOM) != expect.removeprefix(BOM):
         out["message"] = path.name + " was changed since it was read; nothing was written."
         return out, 3

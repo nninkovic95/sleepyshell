@@ -386,10 +386,13 @@ Singleton {
 
     // writes the file here, without the script; false when it does not hold the text afterwards
     function write(text) {
-        file.setText(text);
+        file.setText((root.mark ? "\uFEFF" : "") + text);
         requery.restart();
-        return onDisk() === text;
+        return onDisk().replace(/^\uFEFF/, "") === text;
     }
+
+    // did the script find a byte order mark? text() leaves it out, so a revert has to put it back
+    property bool mark: false
 
     function apply() {
         if (pending || writing || !dirty)
@@ -399,6 +402,7 @@ Singleton {
             return;
         backup = fileText;
         applied = compose();
+        mark = false;
         writing = true;
         writer.command = ["timeout", "-k", "1", String(writeSeconds), "python3", "-I", HyprConfig.script, "write-monitors", path];
         writer.stdinEnabled = true;
@@ -407,6 +411,7 @@ Singleton {
 
     // the script ended; `answer` is null when it was stopped or broke
     function written(answer) {
+        mark = answer?.mark === true;
         fileText = onDisk();
         // stopped halfway: the file holds only the start of the new text
         if (!answer && fileText !== applied && fileText !== backup && applied.startsWith(fileText)) {

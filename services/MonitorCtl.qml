@@ -147,7 +147,12 @@ Singleton {
             v = Math.max(0, Math.min(cur ? cur.max : 100, v));
         }
         root.setVal(output, code, { current: v, max: cur ? cur.max : 100 });
-        MonitorQueue.add({ kind: "set", bus: m.bus, code: code, value: v, done: r => root.noteResult(output, m.bus, !r?.error) }); // qmllint disable missing-property
+        const key = m.key;
+        MonitorQueue.add({ kind: "set", bus: m.bus, code: code, value: v, done: r => { // qmllint disable missing-property
+            // the answer of a monitor that has been unplugged says nothing about the one there now
+            if (!key || root.mons[output]?.key === key)
+                root.noteResult(output, m.bus, !r?.error);
+        } });
         return true;
     }
 
@@ -181,7 +186,10 @@ Singleton {
         root.setMon(output, { state: "ok", features: r.features });
         for (const code of root.readCodes)
             if (String(code) in r.features)
-                MonitorQueue.add({ kind: "get", bus: bus, code: code, done: v => root.gotValue(output, bus, code, v) }); // qmllint disable missing-property
+                MonitorQueue.add({ kind: "get", bus: bus, code: code, done: v => { // qmllint disable missing-property
+                    if (root.mons[output]?.key === key)
+                        root.gotValue(output, bus, code, v);
+                } });
     }
 
     function gotValue(output, bus, code, r) {
@@ -203,6 +211,9 @@ Singleton {
             Brightness.gotLevel(bus, r);
     }
 
+    // the monitor last seen on each output. "Check again" keeps it. Not watched
+    readonly property var seen: ({})
+
     function forget(output) {
         for (const name of ["vals", "baseline", "fails"]) {
             const all = Object.assign({}, root[name]);
@@ -223,9 +234,15 @@ Singleton {
             const key = m.output + "|" + m.bus + "|" + m.model;
             if (root.mons[m.output]?.key === key)
                 continue;
-            // another monitor on this connector: what was read from the one before must not be offered for it
-            if (root.mons[m.output])
+            // another monitor on this connector: what was read from the one before must not be offered for it. The same
+            // one on another bus keeps its values
+            const before = root.seen[m.output];
+            if (before && before.model !== m.model) {
                 root.forget(m.output);
+                MonitorQueue.drop(before.bus); // qmllint disable missing-property
+                MonitorQueue.drop(m.bus); // qmllint disable missing-property
+            }
+            root.seen[m.output] = { model: m.model, bus: m.bus };
             root.setMon(m.output, { key: key, state: "loading", features: {} });
             MonitorQueue.add({ kind: "caps", bus: m.bus, done: r => root.gotCaps(m.output, m.bus, key, r) }); // qmllint disable missing-property
         }

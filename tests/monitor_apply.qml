@@ -10,7 +10,7 @@ ShellRoot {
     readonly property string old: 'hl.monitor({\n    output = "A",\n    vrr    = 1,\n})\n'
     readonly property string edited: 'hl.monitor({\n    output = "A",\n    vrr    = 2,\n})\n'
     property int failed: 0
-    property var steps: [works, waits, hangs, halfway, broken, byHand, gone, stuck, create]
+    property var steps: [works, marked, waits, hangs, halfway, broken, byHand, gone, stuck, create]
     // what runs when the write of Apply has ended, and when the program `run` started has
     property var written: null
     property var ran: null
@@ -60,9 +60,9 @@ ShellRoot {
     }
 
     // the old file is there and seen, vrr is edited, and Apply is pressed
-    function apply(how, then) {
+    function apply(how, then, mark) {
         mode.setText(how);
-        put(old);
+        put((mark ?? "") + old);
         t.displays.fileText = old;
         t.displays.setMonitors(JSON.stringify([{ name: "A", model: "", availableModes: [], width: 1920, height: 1080, refreshRate: 60, scale: 1, vrr: false }]));
         t.displays.resetDraft();
@@ -108,6 +108,18 @@ ShellRoot {
                 t.next();
             });
         }
+    }
+
+    // the byte order mark of a file is there again after Revert
+    function marked() {
+        apply("works", () => {
+            t.displays.revert();
+            reader.reload();
+            reader.text();
+            const head = new Uint8Array(reader.data());
+            check(head[0] === 0xEF && head[1] === 0xBB && head[2] === 0xBF && !t.displays.pending, "marked: Revert keeps the mark: " + head[0]);
+            next();
+        }, "\uFEFF");
     }
 
     function waits() {

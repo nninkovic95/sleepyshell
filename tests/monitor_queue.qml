@@ -12,6 +12,7 @@ ShellRoot {
     property bool moved: false
     property bool asked: false
     property bool movedB: false
+    property bool ended: false
 
     function check(ok, what) {
         if (!ok)
@@ -64,8 +65,15 @@ ShellRoot {
     }
 
     function end() {
-        if (t.asked && Brightness.ddc.find(m => m.output === "B")?.error === "The monitor does not answer") {
-            // another monitor is plugged into A's connector
+        if (!t.ended && t.asked && Brightness.ddc.find(m => m.output === "B")?.error === "The monitor does not answer") {
+            // what follows changes the monitors, which calls this again
+            t.ended = true;
+            // the same monitor on another bus keeps its values
+            Brightness.ddc = Brightness.ddc.map(m => m.output === "A" ? Object.assign({}, m, { bus: 9 }) : m);
+            MonitorCtl.ensure();
+            check(MonitorCtl.base("A", 0x12)?.current === 50, "a monitor that moved to another bus lost its values");
+            // another monitor is plugged into A's connector, after "Check again" forgot the one that gave no answer
+            MonitorCtl.mons = {};
             Brightness.ddc = Brightness.ddc.map(m => m.output === "A" ? Object.assign({}, m, { model: "new" }) : m);
             MonitorCtl.ensure();
             check(MonitorCtl.base("A", 0x12) === null && MonitorCtl.val("A", 0x60) === null, "the values of the monitor before are still offered");
