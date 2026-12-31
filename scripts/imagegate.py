@@ -72,6 +72,11 @@ BLUR, STEP = 900, 400
 # what is drawn into such a buffer, the shapes of a pattern, of a mask or under a filter, is filled at its size: 10,000
 # squares in a pattern FULL * 2 times the picture took 4.6 s, 9 times what as many in the picture's size take
 FILL = 4
+# a gradient is filled slower than a colour: 4097 squares of one took some 3 s on an icon 80 pixels wide
+GRADIENT = 2
+GRADIENTS = {"linearGradient", "radialGradient"}
+# Qt cuts a number after 255 characters: what stands behind, an exponent say, is then lost to it and not to this
+MAX_NUMBER = 64
 # one dash of a dashed line is a shape of its own; wide ones that overlap are far slower than this
 DASH = 20
 # a group with an opacity of its own is drawn beside the picture first, and letters are far slower than a shape
@@ -111,6 +116,27 @@ MARKER = re.compile(rb"\xff+([^\x00\xff])", re.S)
 INLINE = re.compile(r"data:image/(?:png|jpeg);base64,([A-Za-z0-9+/=\s]*)")
 
 
+def numbers(text):
+    """The numbers in a text, refused when Qt would read one of them shorter."""
+    found = NUMBER.findall(text)
+    if any(len(n) > MAX_NUMBER for n in found):
+        raise ValueError("a number too long to read")
+    return found
+
+
+def declarations(style):
+    """The names and values of a style attribute, as Qt takes them apart: a name in other letters is another name."""
+    for part in style.split(";"):
+        name, _, value = part.partition(":")
+        yield name.strip(), value.strip()
+
+
+def measure(value):
+    """How large a line width or a letter size is at most; endless when this cannot tell."""
+    found = NUMBER.match(value)
+    return float(found[0]) * UNITS.get(value[found.end():].strip(), (1,))[0] if found else math.inf
+
+
 def dash_size(value):
     """How much line one dash of a pattern takes, gap included: 0 for an unbroken line, None when the value names no pattern."""
     value = value.strip().lower()
@@ -134,9 +160,9 @@ def dash_size(value):
 
 def style_dashes(text):
     """The dash patterns that a style attribute or a style sheet sets."""
-    text = text.lower()
     found = re.findall(r"stroke-dasharray\s*:([^;}]*)", text)
-    if len(found) != text.count("dasharray") or any("/" in v for v in found):
+    # one written in other letters is not Qt's, and must not count for one that is
+    if len(found) != text.lower().count("dasharray") or any("/" in v for v in found):
         raise ValueError("a dash pattern this cannot read")
     return [size for size in map(dash_size, found) if size is not None]
 
@@ -173,7 +199,7 @@ def path_length(d, corners=None):
     at = first = control = 0j
     length, before = 0, ""
     for command, rest in COMMAND.findall(d):
-        letter, words = command.lower(), NUMBER.findall(rest)
+        letter, words = command.lower(), numbers(rest)
         if letter == "z":
             length += abs(at - first)
             at, before = first, "z"
@@ -242,7 +268,7 @@ def prop(attrs, name):
     found = [v for k, v in attrs if k == name]
     # a size, a place or a viewBox in a style means nothing to Qt: read there, it made a large buffer look small
     for style in (v for k, v in attrs if k == "style" and name in STYLED):
-        found += re.findall(rf"(?<![-\w]){name}\s*:([^;]*)", style, re.I)
+        found += [value for key, value in declarations(style) if key == name]
     return [v.strip() for v in found]
 
 
@@ -257,7 +283,9 @@ def matrix_of(text):
     """The matrix of a transform attribute. A ValueError when this cannot read it."""
     m, at = SAME, 0
     while found := TRANSFORM.match(text, at):
-        n, at = [float(w) for w in NUMBER.findall(found[2])], found.end()
+        if NUMBER.sub("", found[2]).strip(" ,\t\r\n"):
+            raise ValueError("a transform")
+        n, at = [float(w) for w in numbers(found[2])], found.end()
         name = found[1]
         if len(n) not in {"matrix": (6,), "translate": (1, 2), "scale": (1, 2), "rotate": (1, 3)}.get(name, (1,)):
             raise ValueError("a transform")
@@ -296,7 +324,7 @@ class Area:
         self.miter = 4
         self.texts = [None]        # for each open element, the text that its letters belong to
         self.used = []             # the line width and the letter size that a <use> hands to what it shows
-        self.scaled = set()        # the parts that a viewBox draws in another measure
+        self.scaled = set()        # the parts that a viewBox or their units draw in another measure
         self.ratio = MAX_AREA # how large a buffer can be beside the picture, the largest until it is measured
 
     def start(self, tag, attrs, outer, part):
@@ -306,6 +334,8 @@ class Area:
         elif tag in ("svg", "symbol", "marker") and prop(attrs, "viewBox") or tag == "set" or tag.startswith("animate"):
             self.unread = True
         elif tag == "pattern" and prop(attrs, "viewBox"):
+            self.scaled.add(part)
+        if tag in ("mask", "pattern") and any(v != "userSpaceOnUse" for v in prop(attrs, tag + "ContentUnits")):
             self.scaled.add(part)
         # a comment may stand between a name and its value
         if any(k == "style" and "/*" in v for k, v in attrs):
@@ -328,7 +358,9 @@ class Area:
                 self.placed.setdefault(outer, []).append((part, self.open[-1]))
             here = own
         self.open.append(here)
-        self.pens.append(((prop(attrs, "stroke-width") or self.pens[-1][:1])[-1], (prop(attrs, "font-size") or self.pens[-1][1:])[-1]))
+        # of two the larger one: which of them Qt takes is not for this to know
+        self.pens.append(tuple(max(prop(attrs, name), key=measure, default=self.pens[-1][i])
+                               for i, name in enumerate(("stroke-width", "font-size"))))
         self.stroked |= any(v != "none" for v in prop(attrs, "stroke"))
         # what a <use> shows takes these over, however it is written there
         if tag == "use":
@@ -358,6 +390,7 @@ class Area:
 
     def size(self, text, whole=None, least=False):
         number, unit = text.strip(), 1
+        self.unread |= len(number) > MAX_NUMBER
         if number[-2:] in UNITS:
             number, unit = number[:-2], UNITS[number[-2:]][least]
         if whole and number.endswith("%") and NUMBER.fullmatch(number[:-1]):
@@ -471,6 +504,8 @@ class Area:
                         if kind & RESOURCES == {"mask"} and not depth:
                             continue
                         inner = max(inner, depth)
+                        if isinstance(target, str) and p in self.scaled:
+                            self.scaled.add(part)   # it may take that from the one it names
                         self.join(boxes, part, matrix, boxes.get(p, []))
                         for buffer in buffers.get(p, ()):
                             moved = {}
@@ -500,7 +535,8 @@ class Area:
             picture = box[2] * box[3] if len(box) == 4 else whole.real * whole.imag
             area = max((b[1] - b[0]).real * (b[1] - b[0]).imag for b in buffers[0])
             if picture:
-                if not area <= MAX_AREA * picture:
+                # buffers inside buffers are all held at once: together they stay at twice what one may take
+                if not (area <= MAX_AREA * picture and area * deep[0] <= 2 * MAX_AREA * picture):
                     raise ValueError("larger than the picture")
                 # a tenth of FULL at least: a size read too small then still costs something
                 self.ratio = max(FULL / 10, area / picture)
@@ -537,6 +573,7 @@ class Work:
         self.shapes = []           # (part, tag, dash pattern, attributes) of each shape
         self.anywhere = []         # dash patterns that any shape may get
         self.words = False         # is there text?
+        self.unscaled = False      # is a line drawn at the same width however large it is drawn?
         self.inside = [False]      # is each open element text, or in one?
         self.area = Area()
         self.sheet = []            # the text of <style> elements
@@ -575,6 +612,7 @@ class Work:
             step = BLUR if tag == "feGaussianBlur" else STEP
             self.steps[self.filters[-1]] = self.steps.get(self.filters[-1], 0) + step
         self.dash(tag, plain, at)
+        self.unscaled |= any("non-scaling" in v for _, v in plain)
         self.area.start(tag, [(k, v) for k, v in attrs.items() if " " not in k], outer, at)
         # a long text is work as well, and each point of a path far more: a line right across the picture for each
         self.add(1 + sum(len(v) for _, v in plain) // 50
@@ -637,6 +675,9 @@ class Work:
             anywhere = min(filter(None, [anywhere, *(s for _, _, s, _ in self.shapes)]), default=0)
         if anywhere and self.words:
             raise ValueError("letters that may be dashed")
+        # its dashes are then measured on the screen, and the line in its own measure says nothing
+        if self.unscaled and (anywhere or any(s for _, _, s, _ in self.shapes)):
+            raise ValueError("dashes this cannot count")
         for part, tag, size, attrs in self.shapes:
             size = min(filter(None, (size, anywhere)), default=0)
             if size:
@@ -663,7 +704,10 @@ class Work:
         if "\\" in sheet or SPLIT_URL.search(sheet) or any(not self.kinds.get(t.strip(), set()) <= {"linearGradient", "radialGradient"}
                                 for t in URL.findall(sheet)):
             raise ValueError("a style sheet that refers to more than a gradient")
+        self.unscaled |= "non-scaling" in sheet
         self.count_dashes(sheet)
+        self.area.unread |= self.unscaled
+        fill = FILL * (GRADIENT if any(kinds & GRADIENTS for kinds in self.kinds.values()) else 1)
         # done: what a part draws; buffers: what the pictures of their own cost on top, at their largest
         done, busy, buffers = {}, set(), {}
 
@@ -688,12 +732,12 @@ class Work:
                 extras += times * (extra + sum(buffers[p] for p in same))
                 if self.kinds.get(name, set()) & set(BUFFERS):
                     holds = True
-                    extras += times * FILL * drawn
+                    extras += times * fill * drawn
                 # a buffer costs at least a hundredth of its largest: more than this is too much at any size
                 if own > MAX_WORK or extras > MAX_WORK * MAX_AREA:
                     raise ValueError("too much to draw")
             busy.discard(part)
-            done[part], buffers[part] = own, extras + FILL * own * holds
+            done[part], buffers[part] = own, extras + fill * own * holds
             return own
 
         work = cost(0)

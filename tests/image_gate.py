@@ -238,6 +238,19 @@ def script(files, env):
                                   '<rect width="8" height="8" fill="url(#p)"/>'),
         "pattern-filled.svg": svg('<pattern id="p" patternUnits="userSpaceOnUse" width="112" height="112">' + '<rect width="112" height="112"/>' * 10000
                                   + '</pattern><rect width="8" height="8" fill="url(#p)"/>'),
+        # read by Qt another way: junk in a transform, a number it cuts off, a style name in other letters, content units
+        "junk-transform.svg": svg(ONE + f'<g transform="scale(0.001 x)"><rect {WIDE} filter="url(#f)"/></g>'),
+        "long-number.svg": svg(ONE + f'<g filter="url(#f)"><path d="M0 0H{"0" * 251}6400e-3"/><path d="M0 0V{"0" * 251}6400e-3"/></g>'),
+        "other-case.svg": svg(ONE + '<path d="M0 0H1V1" stroke="red" style="stroke-width:5000;STROKE-WIDTH:1" filter="url(#f)"/>'),
+        "mask-content-units.svg": svg(ONE + '<mask id="m" maskContentUnits="objectBoundingBox"><rect width="8" height="8" filter="url(#f)"/></mask>'
+                                      '<rect width="8" height="8" mask="url(#m)"/>'),
+        "pattern-content-units.svg": svg(ONE + '<pattern id="p" width="1" height="1" patternContentUnits="objectBoundingBox">'
+                                         '<rect width="8" height="8" filter="url(#f)"/></pattern><rect width="8" height="8" fill="url(#p)"/>'),
+        "dashes-unscaled.svg": svg('<g transform="scale(1000000)"><path vector-effect="non-scaling-stroke" stroke="red" stroke-dasharray="0.02" '
+                                   'd="M0 0L.00008 .00008"/></g>'),
+        "nested-large.svg": svg(ONE + '<g filter="url(#f)">' * 6 + '<rect width="90" height="90"/>' + "</g>" * 6),
+        "gradient-filled.svg": svg('<radialGradient id="r"/><pattern id="p" patternUnits="userSpaceOnUse" width="90" height="90"><g fill="url(#r)">'
+                                   + '<rect width="90" height="90"/>' * 6000 + '</g></pattern><rect width="8" height="8" fill="url(#p)"/>'),
         "mask-wide.svg": svg(f'<mask id="m"><rect {WIDE}/></mask><rect {WIDE} mask="url(#m)"/>'),
         "pattern-wide.svg": svg(f'<pattern id="m" patternUnits="userSpaceOnUse" {WIDE}/><rect width="8" height="8" fill="url(#m)"/>'),
         "filter-wide.svg": svg('<filter id="m" width="2000%" height="20"><feOffset/></filter><rect width="8" height="8" filter="url(#m)"/>'),
