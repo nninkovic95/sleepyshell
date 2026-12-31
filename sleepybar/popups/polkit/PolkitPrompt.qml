@@ -32,13 +32,21 @@ Scope {
     // why the password was refused or is asked again. PAM sends it line by line and the flow holds only the
     // last one, so they are gathered here until the next try
     property string reason: ""
+    // the reason is from the try before: the next message replaces it. A message that stays the same is not told
+    // again, so the old one is shown until then
+    property bool stale: false
     function addReason() {
         const line = root.flow?.supplementaryMessage ?? "";
-        if (line !== "")
-            root.reason = (root.reason === "" ? "" : root.reason + "\n") + line;
+        if (line === "")
+            return;
+        // the last few: a fingerprint reader can send many, and the newest says what to do now
+        const before = root.stale || root.reason === "" ? [] : root.reason.split("\n");
+        root.stale = false;
+        root.reason = before.concat(line).slice(-4).join("\n");
     }
     onFlowChanged: {
         reason = "";
+        stale = false;
         addReason();
         checking = false;
         field.text = "";
@@ -233,7 +241,7 @@ Scope {
                     Layout.fillWidth: true
                     visible: text !== ""
                     wrapMode: Text.Wrap
-                    maximumLineCount: 4
+                    maximumLineCount: 8
                     elide: Text.ElideRight
                     textFormat: Text.PlainText   // the helper's text, never markup
                     text: NotifText.prompt(root.reason) // qmllint disable unqualified
@@ -267,7 +275,7 @@ Scope {
                         onClicked: {
                             if (root.flow && root.flow.isResponseRequired) {
                                 root.checking = true;
-                                root.reason = "";
+                                root.stale = true;
                                 root.flow.submit(field.text);
                                 field.text = "";
                             }
