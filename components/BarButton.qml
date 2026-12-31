@@ -15,6 +15,8 @@ Item {
     property Component iconItem: null
     // on the bar (glued) the bar sizes, inside panels the panel sizes
     property int glyphSize: glued ? Theme.barIconSize : Theme.iconSize
+    // a row of small choices sets its own
+    property int textSize: glued ? Theme.barFontSize : Theme.fontSize
     property color bg: "transparent"
     property color fg: Theme.fg
     property color hoverBg: Theme.hoverBg
@@ -109,7 +111,7 @@ Item {
             // render a <b> or <img> in them as rich text (review 4)
             textFormat: Text.PlainText
             font.family: Theme.font
-            font.pixelSize: root.glued ? Theme.barFontSize : Theme.fontSize
+            font.pixelSize: root.textSize
             color: root.currentFg
         }
     }

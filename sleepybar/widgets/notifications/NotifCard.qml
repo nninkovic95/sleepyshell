@@ -394,6 +394,7 @@ Item {
 
                     Glyph {
                         cp: 0xF009B
+                        font.pixelSize: Theme.iconSize - 2 // qmllint disable unqualified
                         color: Theme.fgMuted // qmllint disable unqualified
                     }
 
@@ -405,7 +406,7 @@ Item {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         font.family: Theme.font // qmllint disable unqualified
-                        font.pixelSize: Theme.fontSize - 1 // qmllint disable unqualified
+                        font.pixelSize: Theme.fontSize - 2 // qmllint disable unqualified
                         color: Theme.fgMuted // qmllint disable unqualified
                     }
                 }
@@ -430,6 +431,8 @@ Item {
                             glyphFirst: true
                             glued: false
                             hpad: 6
+                            textSize: Theme.fontSize - 2 // qmllint disable unqualified
+                            glyphSize: Theme.iconSize - 2 // qmllint disable unqualified
                             bg: Theme.tileBg // qmllint disable unqualified
                             onClicked: Notifs.mute(root.notif, modelData.minutes) // qmllint disable unqualified
                         }
