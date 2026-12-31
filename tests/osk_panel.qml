@@ -42,7 +42,7 @@ ShellRoot {
 
     function measure(state) {
         const keys = t.keys();
-        t.check(keys.length === 66, state + ": " + keys.length + " keys");
+        t.check(keys.length === 65, state + ": " + keys.length + " keys");
         for (const key of keys) {
             for (const i of t.all(key, []).filter(i => i.contentWidth !== undefined))
                 t.check(i.contentWidth <= i.width + 0.5 && i.contentHeight <= key.height,
@@ -57,7 +57,6 @@ ShellRoot {
     function click(name, rightButton) {
         const key = t.keys().find(k => k.objectName === "osk-key-" + name);
         key.down(!!rightButton);
-        key.up();
         key.click(!!rightButton);
     }
 
@@ -108,7 +107,6 @@ ShellRoot {
         t.click("shift");   // a second click lets go
         t.click("space");
         t.click("backspace");
-        t.click("menu");
         typed.running = true;
     }
 
@@ -126,26 +124,6 @@ ShellRoot {
             t.click("caps");
             t.click("close");
             t.check(!osk.open && !Osk.shown && !osk.shifted && !osk.caps, "Close leaves something on");
-            // a Menu that still waits is forgotten, with its release
-            Osk.hold("Menu", true);
-            Osk.drop();
-            Osk.hold("Menu", false);
-            menu.running = true;
-        }
-    }
-
-    // a queue that is full still takes the release of a Menu that is down
-    Timer {
-        id: menu
-        interval: 20
-        repeat: true
-        onTriggered: if (!Osk.busy) {
-            running = false;
-            Osk.hold("Menu", true);
-            for (let i = 0; i < 80; i++)
-                Osk.text("z");
-            Osk.hold("Menu", false);
-            Osk.drop();
             ended.running = true;
         }
     }

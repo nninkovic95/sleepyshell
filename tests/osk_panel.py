@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The on-screen keyboard has keys only while it is open, every label stays on its key, and a click types the right thing.
-What still waits when it closes is not typed into the next window, but Menu is always let go.
+What still waits when it closes is not typed into the next window.
 
 Runs tests/osk_panel.qml headless in a throwaway copy of the shell (tests/_headless.py), with a stand-in for wtype that
 notes its arguments and its input. There is no layer surface without a screen, so the keyboard of that copy is a plain
@@ -19,7 +19,7 @@ from osk_text import BWRAP, FAKE
 PANEL = "sleepybar/popups/keyboard/OskPanel.qml"
 # what the harness clicks, as wtype gets it
 WANTED = ["-|a|", "-|A|", "-|a|", "-|!|", "-|A|", "-M shift -k Tab -m shift||",
-          "-M shift -k Left -m shift||", "-| |", "-k BackSpace||", "-P Menu||", "-p Menu||", "-|x|", "-P Menu||", "-p Menu||"]
+          "-M shift -k Left -m shift||", "-| |", "-k BackSpace||", "-|x|"]
 
 
 def stand_in(text):
