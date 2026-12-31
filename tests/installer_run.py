@@ -300,6 +300,17 @@ class OwnStart(Installer):
         self.assertNotIn("exec qs -c sleepyshell", self.module.read_text())
 
 
+class MovedConfig(Installer):
+    def test_the_lock_key_follows_xdg_config_home(self):
+        moved = self.home / "my config"
+        (moved / "hypr").mkdir(parents=True)
+        (moved / "hypr" / "hyprland.lua").write_text("-- a config\n")
+        self.assertEqual(self.install({"Pick the parts": ["n", "\r"]}, XDG_CONFIG_HOME=str(moved))[0], 0)
+        module = (moved / "hypr" / "modules" / "sleepyshell.lua").read_text()
+        self.assertIn(f"qs -n -p '{moved}/quickshell/sleepyshell/sleepylock.qml'", module)
+        self.assertNotIn("~/.config", module)
+
+
 class Failures(Installer):
     def test_without_quickshell_the_other_steps_are_left_out(self):
         (self.t / "no-sudo").touch()

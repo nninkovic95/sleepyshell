@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import tomllib
@@ -70,11 +71,14 @@ CONFLICTS = {
 }
 
 # the keys the module binds: (mods, key, the line, what it does); one that is already bound is left out
+# the lock screen's command: the short name, unless XDG_CONFIG_HOME has moved the folder it stands for
+LOCK = "qs -n -p " + ("~/.config/quickshell/sleepyshell/sleepylock.qml" if CONFIG == Path.home() / ".config"
+                      else shlex.quote(str(CONFIG / "quickshell" / "sleepyshell" / "sleepylock.qml")))
 BINDS = [
     (["SUPER"], "ESCAPE", 'hl.bind("SUPER + ESCAPE", hl.dsp.event("sleepyshell:toggle:session"))', "the session menu"),
     ([], "Caps_Lock", 'hl.bind("Caps_Lock", hl.dsp.event("sleepyshell:capslock"), { non_consuming = true, ignore_mods = true, locked = true })',
      "the Caps Lock indicator (the key still reaches the app)"),
-    (["SUPER"], "L", 'hl.bind("SUPER + L", hl.dsp.exec_cmd("qs -n -p ~/.config/quickshell/sleepyshell/sleepylock.qml"), { locked = true })',
+    (["SUPER"], "L", f'hl.bind("SUPER + L", hl.dsp.exec_cmd({json.dumps(LOCK, ensure_ascii=False)}), {{ locked = true }})',
      "the lock screen"),
     # the Bar takes the lid over from logind only when the first of these is there (services/PowerPolicy.qml)
     ([], "switch:on:Lid Switch", 'hl.bind("switch:on:Lid Switch", hl.dsp.event("sleepyshell:lid:closed"), { locked = true })',
