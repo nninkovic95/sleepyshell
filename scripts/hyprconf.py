@@ -1954,7 +1954,10 @@ def write_monitors(path_arg, expect, text):
     except (OSError, UnicodeDecodeError) as e:
         out["message"] = "Can't read " + path.name + " (" + str(getattr(e, "strerror", None) or e) + ")."
         return out, 1
-    if old != expect:
+    # the window reads the file without its byte order mark, which stays in the file
+    bom = BOM if old.startswith(BOM) else ""
+    out["mark"] = bool(bom)
+    if old.removeprefix(BOM) != expect.removeprefix(BOM):
         out["message"] = path.name + " was changed since it was read; nothing was written."
         return out, 3
     try:
@@ -1964,7 +1967,7 @@ def write_monitors(path_arg, expect, text):
         out["message"] = "Could not keep a copy of " + path.name + " (" + str(e.strerror or e) + "), so it was left as it was."
         return out, 1
     try:
-        userfile.write_in_place(real, text)
+        userfile.write_in_place(real, bom + text.removeprefix(BOM))
     except OSError as e:
         out["message"] = write_failed(path.name, e, out["backup"] and Path(out["backup"]).name)
         return out, 1
