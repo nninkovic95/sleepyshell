@@ -32,7 +32,7 @@ jobs:
       - name: Install packages
         run: |
           echo "Server=https://archive.archlinux.org/repos/$ARCH_SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
-          pacman -Syyuu --noconfirm --needed git python qt6-declarative quickshell uv
+          pacman -Syyuu --noconfirm --needed bubblewrap git python qt6-declarative quickshell uv wtype
           pacman -Q qt6-base qt6-declarative quickshell
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
