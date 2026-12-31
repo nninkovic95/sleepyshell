@@ -730,18 +730,23 @@ Singleton {
     // the text of an export: "my" binds as sleepybinds.lua holds them (the line of a file bind, a fresh line for one still unapplied), or
     // "all": every row grouped by file, command binds as importable lines and the rest as comments
     function exportText(everything) {
+        // a row in one comment line: an action can hold a line end, and what follows it would be code
+        const comment = text => "-- " + String(text).replace(/[\r\n]+/g, " ");
         const lines = [];
         let count = 0;
         if (!everything) {
             for (const b of custom) {
-                if (b.src && b.alone && /^\s*hl\.bind\(/.test(b.src)) {
+                if (b.src && !(b.alone && b.oneKey)) {
+                    // a fresh line would lose its options and write a loop's variable as one fixed key, which the line as it is cannot be imported with
+                    lines.push(comment("part of other code, not exported: " + b.combo + " (" + b.action + ")"));
+                } else if (b.src && /^\s*hl\.bind\(/.test(b.src)) {
                     lines.push(b.src.trim());
                     count++;
                 } else if (b.lua || b.run !== "") {
                     lines.push(b.lua ? b.lua : luaLine(b.combo, b.run, b.flags));
                     count++;
                 } else {
-                    lines.push("-- not a command keybind, not exported: " + b.combo + " (" + b.action + ")");
+                    lines.push(comment("not a command keybind, not exported: " + b.combo + " (" + b.action + ")"));
                 }
             }
         } else {
@@ -761,7 +766,7 @@ Singleton {
                         lines.push(luaLine(b.combo, b.run, b.flags));
                         count++;
                     } else {
-                        lines.push("-- " + b.combo + "  " + b.action);
+                        lines.push(comment(b.combo + "  " + b.action));
                     }
                 }
                 lines.push("");
