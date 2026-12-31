@@ -1,8 +1,9 @@
 # Tests
 
 `tests/run.sh` runs every `tst_*.qml` and `*.py` file here; `tests/run.sh save_failure toast_slots` runs only those,
-and `tests/run.sh --repeat 40 <file>` runs one 40 times. Each test gets a line with its result and time as soon as it
-ends. On GitHub the page of a `checks` run shows the same as a table.
+and `tests/run.sh --repeat 40 <file>` runs one 40 times. Each file gets a line with its result and time as soon as it
+ends, and under it a line for every single test in it. A harness names its tests with lines such as `PASS  words`. On
+GitHub the page of a `checks` run shows the same.
 `uv run --script tools/test-coverage.py` shows how much of the code the tests reach. It decides nothing.
 A `*.py` file whose name starts with `_` is a module for tests, not a test.
 
