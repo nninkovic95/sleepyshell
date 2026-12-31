@@ -388,9 +388,10 @@ Item {
                 // what is muted, then how long
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: 4
+                    Layout.topMargin: 2
+                    Layout.bottomMargin: -3
                     visible: root.offerMute
-                    spacing: 4
+                    spacing: 2
 
                     Glyph {
                         cp: 0xF009B
@@ -415,7 +416,7 @@ Item {
                     Layout.fillWidth: true
                     visible: root.offerMute
                     // tight: the three choices share one row, also on the narrower card of the bell's list
-                    spacing: 4
+                    spacing: 3
 
                     Repeater {
                         model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
@@ -430,7 +431,8 @@ Item {
                             glyph: modelData.glyph
                             glyphFirst: true
                             glued: false
-                            hpad: 6
+                            hpad: 5
+                            implicitHeight: Theme.fontSize + 8 // qmllint disable unqualified
                             textSize: Theme.fontSize - 2 // qmllint disable unqualified
                             glyphSize: Theme.iconSize - 2 // qmllint disable unqualified
                             bg: Theme.tileBg // qmllint disable unqualified
