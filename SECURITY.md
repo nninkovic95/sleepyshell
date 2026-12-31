@@ -48,10 +48,10 @@ device names, configuration files written by someone else.
 
 | Input | Where it comes from | How it is handled |
 |---|---|---|
-| Notifications: summary, app name, body, action labels, an image or icon path | Any D-Bus client, including a browser relaying a web page | Rendered as plain text (`Text.PlainText`), never as markup; `<b>`, `<i>`, `<u>` are stripped from the body; the server reports `bodyMarkupSupported: false`. Summary, body, app name and action labels are cut to 300, 2000, 100 and 60 characters, a card shows at most 6 actions and one line of title, and control characters and bidirectional overrides are removed (`services/NotifText.js`). The history keeps the newest 100, of these at most 30 with a picture sent as image data and 3 with more than 65,536 characters in their texts, icon names, actions and hints (names, texts, lists of texts and bytes; a hint of a nested type is not measured), because each can be tens of megabytes. An image or icon loads only from a local source: a file, the icon theme, or image data the app sent over D-Bus. A remote URL (`http`, `https` or any other scheme) is never fetched; the card falls back to the app's icon, else to the bell. A file (also a tray or tray menu icon) is never opened by the shell itself: `scripts/imagegate.py` takes a regular file of an image type, at most 64 MB, a JPEG only with at most 100 scans (each one draws the whole picture again), a PNG with at most 8 MB of unzipped text, an SVG only when it refers to no other file (a style sheet line above the drawing counts, and a picture inside it must be a real PNG or JPEG by its bytes, all of them together at most 32 million pixels), holds no font of its own and does not ask for more than a fixed amount of drawing (references are followed, and the points of paths, the steps of filters and the dashes of lines are counted, so a small file cannot keep Qt busy for minutes; the slowest ones measured take about 0.4 seconds as the 40-pixel icon of a card and 3 seconds on a screen at 200%) or for buffers of more than 100 times the area of the picture (filters, masks, patterns and groups with an opacity need them); the check itself gets 5 seconds a file and 1 GB of memory, and the shell loads a private copy in `XDG_RUNTIME_DIR`, so a FIFO cannot freeze it and the file cannot be swapped after the check. A card and a toast decode that copy beside the thread that draws, so a slow picture does not freeze the Bar. Not covered: a file on a mount that hangs in the kernel can still hold up all later images, one Notification with tens of thousands of actions blocks the Bar for seconds inside Quickshell, and Qt decodes up to 256 MB for one picture, with as much again or more while it unpacks a progressive JPEG. A click opens a named file only when `scripts/copyimage.sh` finds PNG, JPEG, GIF or WebP bytes in a regular file, and a path with a control character is not taken; the opener reads the file afterwards, so a sender that swaps it in between is not caught. |
+| Notifications: summary, app name, body, action labels, an image or icon path | Any D-Bus client, including a browser relaying a web page | Rendered as plain text (`Text.PlainText`), never as markup; `<b>`, `<i>`, `<u>` are stripped from the body; the server reports `bodyMarkupSupported: false`. Summary, body, app name and action labels are cut to 300, 2000, 100 and 60 characters, a card or a one-line toast shows at most 6 actions, run only by a click, or for the default action also by Enter or Space on the card the user walked to, and one line of title, and control characters and bidirectional overrides are removed (`services/NotifText.js`). The history keeps the newest 100, of these at most 30 with a picture sent as image data and 3 with more than 65,536 characters in their texts, icon names, actions and hints (names, texts, lists of texts and bytes; a hint of a nested type is not measured), because each can be tens of megabytes. An image or icon loads only from a local source: a file, the icon theme, or image data the app sent over D-Bus. A remote URL (`http`, `https` or any other scheme) is never fetched; the card falls back to the app's icon, else to the bell. A file (also a tray or tray menu icon) is never opened by the shell itself: `scripts/imagegate.py` takes a regular file of an image type, at most 64 MB, a JPEG only with at most 100 scans (each one draws the whole picture again), a PNG with at most 8 MB of unzipped text, an SVG only when it refers to no other file (a style sheet line above the drawing counts, and a picture inside it must be a real PNG or JPEG by its bytes, all of them together at most 32 million pixels), holds no font of its own and does not ask for more than a fixed amount of drawing (references are followed, and the points of paths, the letters of texts, the steps of filters and the dashes of lines are counted, so a small file cannot keep Qt busy for minutes; the slowest ones measured take about 0.4 seconds as the 40-pixel icon of a card and 3 seconds on a screen at 200%) or for buffers of more than 100 times the area of the picture (filters, masks, patterns and groups with an opacity need them); the check itself gets 5 seconds a file and 1 GB of memory, and the shell loads a private copy in `XDG_RUNTIME_DIR`, so a FIFO cannot freeze it and the file cannot be swapped after the check. A card and a toast decode that copy beside the thread that draws, so a slow picture does not freeze the Bar. Not covered: a file on a mount that hangs in the kernel can still hold up all later images, one Notification with tens of thousands of actions blocks the Bar for seconds inside Quickshell, and Qt decodes up to 256 MB for one picture, with as much again or more while it unpacks a progressive JPEG. A click (or Enter or Space) opens a named file only when `scripts/copyimage.sh` finds PNG, JPEG, GIF or WebP bytes in a regular file, and a path with a control character is not taken; the opener reads the file afterwards, so a sender that swaps it in between is not caught. |
 | Urgency of a notification: its critical hint, desktop entry and app name | Any D-Bus client; both names are the sender's own claim | An urgent one (critical, or an app named in the `urgentApps` setting) pops up under do not disturb, stays until dismissed and plays the sound. Any client can claim critical or a listed app's name, so it can keep toasts on screen and ring. The toast limit bounds what shows (the rest wait behind the "+N more" pill), but urgent ones still waiting to be seen are exempt from the history cap of 100. At 200 they go too (`services/NotifCap.js`): the sender with the most loses its oldest first, so a flood pushes out itself first. A flood that uses many names can still push out a real one. At most one sound plays at a time (a chime asked for while one plays is dropped, so a flood rings once per chime length) and a player that hangs is stopped after 10 s. The sound is always the file from the `urgentSoundFile` setting: a notification's own `sound-file` or `sound-name` hint is ignored. A browser does not name the website, so listing a browser makes every site allowed to notify in it urgent. |
 | The reader named in a KeePassXC notification ("was used by <command> (PID: n)") | Any D-Bus client: the app name "KeePassXC" and the body are the sender's own claim | Shown as plain text with that app's icon from its desktop entry; only the last "was used by" counts, so an entry's name cannot stand in for the reader. For secret-tool, the names of up to 6 parent processes are read from `/proc/<pid>/status` by one `awk` run at a time (the PID is digits only, passed as an argument, never in a script; at most 8 lookups wait, the oldest dropped). They are used only when the first name is secret-tool's own, so a PID now held by another process is not trusted. A fake KeePassXC notification can make the card name any process the user can see in `/proc`, which every local app can already read. The card is a hint, not proof of who read a secret. |
-| A click on a notification | The notification's own data | Goes to the app's default action, else its window found by class (app id, never title), else the image file it names, and only if that is an absolute local path with an image extension (`file://` decoded first). |
+| A click on a notification | The notification's own data | Goes to the app's default action, else its window found by class (app id, never title), else the image file it names, and only if that is an absolute local path with an image extension (`file://` decoded first). An SVG does not count: the click does what it does without a picture. |
 | Screenshot preview on a card | A sender named "hyprshot" or a path containing `/Screenshots/` | Decodes the local image for display only, at most 400 by 720 pixels; nothing is sent anywhere. An SVG shows as the icon only, never as a preview. Any app can ask for a preview of an image the user can read; turn it off with the `shotPreview` setting. |
 | System tray items: labels, icons, menu structure | Tray clients | Plain text. A menu label is one line of at most 200 characters without control characters and bidirectional overrides, and a menu shows at most 200 entries. The Bar shows at most 30 items. Icons load only from the icon theme, image data the app sent, or a file in an absolute icon folder; a remote URL is never fetched. |
 | Wi-Fi and Bluetooth names | Nearby access points and devices | Plain text, one line of at most 100 characters without control characters and bidirectional overrides. A Bluetooth device is marked trusted only after pairing has succeeded. |
@@ -90,11 +90,13 @@ the user's is never touched); both are cleared when the bar starts and when it e
 
 Install hints for a missing program are shown with a copy button and never run. Whether a program exists is
 probed with `command -v` and the name as an argument; whether a package exists is asked of the local package
-database, read only. "Update now" opens a terminal running `scripts/update.sh` (`paru -Syu`); the password
+database, read only. "Update now" opens a terminal running `scripts/update.sh` (`paru -Syu`, with the Arch news); the password
 prompt belongs to that terminal and the shell never sees it. The update check syncs a private copy of the
 package databases under `$XDG_RUNTIME_DIR` (without it, in a fresh `mktemp -d` folder removed after the check); a lock there keeps
 two checks from running at once, and a query that fails is never counted as "nothing pending".
-The shell itself makes no network connections.
+The Shell opens no network connection itself. The update check does, through pacman and paru: 20 seconds after the start and
+then every 30 minutes by default. It asks the Arch mirrors, and paru asks the AUR about the packages that came from there. It runs only while
+the Updates widget is on the bar.
 
 ## Boundaries between the parts
 
@@ -102,12 +104,13 @@ The shell itself makes no network connections.
 events through Hyprland's socket. This is Quickshell's and Hyprland's normal model. None of these return data or
 run a command of the caller's choosing.
 
-- The bar (target `sleepybar`): `toggle(name)` opens or closes a popup, `sleepylock()` starts the lock screen,
+- The bar (target `sleepybar`): `toggle(name)` opens or closes a popup, which takes the keyboard until it closes
+  (Escape closes it), so a caller can pull the user's typing away from a window; it never gets to see the keys. `sleepylock()` starts the lock screen,
   `clearNotifications()` clears the notification list, and `recording(on)` shows or hides the right island's
   recording dot. The dot is only what a recorder says: any caller can show it, or hide it while a recording runs.
 - Sleepysettings, while it runs (target `sleepysettings`): `close()`, `tab(name)`, `stage(key,
-  value)` and `discard()`. `stage` takes plain settings only (a number is clamped to its range; lists and tables
-  are refused) and only stages them: the bar previews them, and nothing is written until the user presses Apply.
+  value)` and `discard()`. `stage` takes plain settings only (a number is clamped to its range; lists, tables
+  and settings that name a program to run are refused) and only stages them: the bar previews them, and nothing is written until the user presses Apply.
 - The Keybinds window, while it runs (target `sleepykeys`): `close()`.
 - Custom events through Hyprland's socket: `sleepyshell:toggle:<name>`, `sleepyshell:sleepylock`,
   `sleepyshell:capslock`, `sleepyshell:keybinds`, `sleepyshell:keys`, `sleepyshell:clicks`,
@@ -131,7 +134,7 @@ after all). The socket is opened under the resolved path. A check that cannot ru
 parents are not checked, and the check is made once, when the process starts. The
 messages only stage, commit or toggle: `preview`, `commit` (the bar writes `sleepysettings.toml`) and `toggle`
 (open a popup), plus `chime` (play the urgent-notification sound file chosen in the settings, for the Play button). No message can run a command or write a Hyprland file; a commit may store a custom lid or
-battery command, which runs on that event, never on receipt. Every `preview` and `commit` is checked against the
+battery command, the terminal, the apps started at login and tools of the Control centre, which run on that event or click, never on receipt; a preview can show such a tool before it is saved. Every `preview` and `commit` is checked against the
 settings schema before anything is applied: an unknown key or a value of the wrong kind refuses the whole
 message, and numbers are clamped to their range. Any process that can open the socket can change the shell's
 settings, which is why it must stay in the private runtime directory: if `XDG_RUNTIME_DIR` fails the check
@@ -139,6 +142,8 @@ above, neither end opens the socket; the bar logs one line, Sleepysettings says 
 bar and saves the file itself on Apply, without a live preview. The
 lock's flock file has no such fallback: it is used only inside a runtime directory the user owns, and without
 one the lock starts without it rather than not at all. A flock file that cannot be opened does not stop the lock either.
+The Shell starts the lock through `scripts/startlock.sh`; if that script cannot run, the Shell starts the lock without the
+flock.
 
 **Passwords.** Sleepylock checks the password with PAM directly, using the `login` service, so `pam_faillock`
 counts wrong attempts like a TTY login. PAM is answered with the password as it was when the check started, so
@@ -158,7 +163,8 @@ listens to logind's `Lock` and `Unlock` only for its own session (it asks logind
 and fails closed until it has it), so another session being unlocked leaves it locked. A flock allows one lock
 process at a time. If the compositor does not confirm the lock within 8 s, a watchdog gives up and the lock exits with
 an error. Hyprland hides the session as soon as it is asked and confirms within 5 s, so the session can then be hidden
-without a password field: a new lock (SUPER+L) takes it over. Killing the lock process by hand leaves the compositor's lock in place; a new lock
+without a password field: a new lock (SUPER+L) takes it over. If the compositor ends a lock it had confirmed, the lock
+says in a notification that the screen may not be locked, and ends; it does not lock again by itself. Killing the lock process by hand leaves the compositor's lock in place; a new lock
 process can take it over, and `loginctl unlock-session` from a TTY is the supported way out. When hypridle runs
 as a systemd service, its `lock_cmd` starts the lock in a systemd scope of its own (`systemd-run --user
 --scope`), so a restart of `hypridle.service` (the bar does one when the charger is plugged in or out and the timers differ) does not stop the lock
@@ -256,7 +262,8 @@ the installer's helpers need it.
 - **New files of its own:** the link `~/.config/quickshell/sleepyshell` to the clone; `sleepysettings.toml` from
   `data/default-settings.toml` when there is no settings file (an old `settings.json` is left for the shell to
   migrate); `~/.config/hypr/modules/sleepyshell.lua` (starts the shell, its window and layer rules, and the
-  shell's keys where they are free); `sleepybinds.lua` and `hypridle.conf` when they do not exist; matugen's
+  shell's keys where they are free); `sleepybinds.lua` and `hypridle.conf` when they do not exist (the module
+  loads the keybinds file only when its name has nothing but letters, digits, `_` and `-`); matugen's
   `config.toml` when there is none.
 - **Files of the user's, each only after a question that shows the change, with a copy kept first:** an
   existing `~/.config/quickshell/sleepyshell` (moved aside, never deleted); a `sleepyshell.lua` the installer did
@@ -265,7 +272,8 @@ the installer's helpers need it.
   lists, named in the question. A file that changed between the question and the write is not written. The
   installer's own module is rewritten on a later run when its text changes, with a copy kept.
 - **Not changed:** other bars, notification daemons, polkit agents or wallpaper programs the config starts, and
-  keys the config already binds; the final report names them instead.
+  keys the config already binds; the final report names them instead. When the Hyprland config, or a file it loads,
+  cannot be read, the installer stops before it changes anything.
 - **The record:** every package installed (explicit or a dependency, repository or AUR), service enabled, link,
   file created, moved or changed, with the copies, goes into `$XDG_STATE_HOME/sleepyshell/install/manifest.tsv`;
   the copies are under `backups/<run>/` beside it, and each run's report is kept there. That folder is for the

@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import Quickshell.Services.Polkit
 import qs
 import qs.components
+import qs.services
 import "../../../services/NotifText.js" as NotifText
 
 // The session's polkit agent: the password prompt an app gets when it needs admin rights
@@ -43,6 +44,9 @@ Scope {
         field.text = "";
     }
     onAskingChanged: if (asking) checking = false
+    // an open Dropdown holds the keyboard, and the password must not be typed into it
+    onShownChanged: if (shown && Popouts.current) // qmllint disable unqualified
+        Popouts.current.open = false // qmllint disable unqualified
 
     // A check that never ends (a PAM module that hangs) would hold the prompt, and the app behind it, for good: 30 s
     // after a submitted password the request is cancelled (the app is told it was not authorised) and a notification

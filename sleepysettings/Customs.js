@@ -52,6 +52,10 @@ function command(text) {
 function isCommand(v) {
     return typeof v === "string" && v.indexOf(COMMAND_PREFIX) === 0;
 }
+// a setting that names a program to run: another program may not stage it (sleepysettings.qml, `stage`)
+function startsProgram(key, v) {
+    return key === "defaultTerminal" || key === "workspaceApps" || isCommand(v);
+}
 function commandText(v) {
     return isCommand(v) ? v.slice(COMMAND_PREFIX.length) : "";
 }

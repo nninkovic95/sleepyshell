@@ -3,9 +3,8 @@
 
 The lock starts helpers (gdbus monitor) that outlive it when it is killed or crashes. With the flock's file
 descriptor inherited by them, every later lock from the Bar or hypridle exited 75 without a word.
-Runs the command of services/SleepylockLauncher.qml's kind (hypridle.conf's lock_cmd, from scripts/idle.py)
-and the launcher's own, each with a fake qs that leaves a child behind and dies: the guard is free again and the user
-is told. Needs flock.
+Runs hypridle.conf's lock_cmd (from scripts/idle.py) and the Shell's entry point (scripts/startlock.sh), each with a
+fake qs that leaves a child behind and dies: the guard is free again and the user is told. Needs flock.
 
     python3 tests/lock_flock.py
 """
@@ -30,12 +29,6 @@ def free(path):
     return True
 
 
-def launcher_command():
-    text = (ROOT / "services" / "SleepylockLauncher.qml").read_text()
-    script = re.search(r"execDetached\(\[\"sh\", \"-c\", '(.*?)', \"sh\"", text, re.S).group(1)
-    return ["sh", "-c", script, "sh", "/nowhere/sleepylock.qml"]
-
-
 def idle_command(env):
     out = subprocess.run([sys.executable, "-I", str(ROOT / "scripts" / "idle.py"), "--print", "--ac"], env=env,
                          capture_output=True, text=True, check=True).stdout
@@ -56,7 +49,7 @@ def main():
         env = {"PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp), "XDG_RUNTIME_DIR": str(tmp / "run"),
                "XDG_CONFIG_HOME": str(tmp / "config"), "PIDFILE": str(tmp / "pid"), "NOTED": str(tmp / "noted"),
                "SLEEPYSHELL_SETTINGS": str(tmp / "none.toml")}
-        for name, command in (("launcher", launcher_command()), ("hypridle lock_cmd", idle_command(env))):
+        for name, command in (("entry point", ["bash", str(ROOT / "scripts" / "startlock.sh")]), ("hypridle lock_cmd", idle_command(env))):
             (tmp / "noted").unlink(missing_ok=True)
             subprocess.run(command, env=env, timeout=30)
             said = (tmp / "noted").exists()

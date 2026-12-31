@@ -1,6 +1,6 @@
 #!/bin/sh
 # The updater's terminal (services/Updates.qml, "Update now"): a big "UPDATER" banner so the sudo prompt
-# does not sit in a bare window, then paru -Syu. In place of fastfetch's CachyOS logo
+# does not sit in a bare window, then paru -Syu with the Arch news. In place of fastfetch's CachyOS logo
 # (letters only, outline only, bold and italic): JetBrains Mono ExtraBold Italic
 # rendered once to a grid and reduced to its edge cells, each drawn with its own letter. Written
 # out here, no figlet (no extra packages). 106 columns wide. Blue is palette colour 4, which
@@ -19,7 +19,8 @@ U  U  U  U      P P            D   DDDD DD     A A    A  A        T  T         E
 
 BANNER
 printf '\033[0m'
-paru -Syu
+# Arch asks its users to read its news before an update: paru shows what is new and then asks as always
+paru -Syu --newsonupgrade
 echo
 echo 'Done. Press Enter to close.'
 read -r _

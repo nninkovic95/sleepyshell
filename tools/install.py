@@ -13,13 +13,15 @@
                                   prints {"ok", "backups": [{"path", "backup"}], "missing": [path]}
   install.py sha PATH             the sha256 of PATH's content, or "none" when it does not exist
   install.py notes PLAN           the sentences the final report gives for what plan found and left alone: programs the
-                                  config starts that do the shell's jobs, keys that were already bound
+                                  config starts that do the shell's jobs, keys that were already bound, a
+                                  keybinds file that is not loaded
 
 `plan` reads (never writes): the Hyprland Lua config through scripts/hyprconf.py discover (whether the installer's module
-is loaded, which of its keys are already bound, what the config already starts), the matugen config (whether it has a
+is loaded, which of its keys are already bound, what the config already starts; when it cannot be read, plan says so on
+stderr and exits 1), the matugen config (whether it has a
 template that writes the shell's colors.json, every output path a theme run would rewrite), and the shell's settings file
-(the colours and keybinds paths). The module's text and the matugen lines are built here, so the installer shows exactly
-what it writes. Paths: the shell is this file's parent's parent; HOME and XDG_CONFIG_HOME as the session has them (an empty or
+(the colours and keybinds paths). When the theme is wanted and the colours path is not a full path, plan says so on stderr
+and exits 1. The module's text and the matugen lines are built here, so the installer shows exactly what it writes. Paths: the shell is this file's parent's parent; HOME and XDG_CONFIG_HOME as the session has them (an empty or
 relative XDG_CONFIG_HOME counts as unset: scripts/xdgdirs.py).
 
 Python standard library only.
@@ -32,12 +34,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-# hyprconf.py is loaded as a module for its header text; a --dry-run must leave no bytecode in the clone
+# hyprconf.py and theme.py are loaded as modules; a --dry-run must leave no bytecode in the clone
 sys.dont_write_bytecode = True
 
 SHELL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SHELL / "scripts"))
 import settingsfile  # noqa: E402
+import theme  # noqa: E402  (how a theme run reads a path, and its cache file)
 import userfile  # noqa: E402
 import xdgdirs  # noqa: E402
 
@@ -99,19 +102,27 @@ def tilde(p):
         return str(p)
 
 
-def expand(p):
-    return Path(os.path.expanduser(str(p)))
-
-
 def discover():
-    """hyprconf.py discover, as the shell itself reads the config ({} when it cannot be read)."""
+    """hyprconf.py discover, as the shell itself reads the config. Stops the run when the config, or a file it loads,
+    cannot be read: an empty answer would say that no key is bound and nothing is started."""
     import subprocess
-    r = subprocess.run([sys.executable, "-I", "-B", str(SHELL / "scripts" / "hyprconf.py"), "discover", "--root", str(HYPR)],
-                       capture_output=True, text=True, timeout=60)
+    said = "Your Hyprland config could not be read, so the keys and programs in it are not known: "
     try:
-        return json.loads(r.stdout)
+        r = subprocess.run([sys.executable, "-I", "-B", str(SHELL / "scripts" / "hyprconf.py"), "discover", "--root", str(HYPR)],
+                           capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        sys.exit(said + "reading it took longer than 60 seconds")
+    try:
+        d = json.loads(r.stdout)
     except ValueError:
-        return {}
+        d = None
+    if not isinstance(d, dict):
+        sys.exit(said + (r.stderr.strip().splitlines() or ["scripts/hyprconf.py gave no answer"])[-1])
+    # line 0 is a whole file; a single keybind that is not understood has its line and is no reason to stop
+    lost = [f"{u['file']} ({u['reason']})" for u in d.get("unreadable", []) if u["line"] == 0]
+    if lost:
+        sys.exit(said + ", ".join(lost))
+    return d
 
 
 def settings():
@@ -129,8 +140,12 @@ def combo(mods, key):
 def plan(theming, screenshots=False):
     d = discover()
     st = settings()
-    colors = expand(st["pathColors"] or settingsfile.DEFAULTS["pathColors"])
-    binds_path = expand(st["pathCustombinds"] or settingsfile.DEFAULTS["pathCustombinds"])
+    colors = theme.shell_path(st["pathColors"] or settingsfile.DEFAULTS["pathColors"])
+    # matugen and theme.py would each take such a path from another folder; install.sh handles the paths as lines
+    if theming and (not colors.is_absolute() or any(ord(c) < 32 or ord(c) == 127 for c in str(colors))):
+        sys.exit(f"pathColors in your settings file is {str(colors)!r}, which is not a full path (one that starts with / or "
+                 "~/), so it is not known which file the theme would rewrite. Correct it, or leave the theme part out.")
+    binds_path = theme.shell_path(st["pathCustombinds"] or settingsfile.DEFAULTS["pathCustombinds"])
     own = {str(MODULE.resolve()) if MODULE.exists() else str(MODULE)}
     files = [f for f in d.get("files", []) if not f.get("missing")]
     loaded = {str(Path(f["path"]).resolve()) for f in files}
@@ -139,7 +154,8 @@ def plan(theming, screenshots=False):
 
     # what the config already starts, outside the installer's own module
     execs = [e for e in d.get("execs", []) if str(Path(e["file"]).resolve()) not in own]
-    without_launcher = hyprconf().without_launcher
+    hyprconf = hyprconf_module()
+    without_launcher = hyprconf.without_launcher
     commands = [(e, without_launcher(e.get("command", "").split())) for e in execs]
     def launched(*names):
         return [e for e, words in commands if words and os.path.basename(words[0]) in names]
@@ -176,21 +192,17 @@ def plan(theming, screenshots=False):
             keys.append({"combo": " + ".join(mods + [key]), "what": what, "line": line})
 
     # the Keybinds tab's file: made with the Keybinds window's key when it does not exist yet
-    binds_req = None
-    try:
-        rel = binds_path.relative_to(HYPR).with_suffix("")
-        binds_req = ".".join(rel.parts)
-    except ValueError:
-        pass
+    # the name goes into Lua code: only one that the Keybinds tab's own rule allows (letters, digits, _ and -)
+    require, binds_why = hyprconf.new_line_for(binds_path, HYPR, HYPR, "lua")
+    binds_req = ".".join(binds_path.relative_to(HYPR).with_suffix("").parts) if require else None
     kw_hit = bound.get(combo(KEYS_WINDOW[0], KEYS_WINDOW[1]))
     # any key that already opens the Keybinds window (the Keybinds tab's own, or one of the user's) is enough
     kw_set = any('"sleepyshell:keybinds"' in b.get("raw", "") for b in d.get("binds", []))
     if kw_set:
         kw_hit = None
     # a new file gets the header the Keybinds tab writes, so the tab knows the file as its own
-    # BINDS_HEADER: the Keybinds tab writes the same lines into a new file
-    header = hyprconf().BINDS_HEADER
-    binds = {"path": str(binds_path), "exists": binds_path.exists(), "require": binds_req,
+    header = hyprconf.BINDS_HEADER
+    binds = {"path": str(binds_path), "exists": binds_path.exists(), "require": binds_req, "why": binds_why,
              "text": header + (KEYS_WINDOW[2] + "\n" if not kw_hit and not kw_set else ""),
              "loaded": str(binds_path.resolve()) in loaded_elsewhere if binds_path.exists() else False,
              "keysWindow": None if kw_hit or kw_set else {"combo": "SUPER + slash", "line": KEYS_WINDOW[2]},
@@ -215,18 +227,18 @@ def plan(theming, screenshots=False):
     main = d.get("main") or str(HYPR / "hyprland.lua")
     # a require of the module counts even while the module file is missing (a config copied from another machine)
     required = any(str(Path(f["path"]).resolve()) == str(MODULE.resolve()) for f in d.get("files", []))
-    hypr = {"main": main, "format": d.get("format", ""), "readable": bool(d), "requireLine": f'require("{MODULE_NAME}")',
+    hypr = {"main": main, "format": d.get("format", ""), "requireLine": f'require("{MODULE_NAME}")',
             "required": required, "mainSha": sha(main), "conflicts": conflicts,
             "startsHypridle": bool(launched("hypridle")),
             "shellStartedBy": [{"file": e["file"], "line": e["line"]} for e in shell_started]}
 
     return {"shell": str(SHELL), "link": str(LINK), "colors": str(colors), "hypr": hypr, "module": module,
             "binds": binds, "matugen": matugen_plan(colors, st["themePreset"]), "settings": settings_plan(),
-            "themeCache": str(Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "theme-last-source")}
+            "themeCache": str(theme.LAST)}
 
 
-def hyprconf():
-    """scripts/hyprconf.py as a module."""
+def hyprconf_module():
+    """scripts/hyprconf.py as a module: the installer shares its rules and its header with the Keybinds tab."""
     import importlib.util
     spec = importlib.util.spec_from_file_location("hyprconf", SHELL / "scripts" / "hyprconf.py")
     mod = importlib.util.module_from_spec(spec)
@@ -252,7 +264,11 @@ def notes(plan_path):
     for t in d["module"]["taken"]:
         out.append(f"{t['combo']} is already bound ({t['action'] or 'your bind'}, {t['file']} line {t['line']}), so "
                    f"{t['what']} got no key. Change your bind, or add a key for it in your own config.")
-    t = d["binds"]["keysWindowTaken"]
+    b = d["binds"]
+    if not b["require"] and not b["loaded"]:
+        out.append(f"The shell's module does not load your keybinds file {b['path']}: {b['why']}. Give it another name or "
+                   "place (Sleepysettings, Config tab), or load it in your own config.")
+    t = b["keysWindowTaken"]
     if t:
         out.append(f"SUPER + slash is already bound ({t['action'] or 'your bind'}), so the Keybinds window got no key. "
                    "Set one in Sleepysettings, Keybinds tab, Shell shortcuts.")
@@ -301,6 +317,21 @@ def module_text(keys, start_shell, start_wallpaper, binds_require):
             + SUM + hashlib.sha256(body.encode()).hexdigest() + "\n" + body)
 
 
+def matugen_outputs(value):
+    """The files one template's output_path names, as matugen reads it: a text or a list of texts, "~" as the home folder
+    and any other relative path, "~NAME/" too, from the folder of the config file itself (a link is followed). Raises
+    ValueError."""
+    values = value if isinstance(value, list) else [value]
+    for v in values:
+        if not isinstance(v, str):
+            raise ValueError("output_path is neither a text nor a list of texts")
+        # install.sh handles the paths as lines
+        if any(ord(c) < 32 or ord(c) == 127 for c in v):
+            raise ValueError("output_path has a control character")
+    folder = MATUGEN.resolve().parent
+    return [folder / theme.shell_path(v) for v in values]
+
+
 def matugen_plan(colors, preset=""):
     """Does matugen's config write the shell's colours, and which files would a theme run rewrite?"""
     out = {"path": str(MATUGEN), "exists": MATUGEN.exists(), "parses": True, "error": "", "hasColors": False,
@@ -319,10 +350,15 @@ def matugen_plan(colors, preset=""):
         if isinstance(t, dict) and any("hook" in k for k in t):
             out["hooks"].append(name)
         if isinstance(t, dict) and "output_path" in t:
-            p = expand(t["output_path"])
-            outputs.append(p)
-            if p == colors or (p.exists() and colors.exists() and p.resolve() == colors.resolve()):
-                out["hasColors"] = True
+            try:
+                paths = matugen_outputs(t["output_path"])
+            except ValueError as e:
+                out.update(parses=False, error=f"template {name}: {e}", hasColors=False, outputs=[])
+                return out
+            for p in paths:
+                outputs.append(p)
+                if p == colors or (p.exists() and colors.exists() and p.resolve() == colors.resolve()):
+                    out["hasColors"] = True
     name = "sleepyshell"
     n = 2
     while name in templates:

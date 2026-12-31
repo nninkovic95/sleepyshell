@@ -26,9 +26,9 @@ A preset skips matugen: the script reads matugen's config (templates, [config.cu
 "custom" table of its import_json_files), replaces {{colors.<role>.default.hex}} and
 {{custom.<key>}} in every template itself and writes each output_path atomically (a link is written through: the
 link stays and the file it points to is replaced). The variant defaults to the first one of the Theme tab's
-dark/light mode. An unknown placeholder, or an output_path that is a link to a missing file, stops the run before
-anything is written. The shell's palette goes to the file the shell reads (settings key pathColors), from a built-in list
-of roles when no template writes that file. A pathColors other than the default must be a full path to a palette file
+dark/light mode. An unknown placeholder, or an output_path that is a link to a missing file or starts with
+"~NAME", stops the run before anything is written. The shell's palette goes to the file the shell reads (settings key
+pathColors), from a built-in list of roles when no template writes that file. A pathColors other than the default must be a full path to a palette file
 or to no file yet, else nothing is written. THEME_SETTINGS (a .toml, or a .json by its suffix) and THEME_MATUGEN_CONFIG point it at other files (tests).
 A settings file that exists but does not parse stops every theme run but --list-presets (exit 9, with a notification
 saying why): the wallpaper and the colours would otherwise come from the defaults.
@@ -307,7 +307,7 @@ def load_presets():
             if not isinstance(variants, dict) or not all(isinstance(v, dict) for v in variants.values()):
                 raise ValueError("variants are not tables")
             found[p.stem] = d
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             print(f"theme: skipping unreadable preset {p.name}", file=sys.stderr)
     return found
 
@@ -316,13 +316,16 @@ def list_presets():
     keys = ("surface", "surface_container", "on_surface", "primary", "on_primary", "secondary", "tertiary", "error")
     out = []
     for fam, d in load_presets().items():
-        out.append({
-            # str: TOML also has dates, which JSON does not
-            "id": fam, "name": str(d.get("name", fam)), "source": str(d.get("source", "")),
-            "license": str(d.get("license", "")),
-            "variants": [{"id": vk, "mode": str(v.get("mode", "dark")), "colors": {k: str(v.get(k, "")) for k in keys}}
-                         for vk, v in d.get("variants", {}).items()],
-        })
+        try:
+            out.append({
+                # str: TOML also has dates, which JSON does not
+                "id": fam, "name": str(d.get("name", fam)), "source": str(d.get("source", "")),
+                "license": str(d.get("license", "")),
+                "variants": [{"id": vk, "mode": str(v.get("mode", "dark")), "colors": {k: str(v.get(k, "")) for k in keys}}
+                             for vk, v in d.get("variants", {}).items()],
+            })
+        except (ValueError, RecursionError):    # a number too long to print, or tables too deep
+            print(f"theme: skipping unreadable preset {fam}.toml", file=sys.stderr)
     return out
 
 
@@ -391,6 +394,10 @@ def matugen_setup(config_path):
     for name, t in conf.get("templates", {}).items():
         if "input_path" not in t or "output_path" not in t:
             raise SystemExit(f"theme: template '{name}' needs input_path and output_path")
+        # Python would take NAME's home folder, matugen a folder called "~NAME": a file nobody was asked about
+        if re.match(r"~[^/]", str(t["output_path"])):
+            raise SystemExit(f"theme: nothing written: template '{name}': output_path {t['output_path']} starts with ~ and a "
+                             "name; write the full path instead")
         templates.append((name, Path(os.path.expanduser(t["input_path"])),
                           Path(os.path.expanduser(t["output_path"]))))
     return templates, custom

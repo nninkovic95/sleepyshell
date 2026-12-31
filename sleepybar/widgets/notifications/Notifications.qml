@@ -103,6 +103,11 @@ BarButton {
         function onOpenChanged() {
             if (!pop.open && Notifs.clearing)
                 Notifs.clearAll();
+            // the keyboard starts on the list, with no card picked
+            if (pop.open) {
+                notifList.currentIndex = -1;
+                Qt.callLater(notifList.forceActiveFocus);
+            }
         }
     }
 
@@ -201,6 +206,36 @@ BarButton {
             rightMargin: Theme.liftMaxPx
             topMargin: Theme.liftMaxPx
             bottomMargin: Theme.liftMaxPx
+            // walked like the Power menu: arrows or Tab move, Enter and Space do what a click does, Delete what the x does
+            activeFocusOnTab: true
+            // The Notification the user marked. The list moves the mark to a neighbour when a card leaves, and a sender
+            // can take its card away at any moment: then nothing is marked, so Enter never runs a card nobody chose.
+            property var walkedTo: null
+            onCurrentItemChanged: if (currentItem && currentItem.notif !== walkedTo) // qmllint disable missing-property
+                currentIndex = -1
+            Keys.onPressed: event => {
+                const k = event.key;
+                const down = k === Qt.Key_Down || k === Qt.Key_Tab;
+                if (down || k === Qt.Key_Up || k === Qt.Key_Backtab) {
+                    const to = Math.max(0, Math.min(notifList.count - 1, notifList.currentIndex + (down ? 1 : -1)));
+                    notifList.walkedTo = root.listOrder[to] ?? null;
+                    notifList.currentIndex = to;
+                } else if (!notifList.currentItem?.picked) {
+                    // also for the moment in which a card is gone and the list has not moved on yet
+                    return;
+                } else if (k === Qt.Key_Delete) {
+                    const at = notifList.currentIndex, gone = notifList.walkedTo;
+                    // the user's own removal: the mark goes on to the next card
+                    notifList.walkedTo = root.listOrder[at + 1] ?? root.listOrder[at - 1] ?? null;
+                    Notifs.dismiss(gone); // qmllint disable unqualified
+                } else if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space) {
+                    if (!event.isAutoRepeat)
+                        notifList.currentItem.activate(); // qmllint disable missing-property
+                } else {
+                    return;
+                }
+                event.accepted = true;
+            }
             // Settings' "List order"
             // a ScriptModel, not the array itself: a new array rebuilt every card on each change,
             // which cut the Clear all swipes short and skipped the displaced transition
@@ -223,6 +258,7 @@ BarButton {
                 width: ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
                 swipeIndex: index
                 notif: modelData
+                picked: ListView.isCurrentItem && modelData !== null && modelData === notifList.walkedTo
                 onActivated: pop.open = false
             }
         }

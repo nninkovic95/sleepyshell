@@ -1,9 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Quickshell.Widgets
 import qs
 import qs.services
+import "SideGeometry.js" as Geometry
 
 // A side island: a bar island with inverted (concave) corners where it meets a screen edge, so it
 // looks carved out of the edge. No drop shadow: the islands are frosted glass (translucent fill +
@@ -23,9 +23,11 @@ import qs.services
 //   hangY        where a dropdown's top edge sits (the island's bottom edge)
 //   canExtend    true when the island widens itself so a dropdown hangs flush under its straight
 //                bottom edge; false: the dropdown floats as a card under it
-//   drawsPanel, dropLayer   true when the island draws the dropdown's fill itself as part of its own outline (the
-//                centre island); the dropdown's content then goes into dropLayer, in the island's own coordinates,
-//                and the dropdown draws no fill (false and null here: the bar draws a side island's dropdowns)
+//   drawsFill    true when the dropdown is a part of the island's own outline: the dropdown then draws no fill (here:
+//                while canExtend; a floating card is a plane of its own)
+//   drawsPanel, dropLayer   true when the island also places and holds the panel in its own window (the centre
+//                island); the dropdown's content then goes into dropLayer, in the island's own coordinates (false and
+//                null here: the bar holds a side island's dropdowns)
 //   straightEdge()           the straight part of the bottom edge on screen, {l, r}, without any extension (asked
 //                            only while canExtend is false)
 //   fitPanel(panelX, panelW, drop)  widen the island over the dropdown `drop`'s panel at panelX..panelX+panelW;
@@ -33,6 +35,7 @@ import qs.services
 //                            extended, {edgeL, edgeR}; an island that draws the panel returns where it sits
 //   releasePanel(drop)       drop the extension for that dropdown again (a side island ignores `drop`: Popouts keeps
 //                            one dropdown open at a time, so the one releasing is the one it widened for)
+//   forgetPanel(drop)        `drop` is being destroyed: draw no part for it (side islands only)
 // The island owns its geometry: a dropdown never writes extendLeft / extendRight itself.
 Item {
     id: root
@@ -49,6 +52,7 @@ Item {
     readonly property var hostWindow: null
     readonly property real hangY: Theme.barHeight
     readonly property bool canExtend: Settings.dropdownFit !== "float"
+    readonly property bool drawsFill: canExtend
     readonly property bool drawsPanel: false
     readonly property Item dropLayer: null
 
@@ -65,7 +69,20 @@ Item {
     // panel and its fillets sit under the straight part (a panel edge that landed on a
     // round corner left a notch, so the island is extended to fit it). A glued end is
     // the screen edge and never grows.
-    function fitPanel(panelX, panelW) {
+    function fitPanel(panelX, panelW, panelDrop) {
+        if (panelDrop !== drop) {
+            const now = drawnPanel;
+            handoverAnim.stop();
+            startPanel = null;
+            handover = 1;
+            if (now && now.h > 0) {
+                const left = root.x + root.hostX;
+                startPanel = { x0: now.x0 + left, x1: now.x1 + left, h: now.h };
+                handoverAnim.start();
+                handover = 0;
+            }
+            drop = panelDrop;
+        }
         const e = straightEdge();
         extendLeft = glueLeft ? 0 : Math.max(0, e.l + r - panelX);
         extendRight = glueRight ? 0 : Math.max(0, panelX + panelW + r - e.r);
@@ -73,6 +90,11 @@ Item {
             edgeL: glueLeft ? panelX : e.l + r,
             edgeR: glueRight ? panelX + panelW : e.r - r
         };
+    }
+
+    function forgetPanel(panelDrop) {
+        if (panelDrop === drop)
+            drop = null;
     }
 
     function releasePanel() {
@@ -103,9 +125,62 @@ Item {
     implicitWidth: row.implicitWidth + padding * 2 + extendLeft + extendRight
     implicitHeight: Theme.barHeight
 
-    // ---- drawing: the pill with the content, then the four fillets ----
-    // The pill is also the content's clip (Quickshell's ClippingRectangle replaced an
-    // offscreen layer with a MultiEffect mask), so the island's fill and its contents are one item.
+    // ---- the Dropdown in the outline ----
+    // The one hanging under the island (kept while it closes). One that takes over goes from the shape on screen to its
+    // own on the islands' clock, so the outline neither jumps nor holds two.
+    property var drop: null
+    property var startPanel: null
+    property real handover: 1
+    NumberAnimation {
+        id: handoverAnim
+        target: root
+        property: "handover"
+        from: 0
+        to: 1
+        duration: Theme.islandMs // qmllint disable unqualified
+        easing.type: Theme.islandEaseSlide // qmllint disable unqualified
+    }
+    // {x0, x1, h} in the island's coordinates, or null. The island is a child of the bar window's content, so its x and
+    // the panel's are measured from the same edge.
+    readonly property var drawnPanel: {
+        const left = root.x + root.hostX;
+        const to = drawsFill && drop ? { x0: drop.sideL - left, x1: drop.sideR - left, h: drop.panel.height } : null;
+        if (!drawsFill || handover >= 1 || !startPanel)
+            return to;
+        const from = { x0: startPanel.x0 - left, x1: startPanel.x1 - left, h: startPanel.h };
+        const mix = (a, b) => Math.round(a + (b - a) * handover);
+        return { x0: mix(from.x0, to ? to.x0 : from.x0), x1: mix(from.x1, to ? to.x1 : from.x1), h: mix(from.h, to ? to.h : 0) };
+    }
+
+    // ---- drawing: one outline (IslandShape.qml), and the content clipped to the island ----
+    IslandShape {
+        objectName: "islandOutline"
+        width: root.width
+        height: root.height
+        readonly property var sky: Geometry.outline({
+            left: 0,
+            right: root.width,
+            barH: Theme.barHeight, // qmllint disable unqualified
+            radius: root.r,
+            glueLeft: root.glueLeft,
+            glueRight: root.glueRight,
+            panel: root.drawnPanel
+        })
+        from: sky
+        to: sky
+        t: 0
+        radius: root.r
+        glueLeft: root.glueLeft
+        glueRight: root.glueRight
+        color: Theme.barBg // qmllint disable unqualified
+        Behavior on color {
+            ColorAnimation {
+                duration: 200
+            }
+        }
+    }
+
+    // the content's clip (Quickshell's ClippingRectangle replaced an offscreen layer with a MultiEffect mask)
     // The content is clipped to the island's own shape because a lifted button (Lift.qml) grows and
     // casts a shadow, and in a rounded end of the island its inset highlight, concentric with the
     // island's corner, then poked out past the border.
@@ -117,12 +192,8 @@ Item {
         topRightRadius: 0
         bottomLeftRadius: root.glueLeft ? 0 : root.r
         bottomRightRadius: root.glueRight ? 0 : root.r
-        color: Theme.barBg
-        Behavior on color {
-            ColorAnimation {
-                duration: 200
-            }
-        }
+        // the clip only: the outline behind it is the fill
+        color: "transparent"
 
         // where centring with an offset of (extendLeft - extendRight) / 2 would put it, but always on a whole
         // pixel: Qt rounds the centred place and then adds the offset, which stepped by half a pixel as the island
@@ -132,83 +203,6 @@ Item {
             anchors.top: parent.top
             x: root.padding + root.extendLeft
             spacing: Theme.gap
-        }
-    }
-
-    Shape {
-        anchors.fill: pill
-        preferredRendererType: Shape.CurveRenderer
-
-        // fillet outside the top-left corner, toward the top edge
-        ShapePath {
-            strokeWidth: 0
-            strokeColor: "transparent"
-            fillColor: root.glueLeft ? "transparent" : pill.color
-            startX: -root.r
-            startY: 0
-            PathLine { x: 0; y: 0 }
-            PathLine { x: 0; y: root.r }
-            PathArc {
-                x: -root.r
-                y: 0
-                radiusX: root.r
-                radiusY: root.r
-                direction: PathArc.Counterclockwise
-            }
-        }
-
-        // fillet outside the top-right corner, toward the top edge
-        ShapePath {
-            strokeWidth: 0
-            strokeColor: "transparent"
-            fillColor: root.glueRight ? "transparent" : pill.color
-            startX: pill.width + root.r
-            startY: 0
-            PathLine { x: pill.width; y: 0 }
-            PathLine { x: pill.width; y: root.r }
-            PathArc {
-                x: pill.width + root.r
-                y: 0
-                radiusX: root.r
-                radiusY: root.r
-                direction: PathArc.Clockwise
-            }
-        }
-
-        // fillet below the bottom-left corner, toward the left screen edge
-        ShapePath {
-            strokeWidth: 0
-            strokeColor: "transparent"
-            fillColor: root.glueLeft ? pill.color : "transparent"
-            startX: 0
-            startY: pill.height
-            PathLine { x: 0; y: pill.height + root.r }
-            PathArc {
-                x: root.r
-                y: pill.height
-                radiusX: root.r
-                radiusY: root.r
-                direction: PathArc.Clockwise
-            }
-            PathLine { x: 0; y: pill.height }
-        }
-
-        // fillet below the bottom-right corner, toward the right screen edge
-        ShapePath {
-            strokeWidth: 0
-            strokeColor: "transparent"
-            fillColor: root.glueRight ? pill.color : "transparent"
-            startX: pill.width
-            startY: pill.height
-            PathLine { x: pill.width; y: pill.height + root.r }
-            PathArc {
-                x: pill.width - root.r
-                y: pill.height
-                radiusX: root.r
-                radiusY: root.r
-                direction: PathArc.Counterclockwise
-            }
-            PathLine { x: pill.width; y: pill.height }
         }
     }
 }

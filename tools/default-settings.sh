@@ -42,12 +42,16 @@ DEFAULTS_OUT=$TMP/out.toml QT_QPA_PLATFORM=offscreen timeout 60 qs -p "$TMP/s/de
 [ -s "$TMP/out.toml" ] || { echo "default-settings: nothing was rendered" >&2; tail -20 "$TMP/log" >&2; exit 1; }
 
 if [ "$CHECK" = 1 ]; then
-    if cmp -s "$TMP/out.toml" "$OUT"; then
+    # git: cmp and diff are in a package that not every system has, and a missing one looked like a file out of date
+    differs=0
+    git diff --no-index --no-ext-diff --no-color -- "$OUT" "$TMP/out.toml" >"$TMP/diff" 2>&1 || differs=$?
+    if [ "$differs" = 0 ]; then
         echo "default-settings: $OUT is up to date"
         exit 0
     fi
+    [ "$differs" = 1 ] || { echo "default-settings: $OUT could not be compared:" >&2; head -40 "$TMP/diff" >&2; exit 1; }
     echo "default-settings: $OUT is out of date; run tools/default-settings.sh" >&2
-    diff -u "$OUT" "$TMP/out.toml" 2>/dev/null | head -40 >&2 || true
+    head -40 "$TMP/diff" >&2
     exit 1
 fi
 mkdir -p "$(dirname "$OUT")"

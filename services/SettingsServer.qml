@@ -102,9 +102,12 @@ QtObject {
     }
 
     // -n: a second launch while the window is starting does nothing; its connection tells the
-    // bar when it is up
+    // bar when it is up. The Shell's process number lets the window name the Quickshell the Shell runs on
     function launch() {
-        Quickshell.execDetached(["qs", "-n", "-p", Quickshell.shellDir + "/sleepysettings.qml"]);
+        Quickshell.execDetached({
+            command: ["qs", "-n", "-p", Quickshell.shellDir + "/sleepysettings.qml"],
+            environment: { SLEEPYSHELL_BAR_PID: String(Quickshell.processId) }
+        });
         launchWait.restart();
     }
 
@@ -116,16 +119,17 @@ QtObject {
     }
 
     // `from`: the socket the line came from
+    // the text of a message stays out of the log: it can hold the user's own commands
     function receive(line, from = client) {
         let m;
         try {
             m = JSON.parse(line);
         } catch (e) {
-            console.warn("settings: unreadable message from the window:", line);
+            console.warn("settings: unreadable message from the window,", line.length, "characters");
             return;
         }
         if (m === null || typeof m !== "object") {
-            console.warn("settings: unreadable message from the window:", line);
+            console.warn("settings: unreadable message from the window,", line.length, "characters");
             return;
         }
         switch (m.type) {
@@ -164,7 +168,7 @@ QtObject {
             Chime.play();
             break;
         default:
-            console.warn("settings: unknown message from the window:", line);
+            console.warn("settings: unknown message from the window,", line.length, "characters");
         }
     }
 

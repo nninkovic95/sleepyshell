@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.services
 import qs.sleepybar.popups.polkit
 
 // The harness of tests/polkit_prompt.py, which copies it as shell.qml into a throwaway shell folder, with a
@@ -43,6 +44,10 @@ ShellRoot {
         actionId: "org.example.second"
     }
 
+    QtObject {
+        id: dropdown
+        property bool open: false
+    }
     PolkitPrompt {
         id: prompt
     }
@@ -53,7 +58,11 @@ ShellRoot {
         const agent = prompt.testAgent;
         const field = prompt.testField;
 
+        // an open Dropdown holds the keyboard: it must be gone when a password is asked
+        dropdown.open = true;
+        Popouts.opened(dropdown);
         agent.flow = first;
+        check(!dropdown.open, "a Dropdown stayed open over the password prompt");
         field.text = "half-typed";
         // another request takes its place while the window stays up
         agent.flow = second;

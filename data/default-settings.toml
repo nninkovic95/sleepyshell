@@ -319,14 +319,14 @@ lockBeforeSleep = true
 # Power profile to switch to when the charger is connected: keep, power-saver, balanced or performance. Default: "balanced".
 profileAc = "balanced"
 
-# What closing the lid does while plugged in: lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then. Default: "lock".
+# What closing the lid does while plugged in (nothing happens as long as another monitor is connected): lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then. Default: "lock".
 lidAc = "lock"
 
 # ---- On battery ----
 # Power profile to switch to when the charger is unplugged: keep, power-saver, balanced or performance. Default: "power-saver".
 profileBat = "power-saver"
 
-# What closing the lid does on battery: lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then. Default: "suspend".
+# What closing the lid does on battery (nothing happens as long as another monitor is connected): lock, suspend (sleep), hibernate, nothing, or cmd: followed by a command that sh -c runs only then. Default: "suspend".
 lidBat = "suspend"
 
 # Send one notification when the charge falls to the low level. Default: true.
