@@ -203,6 +203,14 @@ Singleton {
             Brightness.gotLevel(bus, r);
     }
 
+    function forget(output) {
+        for (const name of ["vals", "baseline", "fails"]) {
+            const all = Object.assign({}, root[name]);
+            delete all[output];
+            root[name] = all;
+        }
+    }
+
     // read the capabilities of every reachable monitor not yet read (cached by output, bus and model)
     function ensure() {
         if (!root.active || !Brightness.ddcUsable)
@@ -215,6 +223,9 @@ Singleton {
             const key = m.output + "|" + m.bus + "|" + m.model;
             if (root.mons[m.output]?.key === key)
                 continue;
+            // another monitor on this connector: what was read from the one before must not be offered for it
+            if (root.mons[m.output])
+                root.forget(m.output);
             root.setMon(m.output, { key: key, state: "loading", features: {} });
             MonitorQueue.add({ kind: "caps", bus: m.bus, done: r => root.gotCaps(m.output, m.bus, key, r) }); // qmllint disable missing-property
         }

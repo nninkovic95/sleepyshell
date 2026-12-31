@@ -79,6 +79,11 @@ def main():
         check(f"changed by hand: {code} {answer}", code == 3 and answer.get("ok") is False)
         check("changed by hand: something was written", text(p) == OLD + "-- by hand\n" and copies(p) == [])
 
+        # Sleepysettings reads the file without the mark
+        p = made("bom", "\ufeff" + OLD)
+        code, answer = run(p, OLD, NEW)
+        check(f"byte order mark: {code} {answer}", code == 0 and text(p) == "\ufeff" + NEW)
+
         p = made("gone")
         p.unlink()
         code, answer = run(p, OLD, NEW)

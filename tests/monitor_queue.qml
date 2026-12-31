@@ -65,6 +65,10 @@ ShellRoot {
 
     function end() {
         if (t.asked && Brightness.ddc.find(m => m.output === "B")?.error === "The monitor does not answer") {
+            // another monitor is plugged into A's connector
+            Brightness.ddc = Brightness.ddc.map(m => m.output === "A" ? Object.assign({}, m, { model: "new" }) : m);
+            MonitorCtl.ensure();
+            check(MonitorCtl.base("A", 0x12) === null && MonitorCtl.val("A", 0x60) === null, "the values of the monitor before are still offered");
             console.log("QUEUETEST END");
             Qt.quit();
         }
