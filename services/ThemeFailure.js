@@ -19,6 +19,8 @@ function text(code) {
         return "The theme's colours weren't written: a file they go through can't be used, such as a template of your matugen settings or the colours file in Config.";
     case 11:
         return "The colours were changed, but the wallpaper wasn't: the wallpaper program gave an error or no answer. Check that it is running.";
+    case 13:
+        return "The colours weren't made: ImageMagick is not installed.";
     case 124:
         return "The colours weren't made: matugen didn't answer in time.";
     }

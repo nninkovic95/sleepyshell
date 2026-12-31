@@ -108,7 +108,7 @@ def other_home():
         done = subprocess.run([str(tmp / "shell/scripts/theme.py"), "--preset", "nord", "--dry-run"], cwd=tmp,
                               env={"PATH": os.environ["PATH"], "HOME": str(tmp / "home"), "TMPDIR": d, "LANG": "C.UTF-8"},
                               capture_output=True, text=True, timeout=30)
-        good = done.returncode == 1 and "nothing written" in done.stderr and "~root/one" in done.stderr
+        good = done.returncode == 10 and "nothing written" in done.stderr and "~root/one" in done.stderr
         return check("an output_path with another user's ~NAME", good, f"exit {done.returncode} {done.stdout}{done.stderr}")
 
 
