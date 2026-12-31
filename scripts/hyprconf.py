@@ -238,8 +238,13 @@ def skip_string(text, i):
         j = i + 1
         while j < n:
             c = text[j]
-            if c == "\\":
+            if c == "\\" and text[j + 1:j + 2] == "z":
+                # "\z" takes the blanks and line ends after it into the string
                 j += 2
+                while j < n and text[j].isspace():
+                    j += 1
+            elif c == "\\":
+                j += 3 if text.startswith("\r\n", j + 1) else 2
             elif c == q:
                 return j + 1
             elif c == "\n":
@@ -1455,18 +1460,24 @@ def lua_between(code, at):
 def lua_insertion_point(text):
     """Offset of a line between two statements of the file itself: after the last statement that loads something with
     require, else before a `return`, else the end. -1 when no such line is certain."""
-    code = top_code(text)
+    # "::" closes a label: without this a "return" right behind one is taken for a method
+    code = top_code(text).replace("::", " ;")
     # a "#" line stays the first one
     first = text.find("\n") + 1 or len(text) if text.startswith("#") else 0
-    depth, required, returns, places = 0, -1, -1, [first]
+    depth, required, returns, places, open_words = 0, -1, -1, [first], []
     for m in LUA_PLACES.finditer(code):
         word = m.group()
         if word in ("(", "{", "[", "function", "do", "if", "repeat"):
             depth += 1
+            open_words.append(word)
         elif word in (")", "}", "]", "end", "until"):
             depth -= 1
             if depth < 0:
                 return -1
+            open_words.pop()
+        elif depth and word == "return" and "function" not in open_words:
+            # "if x then return end": whether a line further down ever runs is not certain
+            return -1
         elif depth:
             continue
         elif word == "require":

@@ -39,6 +39,8 @@ REFUSED = {
     "a block that does not end": 'require("a").x(\nif true then\n',
     "a bracket that does not close": 'require("a").setup({\n',
     "a byte order mark": '\ufeffrequire("a")\n',
+    "a label right before the return": '::l::return {}\n',
+    "a return inside an if": 'if x then return end\n',
 }
 # what add-keyreport makes of a file
 KEYREPORT = {
