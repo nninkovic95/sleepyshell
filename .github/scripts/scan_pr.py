@@ -12,7 +12,7 @@ import sys
 
 # characters that show code in another order than it runs, or do not show at all ("Trojan Source"); tabs are fine
 HIDDEN = re.compile("[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\u3164\ufeff\uffa0"
-                    "\u034f\ufe00-\ufe0d\U000e0000-\U000e007f\U000e0100-\U000e01ef\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+                    "\u034f\ufe00-\ufe0d\U000e0000-\U000e007f\U000e0100-\U000e0fff\u180b-\u180f\u17b4\u17b5\U0001d173-\U0001d17a\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|[\ufe0e\ufe0f]{2}")
 FAR_RIGHT = re.compile(r"\S[ \t]{120,}\S")
 LONG_LINE = 1500
 # files that a program on the reader's computer runs or obeys when the folder is opened
@@ -20,14 +20,21 @@ AUTORUN = re.compile(r"(^|/)(\.claude|\.vscode|\.idea|\.cursor|\.devcontainer|\.
                      r"(^|/)(\.mcp\.json|\.envrc|\.gitmodules|\.gitattributes|\.cursorrules|package\.json|conftest\.py|"
                      r"sitecustomize\.py|usercustomize\.py)$|\.pth$")
 SHELL = r"(?:sudo\s+)?(?:env\s+)?(?:/(?:usr/)?bin/)?(?:ba|z|da|fi)?sh\b|(?:sudo\s+)?python3?\b"
-COMMANDS = {
-    "a download is run at once": re.compile(rf"\b(?:curl|wget)\b[^\n]*\|\s*(?:{SHELL})|"
-                                            rf"(?:{SHELL})[^\n]*(?:<\(|\$\()\s*(?:curl|wget)\b"),
-    "encoded text is run": re.compile(rf"\b(?:base64|base32|xxd|openssl)\b[^\n]*\|\s*(?:{SHELL})|"
-                                      r"\b(?:eval|exec)\s*\(\s*(?:\w+\.)*(?:b64decode|fromhex|decompress|atob)\b"),
-    "a raw network connection from a shell": re.compile(r"/dev/(?:tcp|udp)/|\b(?:nc|ncat|socat)\b[^\n]*\s(?:-e|-c|exec:)",
-                                                        re.I),
-}
+def command_patterns(gap):
+    return {
+        "a download is run at once": re.compile(rf"\b(?:curl|wget)\b{gap}*\|&?\s*(?:{SHELL})|"
+                                                rf"(?:{SHELL}){gap}*(?:<\(|\$\()\s*(?:curl|wget)\b"),
+        "encoded text is run": re.compile(rf"\b(?:base64|base32|xxd|openssl)\b{gap}*\|&?\s*(?:{SHELL})|"
+                                          r"\b(?:eval|exec)\s*\(\s*(?:\w+\.)*(?:b64decode|fromhex|decompress|atob)\b"),
+        "a raw network connection from a shell": re.compile(rf"/dev/(?:tcp|udp)/|\b(?:nc|ncat|socat)\b{gap}*\s(?:-e|-c|exec:)",
+                                                            re.I),
+    }
+
+
+# one line up to a "#", whatever stands around it; and a whole command, where a "#" can stand in a word or in quotes
+LINE_COMMANDS, WHOLE_COMMANDS = command_patterns(r"[^#\n]"), command_patterns(r"[^\n]")
+# a command longer than this is not one that a person can review, and joining without an end takes minutes
+JOINED = 50
 # where a key of a workflow can start: at the line's start, or inside {braces} on one line; not in a comment
 KEY = r"^(?!\s*#)(?:\s*(?:-\s*)?|.*[{,]\s*)[\"']?"
 WORKFLOW = {
@@ -35,7 +42,7 @@ WORKFLOW = {
     "an action that is not pinned to a commit": re.compile(KEY + r"uses[\"']?\s*:\s*(?![\"']?\./)"
                                                            r"(?![\"']?[^\s\"',{}]+@[0-9a-f]{40}(?:[\s\"',}]|$))(?:\S|$)"),
     "an image that is not pinned to a digest": re.compile(KEY + r"(?:image[\"']?\s*:|container[\"']?\s*:(?!\s*(?:[{#]|$)))\s*"
-                                                          r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?:\S|$)"),
+                                                          r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?![\"']?(?:\./)?(?:[\w-]+/)*Dockerfile\b)(?:\S|$)"),
     "a workflow with the rights of the repository": re.compile(r"\bpull_request_target\b|\bworkflow_run\b"),
     # the value may stand on a line of its own
     "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*[\"']?write\b|"
@@ -91,26 +98,62 @@ def added(base, head, path):
             number += 1
 
 
+def comment(line):
+    # only spaces and tabs are blanks to a shell, and "#!" can name a command that is run
+    start = line.lstrip(" \t")
+    return start.startswith("#") and not start.startswith("#!")
+
+
 def whole(lines):
-    """A command that goes on in the next line (after "|" or "\\") is one command: (first line number, text)."""
-    start, last, text = 0, 0, ""
+    """A command that goes on in the next line is one command: (the numbers of its lines, its text)."""
+    numbers, text = [], ""
     for number, line in lines:
-        if text and number != last + 1:
-            yield start, text
-            text = ""
-        start, last = start if text else number, number
-        text += line.rstrip().removesuffix("\\") + " "
-        if not line.rstrip().endswith(("|", "\\")):
-            yield start, text
-            text = ""
-    if text:
-        yield start, text
+        piped = text.rstrip().endswith(("|", "|&"))
+        if piped and (not line.strip() or comment(line)):
+            continue
+        # a comment does not go on in the next line
+        if not numbers and comment(line):
+            continue
+        line = line.rstrip()
+        cut = re.sub(r"(\|&?)\s+#.*$", r"\1", line)
+        numbers.append(number)
+        if cut.endswith("\\"):
+            text += cut[:-1]      # the shell joins with nothing: a word can be split
+        elif cut.endswith(("|", "|&", "$(", "<(")):
+            text += cut + " "
+        else:
+            yield numbers, text + cut
+            numbers, text = [], ""
+            continue
+        if len(numbers) >= JOINED:
+            yield numbers, text
+            numbers, text = [], ""
+    if numbers:
+        yield numbers, text
 
 
-def commands(path, lines):
-    # a whole line of comment runs nothing; a "#" further on may stand in a word or in quotes
-    return [(path, number, why) for number, line in whole(lines) if not line.lstrip().startswith("#")
-            for why, p in COMMANDS.items() if p.search(line)]
+def commands(path, lines, added_numbers, binary=False):
+    """What COMMANDS finds in the lines of a file that HEAD adds to, also when it adds only the end of a command."""
+    found = []
+
+    def look(patterns, number, text):
+        for why, p in patterns.items():
+            m = p.search(text)
+            # the random bytes of a picture can spell a short command; a script is text where it matters
+            if m and not (binary and not ("\ufffd" not in m[0] and m[0].replace("\t", " ").isprintable())):
+                if (path, number, why) not in found:
+                    found.append((path, number, why))
+
+    for number, line in lines:
+        if number in added_numbers:
+            look(LINE_COMMANDS, number, line)
+    for numbers, text in whole(lines):
+        new = [n for n in numbers if n in added_numbers]
+        if new:
+            if len(numbers) >= JOINED:
+                found.append((path, new[0], "a command over too many lines"))
+            look(WHOLE_COMMANDS, new[0], text)
+    return found
 
 
 def scan(base, head):
@@ -143,7 +186,9 @@ def scan(base, head):
             text = False
         # a script can start like a picture: what is text all through is read as text, and the rest still for commands
         if ext in MAGIC and not text:
-            findings += commands(path, enumerate(data.decode("utf-8", "replace").split("\n"), 1))
+            # a shell passes over zero bytes
+            lines = list(enumerate(data.replace(b"\0", b"").decode("utf-8", "replace").split("\n"), 1))
+            findings += commands(path, lines, {n for n, _ in lines}, binary=True)
             continue
         try:
             data.decode("utf-8")
@@ -153,11 +198,12 @@ def scan(base, head):
         workflow = path.startswith(".github/") and ext in ("yml", "yaml") or path.split("/")[-1] in ("action.yml", "action.yaml")
         lines = list(added(base, head, path))
         if not TEXT_ABOUT_CODE.search(path):
-            findings += commands(path, lines)
+            every = list(enumerate(data.decode("utf-8").split("\n"), 1))
+            findings += commands(path, every, {n for n, _ in lines})
         for number, line in lines:
             hidden = HIDDEN.search(line)
             if hidden:
-                findings.append((path, number, f"a hidden character, U+{ord(hidden[0]):04X}"))
+                findings.append((path, number, f"a hidden character, U+{ord(hidden[0][0]):04X}"))
             if FAR_RIGHT.search(line):
                 findings.append((path, number, "text pushed out of sight by spaces"))
             if len(line) > LONG_LINE and not TEXT_ABOUT_CODE.search(path):
@@ -165,7 +211,9 @@ def scan(base, head):
             if not TEXT_ABOUT_CODE.search(path):
                 notes += [(path, number, why) for why, p in NOTE_LINE.items() if p.search(line)]
             if workflow:
-                findings += [(path, number, why) for why, p in WORKFLOW.items() if p.search(line)]
+                # "write" is an ordinary value of an action's own settings
+                findings += [(path, number, why) for why, p in WORKFLOW.items()
+                             if p.search(line) and (path.startswith(".github/") or "write rights" not in why)]
     return findings, notes
 
 
