@@ -73,7 +73,7 @@ hovering takes no keys.
     that survives a reload), Power profile (cycles power-saver, balanced, performance) and Night light;
   - a tools grid: Keybinds (the keybinds window), Wallpapers (the picker), Calendar, Audio mixer, Shuffle
     colours, Sleepysettings, and a Colour picker (hyprpicker), Shuffle wallpaper (SUPER + SHIFT + W does the
-    same) and Keyboard (a floating tenkeyless on-screen keyboard that types into the focused window through
+    same) and Keyboard (a floating on-screen keyboard for writing, without Ctrl, Alt, Super and F keys, that types into the focused window through
     wtype, for when the real keyboard fails: drag it anywhere) that are off until you switch them on in the Centre island tab and drag them into place, plus your
     own tools (an installed app, a command with or without a terminal, or a link), each with a label and a
     Material icon picked by name. A tool whose program is missing is greyed with the reason;

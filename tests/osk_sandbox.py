@@ -24,7 +24,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _headless import Shell, script_errors, tagged
-from osk_panel import PANEL, stand_in
+from osk_panel import PANEL, WANTED, stand_in
 
 NOTE = '#!/bin/sh\nprintf "%s|" "$@" >>"$SAID"\necho >>"$SAID"\n'
 # kind: the stand-in for bwrap, what the user is told, and the keyboard after the keys
@@ -122,8 +122,8 @@ def inside(command):
     return "" if run.returncode == 0 and run.stdout == "PROBED\n" else run.stdout + run.stderr
 
 
-def serve(listener, names):
-    """As much of a Wayland compositor as wtype needs; notes the names of the keys in each keymap it is sent."""
+def serve(listener, seen):
+    """As much of a Wayland compositor as wtype needs; notes the keys of each keymap, "mods N" and "down"."""
     conn = listener.accept()[0]
     kinds, data, fds = {1: "display"}, b"", []
 
@@ -154,22 +154,39 @@ def serve(listener, names):
                 elif kind == "keyboard" and code == 0:  # keymap
                     with os.fdopen(fds.pop(0), "rb") as file:
                         text = os.pread(file.fileno(), struct.unpack("II", body)[1], 0).decode(errors="replace")
-                    names += re.findall(r"key <\w+> *\{ *\[ *([^\],\s]+)", text)
+                    seen += re.findall(r"key <\w+> *\{ *\[ *([^\],\s]+)", text)
+                elif kind == "keyboard" and code == 1 and struct.unpack("III", body)[2]:
+                    seen.append("down")
+                elif kind == "keyboard" and code == 2:
+                    seen.append(f"mods {struct.unpack('I', body[:4])[0]}")
 
 
-def types(command):
-    """The real wtype, from the sandbox, to the test's own compositor."""
-    names = []
+def typed(command, args, text):
+    """What the real wtype sends from the sandbox to the test's own compositor."""
+    seen = []
     with tempfile.TemporaryDirectory() as folder, socket.socket(socket.AF_UNIX) as listener:
         listener.bind(f"{folder}/wayland")
         listener.listen()
         listener.settimeout(20)
-        server = threading.Thread(target=serve, args=(listener, names), daemon=True)
+        server = threading.Thread(target=serve, args=(listener, seen), daemon=True)
         server.start()
-        run = subprocess.run([*with_socket(command, f"{folder}/wayland"), "wtype", "-"], input="aé€", capture_output=True,
+        run = subprocess.run([*with_socket(command, f"{folder}/wayland"), "wtype", *args], input=text, capture_output=True,
                              text=True, timeout=20)
         server.join(20)
-    return "" if run.returncode == 0 and names[-3:] == ["a", "eacute", "EuroSign"] else f"typed {names}\n{run.stderr}"
+    return seen if run.returncode == 0 else [run.stderr]
+
+
+def types(command):
+    seen = typed(command, ["-"], "aé€")
+    keys = [s for s in seen if s != "down"]
+    return "" if keys[-3:] == ["a", "eacute", "EuroSign"] else f"typed {seen}"
+
+
+def shifted(command):
+    # Shift+Tab as osk_panel gets it. A keymap after "mods 1" would let go of Shift
+    args = next(w for w in WANTED if "-k Tab" in w).split("|")[0].split()
+    seen = typed(command, args, "")
+    return "" if seen == ["Tab", "mods 1", "down", "mods 0"] else f"sent {seen}"
 
 
 def main():
@@ -193,7 +210,8 @@ def main():
     works = shutil.which("bwrap") and not subprocess.run(["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"],
                                                          capture_output=True).returncode
     for name, check, able in (("a program in the sandbox has no home folder, network or bus", inside, works),
-                              ("the real wtype types from the sandbox", types, works and shutil.which("wtype"))):
+                              ("the real wtype types from the sandbox", types, works and shutil.which("wtype")),
+                              ("Shift is still down when the real wtype presses Tab", shifted, works and shutil.which("wtype"))):
         if not able:
             print("SKIP :", name)
         else:

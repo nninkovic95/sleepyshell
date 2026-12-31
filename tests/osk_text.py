@@ -17,7 +17,7 @@ from _headless import Shell, script_errors
 FAKE = '#!/bin/sh\ncase " $* " in *" - "*) typed=$(cat) ;; *) typed= ;; esac\nprintf "%s|%s|\\n" "$*" "$typed" >>"$SEEN"\n'
 # in place of the sandbox, which hides the stand-ins: it runs what comes after "--"
 BWRAP = '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n'
-WANTED = ["-|p|", "-|é|", "-|-|", "-| |", "-M ctrl - -m ctrl|c|", "-k Return||", "-P Menu||", "-p Menu||", "-|z|"]
+WANTED = ["-|p|", "-|é|", "-|-|", "-| |", "-k Return||", "-M shift -k Tab -m shift||", "-P Menu||", "-p Menu||", "-|z|"]
 
 if __name__ == "__main__":
     with Shell("osk_text.qml", "sleepybar") as shell:

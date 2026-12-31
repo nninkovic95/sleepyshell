@@ -34,9 +34,9 @@ ShellRoot {
         t.programs("");
         osk.open = true;
         console.log("OSKBOX both there: " + (osk.open && Osk.shown ? "open" : "closed"));
-        Osk.text("é", []);
-        Osk.text("c", ["ctrl"]);
-        Osk.key("F5", []);
+        Osk.text("é");
+        Osk.key("Tab", true);
+        Osk.key("Return");
         Osk.hold("Menu", true);
         Osk.hold("Menu", false);
         pressed.running = true;
@@ -50,7 +50,7 @@ ShellRoot {
             running = false;
             console.log("OSKBOX after the keys: " + (osk.open || Osk.shown ? "open" : "closed"));
             t.programs("bwrap");
-            Osk.key("F6", ["shift"]);
+            Osk.key("Left", true);
             ended.running = true;
         }
     }

@@ -18,8 +18,8 @@ from _headless import Shell, script_errors, tagged
 from osk_text import BWRAP, FAKE
 PANEL = "sleepybar/popups/keyboard/OskPanel.qml"
 # what the harness clicks, as wtype gets it
-WANTED = ["-|a|", "-|A|", "-|a|", "-|!|", "-|A|", "-M ctrl - -m ctrl|c|", "-M ctrl -M shift -k Tab -m ctrl -m shift||",
-          "-k F5||", "-| |", "-k BackSpace||", "-P Menu||", "-p Menu||", "-|x|", "-P Menu||", "-p Menu||"]
+WANTED = ["-|a|", "-|A|", "-|a|", "-|!|", "-|A|", "-M shift -k Tab -m shift||",
+          "-M shift -k Left -m shift||", "-| |", "-k BackSpace||", "-P Menu||", "-p Menu||", "-|x|", "-P Menu||", "-p Menu||"]
 
 
 def stand_in(text):

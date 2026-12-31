@@ -6,7 +6,7 @@ import Quickshell.Io
 // Sends the on-screen keyboard's key presses (sleepybar/popups/keyboard/OskPanel.qml) to the focused window through
 // wtype, over the compositor's virtual keyboard: the panel never takes keyboard focus, so the window typed into keeps
 // it. One wtype call per press, queued so fast presses arrive in order. The arguments are an array, never a shell line.
-// A typed character is never one of them: every user of the machine can read the arguments of a running program.
+// Typed text is never one of them: every user of the machine can read the arguments of a running program.
 // wtype runs in a sandbox (bwrap) that has the Wayland socket and the programs in /usr, but no home folder, network or
 // session bus. Without bwrap nothing is typed: there is no way around the sandbox.
 Singleton {
@@ -49,20 +49,22 @@ Singleton {
         Quickshell.execDetached(["notify-send", "-a", "Sleepy Shell", title, body]);
     }
 
-    // text: one printable character typed as is; key: an XKB key name (Return, BackSpace, Left, …).
-    // mods: held for this one press, from ctrl, alt, logo, shift.
-    function text(ch, mods) {
-        root.send(["-"], mods, ch);   // "-": wtype reads the text from its input
+    // text: one printable character typed as is (it is already the shifted one); key: an XKB key name (Return, BackSpace,
+    // Left, …), withShift: with Shift held for this one press.
+    // There is no Ctrl, Alt or Super: the keyboard is a backup for writing. If one is ever added: for a character from its
+    // input wtype sends a new keymap after it has pressed Ctrl, which lets go of Ctrl.
+    function text(ch) {
+        root.send(["-"], ch);   // "-": wtype reads the text from its input
     }
-    function key(name, mods) {
-        root.send(["-k", name], mods);
+    function key(name, withShift) {
+        root.send(withShift ? ["-M", "shift", "-k", name, "-m", "shift"] : ["-k", name]);
     }
     // a key held and let go as two presses (push-to-talk on Menu): -P presses it, -p lets it go
     function hold(name, down) {
         // its press was forgotten: there is nothing to let go
         if (!down && !root.held && !root.queue.some(press => press.command[1] === "-P"))
             return;
-        root.send([down ? "-P" : "-p", name], []);
+        root.send([down ? "-P" : "-p", name]);
     }
 
     // a key is down in the focused window
@@ -73,15 +75,12 @@ Singleton {
         root.queue = root.held ? root.queue.filter(press => press.command[1] === "-p").slice(0, 1) : [];
     }
 
-    function send(args, mods, typed) {
-        const m = mods ?? [];
-        const down = m.reduce((a, x) => a.concat(["-M", x]), []);
-        const up = m.reduce((a, x) => a.concat(["-m", x]), []);
+    function send(args, typed) {
         // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever.
         // Never the release of a held key: it would stay down.
         if (root.queue.length >= 64 && args[0] !== "-p")
             return;
-        root.queue = root.queue.concat([{ command: ["wtype"].concat(down, args, up), typed: typed ?? "" }]);
+        root.queue = root.queue.concat([{ command: ["wtype"].concat(args), typed: typed ?? "" }]);
         if (!proc.running)
             root.next();
     }

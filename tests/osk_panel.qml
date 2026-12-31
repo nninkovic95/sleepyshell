@@ -37,12 +37,12 @@ ShellRoot {
     }
     // the signs in the corners of these keys, as one text
     function corners() {
-        return ["a", "1", "/", "tab", "space", "F1"].map(n => t.part(t.keys().find(k => k.objectName === "osk-key-" + n), "osk-other").text || ".").join("");
+        return ["a", "1", "/", "tab", "space", "esc"].map(n => t.part(t.keys().find(k => k.objectName === "osk-key-" + n), "osk-other").text || ".").join("");
     }
 
     function measure(state) {
         const keys = t.keys();
-        t.check(keys.length === 85, state + ": " + keys.length + " keys");
+        t.check(keys.length === 66, state + ": " + keys.length + " keys");
         for (const key of keys) {
             for (const i of t.all(key, []).filter(i => i.contentWidth !== undefined))
                 t.check(i.contentWidth <= i.width + 0.5 && i.contentHeight <= key.height,
@@ -71,12 +71,12 @@ ShellRoot {
         for (const width of [1920, 1080]) {
             osk.width = width;
             for (const shift of [false, true]) {
-                osk.mods = shift ? ["shift"] : [];
+                osk.shifted = shift;
                 t.measure("width " + width + (shift ? " with Shift" : ""));
             }
         }
         t.check(t.corners() === "......", "with Shift on a right click types nothing else: " + t.corners());
-        osk.mods = [];
+        osk.shifted = false;
         t.check(t.corners() === "A!?...", "the corners show what a right click types: " + t.corners());
         osk.caps = true;
         t.check(t.corners() === "a!?...", "the corners follow Caps: " + t.corners());
@@ -101,14 +101,11 @@ ShellRoot {
         t.click("caps");
         t.click("a");
         t.click("caps");
-        t.click("ctrl");
-        t.click("c");
-        t.click("ctrl");
         t.click("shift");
         t.click("tab");
+        t.click("left", true);
         t.click("shift");
         t.click("shift");   // a second click lets go
-        t.click("F5");
         t.click("space");
         t.click("backspace");
         t.click("menu");
@@ -125,10 +122,10 @@ ShellRoot {
             t.click("x");
             for (let i = 0; i < 80; i++)
                 t.click("y");
-            t.click("alt");
+            t.click("shift");
             t.click("caps");
             t.click("close");
-            t.check(!osk.open && !Osk.shown && osk.mods.length === 0 && !osk.caps, "Close leaves something on");
+            t.check(!osk.open && !Osk.shown && !osk.shifted && !osk.caps, "Close leaves something on");
             // a Menu that still waits is forgotten, with its release
             Osk.hold("Menu", true);
             Osk.drop();
@@ -146,7 +143,7 @@ ShellRoot {
             running = false;
             Osk.hold("Menu", true);
             for (let i = 0; i < 80; i++)
-                Osk.text("z", []);
+                Osk.text("z");
             Osk.hold("Menu", false);
             Osk.drop();
             ended.running = true;

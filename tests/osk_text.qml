@@ -18,14 +18,14 @@ ShellRoot {
     }
     // Quickshell starts programs only once the whole Shell is loaded
     Component.onCompleted: Qt.callLater(() => {
-        Osk.text("p", []);
-        Osk.text("é", []);
-        Osk.text("-", []);
-        Osk.text(" ", []);
-        Osk.text("c", ["ctrl"]);
-        Osk.key("Return", []);
+        Osk.text("p");
+        Osk.text("é");
+        Osk.text("-");
+        Osk.text(" ");
+        Osk.key("Return");
+        Osk.key("Tab", true);
         Osk.hold("Menu", true);
         Osk.hold("Menu", false);
-        Osk.text("z", []);
+        Osk.text("z");
     })
 }
