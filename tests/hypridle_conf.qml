@@ -250,6 +250,24 @@ ShellRoot {
                 t.next();
             });
         });
+        // the shell's own file from an older version, and nothing changed on the tab
+        t.steps.push(() => {
+            t.check(!win.current.dirty && !win.current.outdated, "a current file: nothing to apply");
+            t.plan(true, "", 0);
+            oldFile.setText("yes\n");
+            FileChecks.refresh();
+            t.when("the word about an old file", () => t.shown("hypridle.conf is from an older version"), () => {
+                t.check(!t.find(win.contentItem, i => i.visible && i.text === "Discard"), "an old file: nothing to discard");
+                let left = false;
+                win.leave(() => left = true);
+                t.check(left && !t.dialog.visible, "an old file: leaving the tab asks nothing");
+                t.find(win.contentItem, i => i.visible && i.text === "Apply" && i.clicked !== undefined).clicked(Qt.LeftButton);
+                t.when("the file to be current", () => !win.current.outdated && !win.current.busy, () => {
+                    t.same(t.calls(), "--owned | --ac", "an old file: calls");
+                    t.next();
+                });
+            });
+        });
         t.next();
     }
 
@@ -260,6 +278,12 @@ ShellRoot {
     FileView {
         id: confFile
         path: Quickshell.env("XDG_CONFIG_HOME") + "/hypr/hypridle.conf"
+        blockWrites: true
+        printErrors: false
+    }
+    FileView {
+        id: oldFile
+        path: Quickshell.env("TEST") + "/old"
         blockWrites: true
         printErrors: false
     }

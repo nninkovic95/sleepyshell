@@ -11,6 +11,7 @@ Runs scripts/idle.py with a stand-in systemctl that counts starts like systemd; 
     python3 tests/idle_restart.py
 """
 import fcntl
+import json
 import os
 import subprocess
 import sys
@@ -72,6 +73,9 @@ def main():
         def idle(*args):
             return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "scripts" / "idle.py"), *args], env=env,
                                   timeout=60, capture_output=True, text=True)
+
+        def found_old():
+            return json.loads(idle("--find").stdout).get("old")
 
         def while_waiting(new, *args):
             """Run idle.py while another run has the lock, and save the `new` settings before it gets it."""
@@ -199,6 +203,7 @@ def main():
         idle("--ac")
         idle("--remind")
         check("no reminder for a current file", said() == "", said())
+        check("--find: a current file is not old", found_old() is False, found_old())
         now = conf.read_text()
         line = next(x for x in now.splitlines() if x.strip().startswith("lock_cmd"))
         old = now.replace(line, "    lock_cmd = qs -n -p old")
@@ -206,10 +211,15 @@ def main():
         idle("--remind")
         check("an old lock command is reported, the file is not changed",
               "Idle tab" in said() and conf.read_text() == old, said())
+        check("--find: an old lock command makes the file old", found_old() is True, found_old())
+        settings.write_text("[idle\n")
+        check("--find still answers while the settings file is broken", found_old() is False, found_old())
+        settings.unlink()
         reset()
         conf.write_text("# mine\n" + old)
         idle("--remind")
         check("a file the user wrote is not reported", said() == "", said())
+        check("--find: a file the user wrote is not old", found_old() is False, found_old())
         conf.unlink()
         idle("--remind")
         check("a missing file is not made or reported", said() == "" and not conf.exists(), said())

@@ -233,7 +233,7 @@ FloatingWindow {
     }
 
     function applyCurrent() {
-        if (current.dirty && !current.busy && !current.pending)
+        if ((current.dirty || current.outdated) && !current.busy && !current.pending)
             current.apply();
     }
 
@@ -937,8 +937,10 @@ FloatingWindow {
             Layout.minimumHeight: applyBar.implicitHeight
             tooltip: tooltip
             gap: page.spacing
-            shown: root.pages.some(p => p.dirty || p.busy || p.pending)
+            shown: root.current.outdated || root.pages.some(p => p.dirty || p.busy || p.pending)
             dirty: root.current.dirty
+            outdated: root.current.outdated
+            outdatedText: root.current.outdatedText
             busy: root.current.busy
             pending: root.current.pending
             idleText: root.current.note !== "" ? "No changes  ·  " + root.current.note : "No changes"
