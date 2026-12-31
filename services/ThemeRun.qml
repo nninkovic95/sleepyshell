@@ -21,9 +21,16 @@ Singleton {
     function start(args, auto) {
         if (!Settings.okToRun("The wallpaper wasn't changed")) // qmllint disable missing-property
             return false;
-        root.queue = root.queue.concat([{ args: args, auto: auto }]);
+        // a picture picked now replaces those still waiting: each run takes seconds, and only the last one stays
+        const waiting = !auto && root.picks(args) ? root.queue.filter(r => !root.picks(r.args)) : root.queue;
+        root.queue = waiting.concat([{ args: args, auto: auto }]);
         root.next();
         return true;
+    }
+
+    // a run that sets a wallpaper the user asked for: a named picture, or a random one
+    function picks(args) {
+        return args.length === 0 || !args[0].startsWith("--");
     }
 
     function next() {

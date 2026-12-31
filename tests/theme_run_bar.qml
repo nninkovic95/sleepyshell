@@ -30,7 +30,10 @@ ShellRoot {
         () => picker.pick("/tmp/moving.webp"),
         () => picker.pick("/tmp/a.png"),
         () => {
-            picker.pick("/tmp/a.png");
+            // not a pick, so it runs whether or not the run before it has ended
+            centre.theme(["--palette"]);
+            // still waiting when the next one is picked: it never runs
+            picker.pick("/tmp/passed.png");
             centre.theme([]);
         }
     ]
