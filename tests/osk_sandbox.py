@@ -213,7 +213,11 @@ def main():
                               ("the real wtype types from the sandbox", types, works and shutil.which("wtype")),
                               ("Shift is still down when the real wtype presses Tab", shifted, works and shutil.which("wtype"))):
         if not able:
-            print("SKIP :", name)
+            # on GitHub the programs are installed: a skip there would leave the check green and prove nothing
+            if os.environ.get("GITHUB_ACTIONS"):
+                say(False, name, "not run: bwrap or wtype does not work here")
+            else:
+                print("SKIP :", name)
         else:
             problem = check(command)
             say(not problem, name, problem)

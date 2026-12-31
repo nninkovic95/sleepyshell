@@ -21,6 +21,9 @@ jobs:
       contents: read
     container:
       image: archlinux:base-20261220.0.641360@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334
+      # the keyboard sandbox tests start bwrap, which the container's own limits refuse. The runner is thrown away after
+      # the job, and the job has no secrets and only reads
+      options: --privileged
     defaults:
       run:
         shell: bash
@@ -32,7 +35,7 @@ jobs:
       - name: Install packages
         run: |
           echo "Server=https://archive.archlinux.org/repos/$ARCH_SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
-          pacman -Syyuu --noconfirm --needed git python qt6-declarative quickshell uv
+          pacman -Syyuu --noconfirm --needed bubblewrap git python qt6-declarative quickshell uv wtype
           pacman -Q qt6-base qt6-declarative quickshell
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
@@ -43,6 +46,8 @@ jobs:
       # the checkout belongs to the runner's user, the container runs as root
       - name: Trust the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Let the tests make a sandbox
+        run: sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # tests/run.sh finds the tests itself. As a normal user: install.sh refuses root, and a read-only folder
       # does not stop root. The home is outside /tmp: there the settings socket is refused by name.
       - name: Tests
