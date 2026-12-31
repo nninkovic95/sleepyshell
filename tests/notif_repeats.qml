@@ -223,6 +223,15 @@ ShellRoot {
         card.notif = Notifs.groupedList[0];
         check(find(card.item, "mute10")?.text === "10 Min", "no mute button on repeats");
         check(find(card.item, "muteLabel")?.text === "Mute Spam", "the mute does not name the program");
+        // one row on the card of the bell's list, the narrower one: 420, less 6 a side for the lift, less the
+        // card's padding (24), the icon (40) and the gap after it (10)
+        const choices = ["mute10", "mute60", "mute0"].map(n => find(card.item, n));
+        const needed = choices.reduce((sum, b) => sum + b.implicitWidth, 0) + 2 * choices[0].parent.spacing;
+        // only in the Shell's own font: another one has other widths, and the runner has no other
+        if (Qt.fontFamilies().includes(Theme.font))
+            check(needed <= 420 - 12 - 74, "the mute choices wrap: " + needed);
+        else
+            console.log("width of the mute choices not checked: no " + Theme.font);
         find(card.item, "mute10").clicked(null);
         card.active = false;
         check(Notifs.mutedList.length === 1 && Notifs.mutedList[0].until === now + 600000, "not muted for 10 min");
