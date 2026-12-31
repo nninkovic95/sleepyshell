@@ -39,7 +39,7 @@ PanelWindow {
             ["'", 1], ["enter", 2.75]],
         [["shift", 2.75], ["z", 1], ["x", 1], ["c", 1], ["v", 1], ["b", 1], ["n", 1], ["m", 1], [",", 1], [".", 1], ["/", 1],
             ["shift", 3.25], ["", 1.5], ["up", 1]],
-        [["", 2.75], ["space", 10], ["menu", 2], ["", 1.75], ["left", 1], ["down", 1], ["right", 1]]
+        [["", 2.75], ["space", 10], ["", 3.75], ["left", 1], ["down", 1], ["right", 1]]
     ]
     readonly property var shiftOf: ({
             "`": "~", "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
@@ -53,9 +53,9 @@ PanelWindow {
             left: ["", "Left"], up: ["", "Up"], down: ["", "Down"], right: ["", "Right"],
             caps: ["Caps"], shift: ["Shift"]
         })
-    // md-backspace_outline, arrow_left, arrow_up, arrow_down, arrow_right, menu, close
+    // md-backspace_outline, arrow_left, arrow_up, arrow_down, arrow_right, close
     readonly property var icons: ({
-            backspace: 0xF006E, left: 0xF004D, up: 0xF005D, down: 0xF0045, right: 0xF0054, menu: 0xF035C, close: 0xF0156
+            backspace: 0xF006E, left: 0xF004D, up: 0xF005D, down: 0xF0045, right: 0xF0054, close: 0xF0156
         })
     // held down, these repeat as on a real keyboard
     readonly property var repeating: ["backspace", "delete", "space", "left", "up", "down", "right"]
@@ -269,20 +269,13 @@ PanelWindow {
             color: key.on ? Theme.accentFg : Theme.fg
         }
 
-        // A repeating key acts on the press, the others on the click. Menu is really held down while the button is
-        // (push-to-talk).
+        // a repeating key acts on the press, the others on the click
         function down(withShift) {
-            if (name === "menu")
-                Osk.hold("Menu", true);
-            else if (repeats)
+            if (repeats)
                 root.press(name, withShift);
         }
-        function up() {
-            if (name === "menu")
-                Osk.hold("Menu", false);
-        }
         function click(withShift) {
-            if (name !== "menu" && !repeats)
+            if (!repeats)
                 root.press(name, withShift);
         }
 
@@ -296,14 +289,8 @@ PanelWindow {
                 withShift = mouse.button === Qt.RightButton;
                 key.down(withShift);
             }
-            onReleased: key.up()
-            onCanceled: key.up()
             onClicked: key.click(withShift)
         }
-
-        // closed from elsewhere while Menu is down: the key must not stay down in the focused window
-        Component.onDestruction: if (area.pressed)
-            up()
 
         // the first repeat after a pause, then quick ones
         Timer {

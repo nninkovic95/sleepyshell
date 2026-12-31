@@ -37,8 +37,6 @@ ShellRoot {
         Osk.text("é");
         Osk.key("Tab", true);
         Osk.key("Return");
-        Osk.hold("Menu", true);
-        Osk.hold("Menu", false);
         pressed.running = true;
     })
 

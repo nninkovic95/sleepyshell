@@ -59,26 +59,14 @@ Singleton {
     function key(name, withShift) {
         root.send(withShift ? ["-M", "shift", "-k", name, "-m", "shift"] : ["-k", name]);
     }
-    // a key held and let go as two presses (push-to-talk on Menu): -P presses it, -p lets it go
-    function hold(name, down) {
-        // its press was forgotten: there is nothing to let go
-        if (!down && !root.held && !root.queue.some(press => press.command[1] === "-P"))
-            return;
-        root.send([down ? "-P" : "-p", name]);
-    }
-
-    // a key is down in the focused window
-    property bool held: false
-
-    // forgets what still waits, so it is not typed into another window later; a held key is still let go
+    // forgets what still waits, so it is not typed into another window later
     function drop() {
-        root.queue = root.held ? root.queue.filter(press => press.command[1] === "-p").slice(0, 1) : [];
+        root.queue = [];
     }
 
     function send(args, typed) {
         // a wtype that hangs holds the queue; past this many waiting presses new ones are dropped, not stored forever.
-        // Never the release of a held key: it would stay down.
-        if (root.queue.length >= 64 && args[0] !== "-p")
+        if (root.queue.length >= 64)
             return;
         root.queue = root.queue.concat([{ command: ["wtype"].concat(args), typed: typed ?? "" }]);
         if (!proc.running)
@@ -89,8 +77,6 @@ Singleton {
         if (root.queue.length === 0)
             return;
         const press = root.queue[0];
-        if (["-P", "-p"].includes(press.command[1]))
-            root.held = press.command[1] === "-P";
         proc.command = root.sandbox.concat(press.command);
         proc.typed = press.typed;
         proc.begun = false;

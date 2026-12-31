@@ -24,8 +24,6 @@ ShellRoot {
         Osk.text(" ");
         Osk.key("Return");
         Osk.key("Tab", true);
-        Osk.hold("Menu", true);
-        Osk.hold("Menu", false);
         Osk.text("z");
     })
 }
