@@ -142,7 +142,7 @@ Reorder and hide them in the Right island tab. Default order:
 - Repeats (same program, same summary, body and picture) show as one with a count, in the toasts and the list. Its close
   button dismisses them all; a click uses the newest. A notification with buttons is never grouped. Only the first repeat
   restarts a toast's time.
-- A card with repeats offers to mute that program for 10 minutes: no toast, still in the list, which names what is
+- A card with repeats, and each card of KeePassXC, offers to mute that program for 10 minutes: no toast, still in the list, which names what is
   muted and can end it early. Urgent ones still show; a restart or reload of the bar ends a mute. A program is known
   by the names it sends, which another program can copy.
 - Images and icons load only from your own machine; a web address in a notification is never fetched.

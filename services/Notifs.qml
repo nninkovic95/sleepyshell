@@ -159,6 +159,10 @@ Singleton {
     function isMuted(n) {
         return NotifGroups.muted(root.mutes, root.programOf(n), root.clock());
     }
+    // a password manager asks often and each time anew: its card offers the mute from the first one on
+    function mutesAtOnce(n) {
+        return /keepassxc/i.test(root.programOf(n));
+    }
     function canMute(n) {
         return root.programOf(n) !== "" && !root.isUrgent(n) && !root.isMuted(n);
     }

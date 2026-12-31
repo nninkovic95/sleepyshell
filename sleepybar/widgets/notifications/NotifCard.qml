@@ -42,8 +42,8 @@ Item {
     readonly property var previewSource: /\.svgz?$/.test(previewCopy ?? "") ? "" : previewCopy
     // "Copied to clipboard" for a moment after a click on a screenshot, then the card goes
     property bool copied: false
-    // a card with repeats offers to mute its program (Notifs.canMute: not for urgent or unnamed ones)
-    readonly property bool offerMute: Notifs.countOf(notif) > 1 && Notifs.canMute(notif) // qmllint disable unqualified
+    // a card with repeats, or a password manager's, offers to mute its program (Notifs.canMute: not for urgent or unnamed ones)
+    readonly property bool offerMute: (Notifs.countOf(notif) > 1 || Notifs.mutesAtOnce(notif)) && Notifs.canMute(notif) // qmllint disable unqualified
     readonly property var extraActions: Notifs.buttonsOf(notif) // qmllint disable unqualified
     // the hover lean in degrees: 4 in the dropdown, less on the toasts (NotifPopups)
     property real tiltMax: 4

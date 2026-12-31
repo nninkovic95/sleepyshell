@@ -197,6 +197,20 @@ ShellRoot {
         Notifs.dismissSwiped(Notifs.groupedList[0]);
         check(Notifs.count === 1 && !Notifs.clearing, "Clear all left " + Notifs.count);
 
+        // ---- a password manager offers its mute from the first one, but not on an urgent one ----
+        Notifs.clearAll();
+        yield send("KeePassXC", "Access", "a program asks for a password", { entry: "org.keepassxc.KeePassXC" });
+        card.notif = Notifs.groupedList[0];
+        card.active = true;
+        check(find(card.item, "mute")?.text === "Mute KeePassXC for 10 min", "no mute on a password manager's first one");
+        card.active = false;
+        Notifs.clearAll();
+        yield send("KeePassXC", "Locked", "urgent", { critical: true });
+        card.notif = Notifs.groupedList[0];
+        card.active = true;
+        check(find(card.item, "mute") === null, "an urgent one of a password manager offers a mute");
+        card.active = false;
+
         // ---- mute, on a clock of the test's own ----
         Notifs.clearAll();
         let now = 1000000;
