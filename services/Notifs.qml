@@ -145,7 +145,11 @@ Singleton {
     }
     // ---- mute ----
     // what a card offers, in minutes; 0: until the bar restarts
-    readonly property var muteChoices: [{ minutes: 10, text: "10 min" }, { minutes: 60, text: "1 hour" }, { minutes: 0, text: "Until restart" }]
+    readonly property var muteChoices: [
+        { minutes: 10, text: "10 Min", glyph: 0xF0150 },
+        { minutes: 60, text: "1 Hour", glyph: 0xF051F },
+        { minutes: 0, text: "Until Restart", glyph: 0xF0709 }
+    ]
     // a test sets its own
     property var clock: () => Date.now()
     property var mutes: ({})

@@ -351,7 +351,7 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     Layout.topMargin: 4
-                    visible: root.extraActions.length > 0 || root.shotPath !== "" || root.offerMute
+                    visible: root.extraActions.length > 0 || root.shotPath !== ""
                     spacing: 6
 
                     // a screenshot's own actions: the click copies, these open
@@ -383,20 +383,50 @@ Item {
                         model: root.extraActions
                         onHoverCounted: step => root.buttonHovers += step
                     }
+                }
+
+                // what is muted, then how long
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    visible: root.offerMute
+                    spacing: 4
+
+                    Glyph {
+                        cp: 0xF009B
+                        color: Theme.fgMuted // qmllint disable unqualified
+                    }
+
+                    Text {
+                        objectName: "muteLabel"
+                        Layout.fillWidth: true
+                        text: root.offerMute ? "Mute " + Notifs.programName(root.notif) : "" // qmllint disable unqualified
+                        // app text, never markup
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.family: Theme.font // qmllint disable unqualified
+                        font.pixelSize: Theme.fontSize - 1 // qmllint disable unqualified
+                        color: Theme.fgMuted // qmllint disable unqualified
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    visible: root.offerMute
+                    spacing: 6
 
                     Repeater {
                         model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
 
                         BarButton {
                             required property var modelData
-                            required property int index
                             objectName: "mute" + modelData.minutes
                             onHoveredChanged: root.buttonHovers += hovered ? 1 : -1 // qmllint disable unqualified
                             Component.onDestruction: if (hovered) // qmllint disable unqualified
                                 root.buttonHovers -= 1
-                            // the first one says what is muted and for whom; the others only how long
-                            text: index === 0 ? "Mute " + Notifs.programName(root.notif) + " for " + modelData.text : modelData.text // qmllint disable unqualified
-                            glyph: index === 0 ? 0xF009B : 0
+                            text: modelData.text
+                            glyph: modelData.glyph
+                            glyphFirst: true
                             glued: false
                             hpad: 10
                             bg: Theme.tileBg // qmllint disable unqualified

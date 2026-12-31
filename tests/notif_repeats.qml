@@ -202,7 +202,7 @@ ShellRoot {
         yield send("KeePassXC", "Access", "a program asks for a password", { entry: "org.keepassxc.KeePassXC" });
         card.notif = Notifs.groupedList[0];
         card.active = true;
-        check(find(card.item, "mute10")?.text === "Mute KeePassXC for 10 min", "no mute on a password manager's first one");
+        check(find(card.item, "mute10")?.text === "10 Min" && find(card.item, "muteLabel")?.text === "Mute KeePassXC", "no mute on a password manager's first one");
         card.active = false;
         Notifs.clearAll();
         yield send("KeePassXC", "Locked", "urgent", { critical: true });
@@ -221,7 +221,8 @@ ShellRoot {
         check(find(card.item, "mute10") === null, "one Notification alone offers a mute");
         yield send("Spam", "Ping", "again");
         card.notif = Notifs.groupedList[0];
-        check(find(card.item, "mute10")?.text === "Mute Spam for 10 min", "no mute button on repeats");
+        check(find(card.item, "mute10")?.text === "10 Min", "no mute button on repeats");
+        check(find(card.item, "muteLabel")?.text === "Mute Spam", "the mute does not name the program");
         find(card.item, "mute10").clicked(null);
         card.active = false;
         check(Notifs.mutedList.length === 1 && Notifs.mutedList[0].until === now + 600000, "not muted for 10 min");
@@ -251,13 +252,13 @@ ShellRoot {
         yield send("Spam", "Again", "twice");
         card.notif = Notifs.groupedList[0];
         card.active = true;
-        check(find(card.item, "mute60")?.text === "1 hour", "no 1 hour button");
+        check(find(card.item, "mute60")?.text === "1 Hour", "no 1 hour button");
         find(card.item, "mute60").clicked(null);
         card.active = false;
         check(Notifs.mutedList[0]?.until === now + 3600000, "not muted for 1 hour");
         Notifs.unmute(Notifs.mutedList[0].program);
         card.active = true;
-        check(find(card.item, "mute0")?.text === "Until restart", "no until restart button");
+        check(find(card.item, "mute0")?.text === "Until Restart", "no until restart button");
         find(card.item, "mute0").clicked(null);
         card.active = false;
         now += 365 * 86400000;
