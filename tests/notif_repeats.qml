@@ -172,6 +172,15 @@ ShellRoot {
         Notifs.popups[0].dismiss();
         check(Notifs.popups.length === 1 && Notifs.count === 1, "the toast went with its first notification");
 
+        // ---- the toast's urgent notification is updated: the repeat it leaves still has a toast ----
+        Notifs.clearAll();
+        yield send("Power", "Battery", "low", { critical: true });
+        const first = lastId;
+        yield send("Power", "Battery", "low", { critical: true });
+        yield send("Power", "Battery", "charging", { critical: true, replaces: Notifs.popups[0].id });
+        check(Notifs.popups.length === 2, "the urgent repeat lost its toast: " + Notifs.popups.length);
+        Notifs.clearAll();
+
         // ---- a click takes the newest, and the repeats go with it ----
         yield send("Chat", "Ann", "hello", { actions: "['default', 'Open']" });
         yield send("Chat", "Ann", "hello", { actions: "['default', 'Open']" });

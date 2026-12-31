@@ -18,6 +18,7 @@ picture is left to Qt, which refuses to decode
 more than 256 MB.
 """
 import base64
+import cmath
 import hashlib
 import json
 import math
@@ -46,9 +47,11 @@ MAX_PIXELS = 32_000_000
 # one is about 60 microseconds of Qt's time for an icon 80 pixels wide, the 40 of a card on a screen at 200%: some 3 s
 # in all. The icon with the most points among 135,000 of the common themes has 16,000 numbers in its paths
 MAX_WORK = 50_000
-# how much larger than the picture the things in it may be, in area, once Qt needs a buffer as large as they are: icons
-# hold shapes that stick out, or leftovers beside the picture. At 100 times a buffer takes some 3 MB
-MAX_AREA = 100
+# how much larger than the picture the things that need a buffer may be, in area: icons hold shapes that stick out, or
+# pieces of a sheet of icons beside the picture. At 200 times a buffer takes some 5 MB
+MAX_AREA = 200
+FULL = 100                        # the area the costs of the buffers below are for
+MAX_NESTED = 20                   # buffers inside buffers, all of them open at once
 CACHE_BYTES = 256 * 1024 * 1024   # the folder is in memory (XDG_RUNTIME_DIR): the oldest copies go
 CACHE_FILES = 600                 # more than the answers ImageGate.qml keeps (500): what it names is still there
 MAX_SECONDS = 5                   # for one image: the next ones wait for it
@@ -58,10 +61,22 @@ MAX_MEMORY = 1024 * 1024 * 1024   # for the whole helper
 URL = re.compile(r"url\(\s*(?:[\"']\s*)?#([^\"')]*)", re.I)
 # Qt reads over a comment there and follows the reference, which URL would then not see
 SPLIT_URL = re.compile(r"url(?:\s|/\*.*?\*/)*(?:/\*|\([^()]*?/\*)", re.I | re.S)
-# what a reference costs beside the elements it draws again: each of these gets a picture of its own first
-EXTRA = {"filter": 2500, "mask": 200, "pattern": 200}
-# and a filter works through every pixel of that picture once for each of its steps; a blur is the slowest of them
-BLUR, STEP = 2500, 800
+MARKED = re.compile(r"marker[\w-]*\s*:[^;]*url", re.I)
+# what a reference costs beside the elements it draws again: each of these gets a picture of its own first. These three
+# costs are for a buffer FULL times as large as the picture (a mask takes 3 ms there), and shrink with the size that
+# Area measures
+EXTRA = {"filter": 200, "mask": 200, "pattern": 200}
+# and a filter works through every pixel of that picture once for each of its steps: a blur takes 23 ms, a colour matrix
+# or a blend 10
+BLUR, STEP = 900, 400
+# what is drawn into such a buffer, the shapes of a pattern, of a mask or under a filter, is filled at its size: 10,000
+# squares in a pattern FULL * 2 times the picture took 4.6 s, 9 times what as many in the picture's size take
+FILL = 4
+# a gradient is filled slower than a colour: 4097 squares of one took some 3 s on an icon 80 pixels wide
+GRADIENT = 2
+GRADIENTS = {"linearGradient", "radialGradient"}
+# Qt cuts a number after 255 characters: what stands behind, an exponent say, is then lost to it and not to this
+MAX_NUMBER = 64
 # one dash of a dashed line is a shape of its own; wide ones that overlap are far slower than this
 DASH = 20
 # a group with an opacity of its own is drawn beside the picture first, and letters are far slower than a shape
@@ -81,14 +96,45 @@ AROUND = {"width": 2, "height": 2, "r": 8, "rx": 4, "ry": 4}
 # what these hold is drawn only where something refers to it
 ASIDE = {"defs", "clipPath", "symbol", "pattern", "mask", "marker", "filter"}
 BUFFERS = ("filter", "mask", "pattern")
+# the elements whose transform Qt applies, and those where it is known to do nothing or where nothing is measured
+MOVED = SHAPES | {"svg", "g", "switch", "use", "symbol", "defs", "text", "textArea", "image"}
+UNMOVED = {"a", "tspan", "pattern", "clipPath", "linearGradient", "radialGradient", "stop"}
+# pixels in a unit: the most that Qt could take it for, and the least, for the size of the picture itself
+UNITS = {"px": (1, 1), "pt": (1.34, 1.2), "pc": (16, 14), "mm": (3.8, 3.5), "cm": (38, 35), "in": (96, 90)}
+STYLED = {"opacity", "stroke", "stroke-width", "stroke-miterlimit", "font", "font-size"}
 TRANSFORM = re.compile(r"[\s,]*(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^()]*)\)")
 SAME = (1, 0, 0, 1, 0, 0)
 TAKES = {"m": 2, "l": 2, "h": 1, "v": 1, "c": 6, "s": 4, "q": 4, "t": 2, "a": 7}
+# an arc's seven values: the two flags are one character each and need nothing behind them, as Qt reads them too
+ARC = re.compile(r"[\s,]*".join(["", *[f"({NUMBER.pattern})"] * 3, "([01])", "([01])", *[f"({NUMBER.pattern})"] * 2]), re.ASCII)
+# what url() can draw: a shape that shares a name with one of these is never drawn by it
+RESOURCES = {"linearGradient", "radialGradient", "solidColor", "pattern", "filter", "mask", "marker"}
 PNG, JPEG = b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"
 # what follows a byte FF in a JPEG, unless it is a 0 (then the FF is part of the picture)
 MARKER = re.compile(rb"\xff+([^\x00\xff])", re.S)
 # a picture written inside the file, in the one form Qt and this read the same way
 INLINE = re.compile(r"data:image/(?:png|jpeg);base64,([A-Za-z0-9+/=\s]*)")
+
+
+def numbers(text):
+    """The numbers in a text, refused when Qt would read one of them shorter."""
+    found = NUMBER.findall(text)
+    if any(len(n) > MAX_NUMBER for n in found):
+        raise ValueError("a number too long to read")
+    return found
+
+
+def declarations(style):
+    """The names and values of a style attribute, as Qt takes them apart: a name in other letters is another name."""
+    for part in style.split(";"):
+        name, _, value = part.partition(":")
+        yield name.strip(), value.strip()
+
+
+def measure(value):
+    """How large a line width or a letter size is at most; endless when this cannot tell."""
+    found = NUMBER.match(value)
+    return float(found[0]) * UNITS.get(value[found.end():].strip(), (1,))[0] if found else math.inf
 
 
 def dash_size(value):
@@ -114,11 +160,37 @@ def dash_size(value):
 
 def style_dashes(text):
     """The dash patterns that a style attribute or a style sheet sets."""
-    text = text.lower()
     found = re.findall(r"stroke-dasharray\s*:([^;}]*)", text)
-    if len(found) != text.count("dasharray") or any("/" in v for v in found):
+    # one written in other letters is not Qt's, and must not count for one that is
+    if len(found) != text.lower().count("dasharray") or any("/" in v for v in found):
         raise ValueError("a dash pattern this cannot read")
     return [size for size in map(dash_size, found) if size is not None]
+
+
+def arc(start, end, rx, ry, turn, large, sweep):
+    """The radii Qt draws an arc with, and points that the arc stays between: its ends and where it turns back."""
+    rx, ry, turned = abs(rx), abs(ry), cmath.rect(1, math.radians(turn))
+    if not rx or not ry or start == end:
+        return 0, 0, [start, end]
+    half = (start - end) / 2 / turned
+    # radii too small to join the ends are enlarged until they do
+    small = math.hypot(half.real / rx, half.imag / ry)
+    if small > 1:
+        rx, ry = rx * small, ry * small
+    x, y = half.real / rx, half.imag / ry
+    square = x * x + y * y
+    off = math.sqrt(max(0, 1 - square) / square) * (-1 if bool(large) == bool(sweep) else 1) if square else 0
+    middle = complex(off * rx * y, -off * ry * x)
+    first = math.atan2(y - middle.imag / ry, x - middle.real / rx)
+    span = math.atan2(-y - middle.imag / ry, -x - middle.real / rx) - first
+    span = span % math.tau if sweep else -(-span % math.tau)
+    center = middle * turned + (start + end) / 2
+    points = [start, end]
+    for angle in (math.atan2(-ry * turned.imag, rx * turned.real), math.atan2(ry * turned.real, rx * turned.imag)):
+        for t in (angle, angle + math.pi):
+            if ((t - first) if sweep else (first - t)) % math.tau <= abs(span):
+                points.append(center + complex(rx * math.cos(t), ry * math.sin(t)) * turned)
+    return rx, ry, points
 
 
 def path_length(d, corners=None):
@@ -127,15 +199,18 @@ def path_length(d, corners=None):
     at = first = control = 0j
     length, before = 0, ""
     for command, rest in COMMAND.findall(d):
-        letter, words = command.lower(), NUMBER.findall(rest)
+        letter, words = command.lower(), numbers(rest)
         if letter == "z":
             length += abs(at - first)
             at, before = first, "z"
             continue
         size = TAKES[letter]
-        # flags may be written without a space after them: then this reads other numbers than Qt
-        if letter == "a" and (len(words) % 7 or not {*words[3::7], *words[4::7]} <= {"0", "1"}):
-            return math.inf
+        if letter == "a":
+            words, read = [], 0
+            while found := ARC.match(rest, read):
+                words, read = words + list(found.groups()), found.end()
+            if rest[read:].strip(" ,\t\r\n"):
+                return math.inf
         for i in range(0, len(words) - size + 1, size):
             n = [float(w) for w in words[i:i + size]]
             base = at if command == letter else 0j
@@ -147,12 +222,10 @@ def path_length(d, corners=None):
                 points = [base + complex(x, y) for x, y in zip(n[-size % 2::2], n[1 + size % 2::2])]
             if letter == "a":
                 points = points[-1:]
-                length += 7 * (abs(n[0]) + abs(n[1]) + abs(points[0] - at))
+                rx, ry, reached = arc(at, points[0], *n[:5])
+                length += 7 * (rx + ry + abs(points[0] - at))
                 if corners is not None:
-                    far = abs(points[0] - at)
-                    # the longer way round leaves its two ends by more than their distance
-                    far = 2 * max(far, abs(n[0]), abs(n[1])) if n[4] else far
-                    corners += [at - complex(far, far), at + complex(far, far)]
+                    corners += reached
             elif letter in ("s", "t"):
                 # its first control point is the last one mirrored
                 points.insert(0, 2 * at - control if before in (("c", "s") if letter == "s" else ("q", "t")) else at)
@@ -193,8 +266,9 @@ def outline(tag, attrs):
 def prop(attrs, name):
     """What an element sets for a property, as an attribute or in its style."""
     found = [v for k, v in attrs if k == name]
-    for style in (v for k, v in attrs if k == "style"):
-        found += re.findall(rf"(?<![-\w]){name}\s*:([^;]*)", style, re.I)
+    # a size, a place or a viewBox in a style means nothing to Qt: read there, it made a large buffer look small
+    for style in (v for k, v in attrs if k == "style" and name in STYLED):
+        found += [value for key, value in declarations(style) if key == name]
     return [v.strip() for v in found]
 
 
@@ -209,7 +283,9 @@ def matrix_of(text):
     """The matrix of a transform attribute. A ValueError when this cannot read it."""
     m, at = SAME, 0
     while found := TRANSFORM.match(text, at):
-        n, at = [float(w) for w in NUMBER.findall(found[2])], found.end()
+        if NUMBER.sub("", found[2]).strip(" ,\t\r\n"):
+            raise ValueError("a transform")
+        n, at = [float(w) for w in numbers(found[2])], found.end()
         name = found[1]
         if len(n) not in {"matrix": (6,), "translate": (1, 2), "scale": (1, 2), "rotate": (1, 3)}.get(name, (1,)):
             raise ValueError("a transform")
@@ -231,38 +307,48 @@ def matrix_of(text):
 
 
 class Area:
-    """How large the things in an SVG are beside the picture. Qt draws a filter, a mask, a pattern and a group with an
-    opacity in a buffer as large as they are, also where that is outside the picture: a few of them took gigabytes and
-    minutes. Read only when a file has one of them; what this cannot read is refused then."""
+    """How large the things in an SVG are beside the picture. Qt draws a filter, a mask and a pattern in a buffer as large
+    as they are, also where that is outside the picture: a few of them took gigabytes and minutes. A group with an
+    opacity costs the same at any size. Read only when a file has one of the three; what this cannot read is refused then.
+    Gets only the attributes of no namespace: Qt reads no "a:transform" as the transform."""
 
     def __init__(self):
-        self.buffers = False       # is there a group with an opacity?
         self.unread = False        # is there something this cannot measure?
         self.picture = None        # the attributes of the outermost element
         self.open = [SAME]         # from each open element to the part it is in
         self.pens = [("1", "12")]  # the line width and the letter size of each open element
         self.things = []           # [part, matrix, tag, attributes, line width, letter size, number of letters]
         self.placed = {}           # part -> (part or name, matrix) of what is drawn in it
-        self.region = 1            # the largest filter, mask or pattern, beside the shape it is for
+        self.regions = {}          # the part of a filter, mask or pattern -> its width and height beside what it is for
         self.stroked = False
         self.miter = 4
+        self.texts = [None]        # for each open element, the text that its letters belong to
+        self.used = []             # the line width and the letter size that a <use> hands to what it shows
+        self.scaled = set()        # the parts that a viewBox or their units draw in another measure
+        self.ratio = MAX_AREA # how large a buffer can be beside the picture, the largest until it is measured
 
     def start(self, tag, attrs, outer, part):
         """part is a new one when it is not outer."""
         if self.picture is None:
             self.picture = attrs
-        elif tag in ("svg", "symbol", "marker", "pattern") and prop(attrs, "viewBox") or tag == "set" or tag.startswith("animate"):
+        elif tag in ("svg", "symbol", "marker") and prop(attrs, "viewBox") or tag == "set" or tag.startswith("animate"):
             self.unread = True
+        elif tag == "pattern" and prop(attrs, "viewBox"):
+            self.scaled.add(part)
+        if tag in ("mask", "pattern") and any(v != "userSpaceOnUse" for v in prop(attrs, tag + "ContentUnits")):
+            self.scaled.add(part)
         # a comment may stand between a name and its value
         if any(k == "style" and "/*" in v for k, v in attrs):
-            self.buffers = self.unread = True
+            self.unread = True
         self.unread |= bool(prop(attrs, "font"))
-        opacity = prop(attrs, "opacity")
-        if tag not in SHAPES and tag != "stop" and any(v not in ("1", "1.0") for v in opacity):
-            self.buffers = True
+        # in a style it would be added to the attribute, and the two could cancel each other here
+        self.unread |= any(re.search(r"(?<![-\w])transform\s*:", v, re.I) for k, v in attrs if k == "style")
         own = SAME
+        moves = prop(attrs, "transform")
+        self.unread |= bool(moves) and tag not in MOVED | UNMOVED
+        moves = moves if tag in MOVED else []
         try:
-            for text in prop(attrs, "transform") + prop(attrs, "patternTransform"):
+            for text in moves + (prop(attrs, "patternTransform") if tag == "pattern" else []):
                 own = then(own, matrix_of(text))
         except ValueError:
             self.unread = True
@@ -272,8 +358,14 @@ class Area:
                 self.placed.setdefault(outer, []).append((part, self.open[-1]))
             here = own
         self.open.append(here)
-        self.pens.append(((prop(attrs, "stroke-width") or self.pens[-1][:1])[-1], (prop(attrs, "font-size") or self.pens[-1][1:])[-1]))
+        # of two the larger one: which of them Qt takes is not for this to know
+        self.pens.append(tuple(max(prop(attrs, name), key=measure, default=self.pens[-1][i])
+                               for i, name in enumerate(("stroke-width", "font-size"))))
         self.stroked |= any(v != "none" for v in prop(attrs, "stroke"))
+        # what a <use> shows takes these over, however it is written there
+        if tag == "use":
+            self.used.append(tuple(v if v != d else None for v, d in zip(self.pens[-1], ("1", "12"))))
+        self.texts.append(len(self.things) if tag in TEXTS else self.texts[-1])
         for v in prop(attrs, "stroke-miterlimit"):
             self.miter = max(self.miter, self.size(v))
         if tag in SHAPES or tag in BUFFERS or tag in ("image", *TEXTS):
@@ -287,23 +379,28 @@ class Area:
         self.placed.setdefault(part, []).append((target, here))
 
     def letters(self, count):
-        if self.things and self.things[-1][2] in TEXTS:
-            self.things[-1][6] += count
+        # also the letters behind a child element: they belong to the text around it
+        if self.texts[-1] is not None:
+            self.things[self.texts[-1]][6] += count
 
     def end(self):
         self.open.pop()
         self.pens.pop()
+        self.texts.pop()
 
-    def size(self, text, whole=None):
-        number = text.strip().removesuffix("px")
+    def size(self, text, whole=None, least=False):
+        number, unit = text.strip(), 1
+        self.unread |= len(number) > MAX_NUMBER
+        if number[-2:] in UNITS:
+            number, unit = number[:-2], UNITS[number[-2:]][least]
         if whole and number.endswith("%") and NUMBER.fullmatch(number[:-1]):
             return float(number[:-1]) / 100 * whole
         if not NUMBER.fullmatch(number) or not math.isfinite(float(number)):
             self.unread = True
             return 0
-        return float(number)
+        return float(number) * unit
 
-    def corners(self, tag, attrs, pen, font, letters, whole):
+    def corners(self, part, tag, attrs, pen, font, letters, whole):
         """Points in its own measure that a thing stays between."""
         def get(name, default=0.0):
             return max((self.size(v, whole) for v in prop(attrs, name)), key=abs, default=default)
@@ -312,7 +409,15 @@ class Area:
         if tag in BUFFERS:
             if any(v != "userSpaceOnUse" for v in prop(attrs, tag + "Units")) or not prop(attrs, tag + "Units"):
                 sides = [max((self.size(v, 1) for v in prop(attrs, k)), default=1.2) for k in ("width", "height")]
-                self.region = max(self.region, sides[0] * sides[1])
+                # a transform of the pattern itself makes its buffer larger too
+                for text in prop(attrs, "patternTransform") if tag == "pattern" else ():
+                    try:
+                        a, b, c, d = matrix_of(text)[:4]
+                    except ValueError:
+                        self.unread = True
+                    else:
+                        sides = [sides[0] * max(1, math.hypot(a, b)), sides[1] * max(1, math.hypot(c, d))]
+                self.regions[part] = list(map(max, sides, self.regions.get(part, (1, 1))))
                 return []
         if tag in ("circle", "ellipse"):
             x, y = get("cx"), get("cy")
@@ -334,48 +439,109 @@ class Area:
             wide += letters * abs(self.size(font))
         return [p + complex(i * wide, i * high) for p in points for i in (-1, 1)]
 
-    def check(self, sheet, named, kinds):
+    def check(self, sheet, carriers, kinds):
         """A ValueError when something that needs a buffer may be too large."""
         sheet = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
         found = set().union(*kinds.values())
-        if not (self.buffers or found & set(BUFFERS) or re.search(r"(?<![-\w])opacity", sheet)):
+        if not found & set(BUFFERS):
             return
-        if re.search(r"transform|miterlimit|\bfont\s*:", sheet):
+        if re.search(r"(?<![-\w])(?:transform|font)\s*:", sheet):
             self.unread = True
-        pens, fonts = (max((abs(self.size(v)) for v in re.findall(name + r"\s*:([^;}]*)", sheet)), default=0)
-                       for name in ("stroke-width", "font-size"))
+        self.miter = max([self.miter, *(self.size(v) for v in re.findall(r"stroke-miterlimit\s*:([^;}]*)", sheet))])
         self.stroked |= "stroke" in sheet
-        box = [n for v in prop(self.picture, "viewBox") for n in map(float, NUMBER.findall(v))]
+        pens, fonts = (max((abs(self.size(v)) for v in (re.findall(name + r"\s*:([^;}]*)", sheet)
+                                                        + [u[i] for u in self.used if u[i] is not None])), default=0)
+                       for i, name in enumerate(("stroke-width", "font-size")))
+        pens = pens if self.stroked else 0
+        box = []
+        for v in prop(self.picture, "viewBox"):
+            words = re.split(r"[ \t\r\n]*,[ \t\r\n]*|[ \t\r\n]+", v.strip())
+            # Qt takes the width and the height instead of one it cannot read
+            if box or len(words) != 4 or not all(NUMBER.fullmatch(w) and math.isfinite(float(w)) for w in words):
+                raise ValueError("a picture of no size")
+            box = list(map(float, words))
         if not box:
-            box = [0, 0, *(self.size(v) for k in ("width", "height") for v in prop(self.picture, k))]
+            box = [0, 0, *(self.size(v, least=True) for k in ("width", "height") for v in prop(self.picture, k))]
         # with no size at all the picture is as large as what is in it
         whole = max(box[2:], default=0)
         if len(box) not in (2, 4) or len(box) == 4 and min(box[2:]) <= 0:
             raise ValueError("a picture of no size")
         boxes = {}
         for part, matrix, tag, attrs, pen, font, letters in self.things:
-            points = self.corners(tag, attrs, pen, font, letters, whole)
+            points = self.corners(part, tag, attrs, pen, font, letters, whole)
             if pens and points:
                 points = [p + i * complex(pens, pens) * self.miter / 2 for p in points for i in (-1, 1)]
             if fonts and letters:
                 points = [p + i * complex(letters * fonts, 2 * fonts) for p in points for i in (-1, 1)]
             self.join(boxes, part, matrix, points)
-        done = set()
+        # of each part: the largest buffers that something in it gets, and how many of them are inside each other
+        buffers, deep = {}, {}
+
+        # one filter or pattern may take its size from the one it names with href
+        def sides(part, seen):
+            own = self.regions.get(part, (1, 1))
+            for target, _ in self.placed.get(part, ()):
+                if isinstance(target, str) and target not in seen:
+                    seen.add(target)
+                    for p in carriers(target):
+                        own = list(map(max, own, sides(p, seen)))
+            return own
 
         # references in a circle were refused before this
-        def box_of(part):
-            if part not in done:
-                done.add(part)
+        def walk(part):
+            if part not in deep:
+                deep[part] = inner = 0
+                own, found = None, []
                 for target, matrix in self.placed.get(part, ()):
-                    for p in [target] if isinstance(target, int) else named.get(target, ()):
-                        self.join(boxes, part, matrix, box_of(p))
-            return boxes.get(part, [])
+                    kind = kinds.get(target[1], set()) if isinstance(target, tuple) else set()
+                    if kind & set(BUFFERS):
+                        for p in carriers(target):
+                            own = list(map(max, own or (1, 1), sides(p, set())))
+                    for p in [target] if isinstance(target, int) else carriers(target):
+                        depth = walk(p)
+                        # Qt makes the buffer of a mask as large as what is masked, however large the things in the
+                        # mask are. A filter or a pattern on one of those gets a buffer of its size: then they count
+                        if kind & RESOURCES == {"mask"} and not depth:
+                            continue
+                        inner = max(inner, depth)
+                        if isinstance(target, str) and p in self.scaled:
+                            self.scaled.add(part)   # it may take that from the one it names
+                        self.join(boxes, part, matrix, boxes.get(p, []))
+                        for buffer in buffers.get(p, ()):
+                            moved = {}
+                            self.join(moved, 0, matrix, buffer)
+                            found.append(moved[0])
+                if own and part in boxes:
+                    low, high = boxes[part]
+                    middle, half = (low + high) / 2, (high - low) / 2
+                    reach = complex(half.real * own[0], half.imag * own[1])
+                    found.append([middle - reach, middle + reach])
+                if found:
+                    # the widest, the highest and the largest: a turn further out makes one of them the largest
+                    size = [(b[1] - b[0], b) for b in found]
+                    buffers[part] = [max(size, key=key)[1] for key in
+                                     (lambda s: s[0].real, lambda s: s[0].imag, lambda s: s[0].real * s[0].imag)]
+                deep[part] = inner + (own is not None)
+                # a viewBox can draw the buffered things of a pattern far larger than they are written
+                self.unread |= part in self.scaled and deep[part] > 0
+                if deep[part] > MAX_NESTED:
+                    raise ValueError("buffers in buffers")
+            return deep[part]
 
-        ends = box_of(0)
-        if ends and len(box) == 4:
-            size = ends[1] - ends[0]
-            if not size.real * size.imag * self.region <= MAX_AREA * box[2] * box[3]:
-                raise ValueError("larger than the picture")
+        walk(0)
+        if buffers.get(0):
+            whole = boxes[0][1] - boxes[0][0]
+            # with no size at all the picture is as large as what is in it
+            picture = box[2] * box[3] if len(box) == 4 else whole.real * whole.imag
+            area = max((b[1] - b[0]).real * (b[1] - b[0]).imag for b in buffers[0])
+            if picture:
+                # buffers inside buffers are all held at once: together they stay at twice what one may take
+                if not (area <= MAX_AREA * picture and area * deep[0] <= 2 * MAX_AREA * picture):
+                    raise ValueError("larger than the picture")
+                # a tenth of FULL at least: a size read too small then still costs something
+                self.ratio = max(FULL / 10, area / picture)
+        else:
+            self.ratio = FULL / 10
         if self.unread:
             raise ValueError("a size this cannot read")
 
@@ -398,6 +564,7 @@ class Work:
     def __init__(self):
         self.parts = [[0, []]]     # own cost, and (name, times) for each reference
         self.named = {}            # id -> the parts that carry it
+        self.resources = set()     # the parts that url() can draw
         self.kinds = {}            # id -> the tags that carry it
         self.open = [0]            # the part each open element counts for
         self.filters = [None]      # the part of the filter each open element is in
@@ -406,6 +573,7 @@ class Work:
         self.shapes = []           # (part, tag, dash pattern, attributes) of each shape
         self.anywhere = []         # dash patterns that any shape may get
         self.words = False         # is there text?
+        self.unscaled = False      # is a line drawn at the same width however large it is drawn?
         self.inside = [False]      # is each open element text, or in one?
         self.area = Area()
         self.sheet = []            # the text of <style> elements
@@ -427,10 +595,13 @@ class Work:
         # URL ends a name at these, and Qt does not: the reference would not be counted
         if any(c in name for name in names for c in "\"')"):
             raise ValueError("an id that a reference cannot be read with")
-        if names or tag in ASIDE:
+        # one that refers to something may get a buffer of its own: Area measures that apart from the rest
+        if names or tag in ASIDE or any(URL.search(v) for _, v in plain):
             self.parts.append([0, []])
             self.parts[at][1].append((len(self.parts) - 1, 1))
             at = len(self.parts) - 1
+        if tag in RESOURCES:
+            self.resources.add(at)
         for name in names:
             self.named.setdefault(name, []).append(at)
             self.kinds.setdefault(name, set()).add(tag)
@@ -441,7 +612,8 @@ class Work:
             step = BLUR if tag == "feGaussianBlur" else STEP
             self.steps[self.filters[-1]] = self.steps.get(self.filters[-1], 0) + step
         self.dash(tag, plain, at)
-        self.area.start(tag, plain, outer, at)
+        self.unscaled |= any("non-scaling" in v for _, v in plain)
+        self.area.start(tag, [(k, v) for k, v in attrs.items() if " " not in k], outer, at)
         # a long text is work as well, and each point of a path far more: a line right across the picture for each
         self.add(1 + sum(len(v) for _, v in plain) // 50
                  + sum(len(NUMBER.findall(v)) for k, v in plain if k in ("d", "points"))
@@ -453,17 +625,22 @@ class Work:
             if key == "href" and value.startswith("#"):
                 self.parts[at][1].append((value[1:].strip(), 1))
                 if tag == "use":
-                    self.area.refer(at, value[1:].strip(), plain)
+                    self.area.refer(at, value[1:].strip(), [(k, v) for k, v in attrs.items() if " " not in k])
+                elif tag in BUFFERS:
+                    self.area.refer(at, value[1:].strip())
             if "\\" in value and key == "style":
                 raise ValueError("an escape in a style can hide a reference")
             if SPLIT_URL.search(value):
                 raise ValueError("a comment in a reference")
-            times = points if "marker" in key or "marker" in value else 1
+            # only a marker property with a reference: drawing programs write "marker:none" and "paint-order: ... markers"
+            # beside a filter. A comment could stand inside such a declaration and hide it
+            marker = "marker" in key or bool(MARKED.search(value)) or "/*" in value and "marker" in value
+            times = points if marker else 1
             for target in URL.findall(value):
-                self.parts[at][1].append((target.strip(), times))
-                self.area.refer(at, target.strip())
+                self.parts[at][1].append((("url", target.strip()), times))
+                self.area.refer(at, ("url", target.strip()))
                 # a marker is drawn in the width of the line and turned along it
-                self.area.unread |= "marker" in key or bool(re.search(r"marker[\w-]*\s*:[^;]*url", value, re.I))
+                self.area.unread |= "marker" in key or bool(MARKED.search(value))
 
     def dash(self, tag, plain, at):
         own = []
@@ -485,6 +662,12 @@ class Work:
             if size:
                 raise ValueError("dashed letters: their outline is not in the file")
 
+    def carriers(self, target):
+        """The parts a reference draws: all that carry the name, and by url() only the resources among them."""
+        if isinstance(target, tuple):
+            return [p for p in self.named.get(target[1], ()) if p in self.resources]
+        return self.named.get(target, [])
+
     def count_dashes(self, sheet):
         anywhere = min(filter(None, self.anywhere + style_dashes(sheet)), default=0)
         # a marker's shapes are drawn with the dashes of the line that carries it
@@ -492,6 +675,9 @@ class Work:
             anywhere = min(filter(None, [anywhere, *(s for _, _, s, _ in self.shapes)]), default=0)
         if anywhere and self.words:
             raise ValueError("letters that may be dashed")
+        # its dashes are then measured on the screen, and the line in its own measure says nothing
+        if self.unscaled and (anywhere or any(s for _, _, s, _ in self.shapes)):
+            raise ValueError("dashes this cannot count")
         for part, tag, size, attrs in self.shapes:
             size = min(filter(None, (size, anywhere)), default=0)
             if size:
@@ -518,8 +704,12 @@ class Work:
         if "\\" in sheet or SPLIT_URL.search(sheet) or any(not self.kinds.get(t.strip(), set()) <= {"linearGradient", "radialGradient"}
                                 for t in URL.findall(sheet)):
             raise ValueError("a style sheet that refers to more than a gradient")
+        self.unscaled |= "non-scaling" in sheet
         self.count_dashes(sheet)
-        done, busy = {}, set()
+        self.area.unread |= self.unscaled
+        fill = FILL * (GRADIENT if any(kinds & GRADIENTS for kinds in self.kinds.values()) else 1)
+        # done: what a part draws; buffers: what the pictures of their own cost on top, at their largest
+        done, busy, buffers = {}, set(), {}
 
         def cost(part):
             if part in done:
@@ -528,22 +718,31 @@ class Work:
                 raise ValueError("references in a circle, or too deep")
             busy.add(part)
             own, refs = self.parts[part]
+            extras, holds = 0, False
             for target, times in refs:
                 if isinstance(target, int):
                     own += cost(target)
+                    extras += buffers[target]
                     continue
-                same = self.named.get(target, ())
-                extra = max([EXTRA.get(k, 0) for k in self.kinds.get(target, ())] + [self.steps.get(p, 0) for p in same], default=0)
-                own += times * (extra + sum(cost(p) for p in same))
-                if own > MAX_WORK:
+                same = self.carriers(target)
+                name = target[1] if isinstance(target, tuple) else target
+                extra = max([EXTRA.get(k, 0) for k in self.kinds.get(name, ())] + [self.steps.get(p, 0) for p in same], default=0)
+                drawn = sum(cost(p) for p in same)
+                own += times * drawn
+                extras += times * (extra + sum(buffers[p] for p in same))
+                if self.kinds.get(name, set()) & set(BUFFERS):
+                    holds = True
+                    extras += times * fill * drawn
+                # a buffer costs at least a hundredth of its largest: more than this is too much at any size
+                if own > MAX_WORK or extras > MAX_WORK * MAX_AREA:
                     raise ValueError("too much to draw")
             busy.discard(part)
-            done[part] = own
+            done[part], buffers[part] = own, extras + fill * own * holds
             return own
 
         work = cost(0)
-        self.area.check(sheet, self.named, self.kinds)
-        return work
+        self.area.check(sheet, self.carriers, self.kinds)
+        return work + math.ceil(buffers[0] * self.area.ratio / FULL)
 
 
 def jpeg_parts(data):
@@ -668,6 +867,11 @@ def svg_is_safe(data):
         if is_parameter or value is None:
             raise ValueError("entity")
 
+    # a default value would give this an attribute that Qt may not see: a picture size, say
+    def attlist(_element, _name, _type, default, _required):
+        if default is not None:
+            raise ValueError("a default for an attribute")
+
     # <?xml-stylesheet href="..."?> names a file, and Qt opens it; pictures need none of these lines
     def instruction(_target, _data):
         raise ValueError("a processing instruction")
@@ -683,6 +887,7 @@ def svg_is_safe(data):
     parser.EndElementHandler = end
     parser.CharacterDataHandler = text
     parser.EntityDeclHandler = entity
+    parser.AttlistDeclHandler = attlist
     parser.XmlDeclHandler = declared
     parser.ProcessingInstructionHandler = instruction
     try:

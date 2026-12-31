@@ -15,6 +15,7 @@ TestCase {
             { tag: "EXIT_BROKEN", code: 9, says: "your settings file has a mistake" },
             { tag: "EXIT_TEMPLATES", code: 10, says: "a file they go through can't be used" },
             { tag: "EXIT_NOT_SHOWN", code: 11, says: "but the wallpaper wasn't" },
+            { tag: "EXIT_NO_MAGICK", code: 13, says: "ImageMagick is not installed" },
             { tag: "EXIT_NO_ANSWER", code: 124, says: "didn't answer in time" }
         ];
     }

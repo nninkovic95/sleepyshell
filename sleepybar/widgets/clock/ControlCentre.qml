@@ -139,7 +139,7 @@ RowLayout {
     // ---- actions ----
     function run(cmd) {
         root.centre.open = false;
-        Quickshell.execDetached(["sh", "-c", cmd]);
+        DefaultApps.start(["sh", "-c", cmd]);
     }
 
     // scripts/theme.py (wallpaper and palette), with its arguments

@@ -57,8 +57,15 @@ function scan(text) {
             end = end < 0 ? s.length : end;
         } else {
             for (end = re.lastIndex; end < s.length && s[end] !== m[0] && s[end] !== "\n"; end++)
-                if (s[end] === "\\")
+                if (s[end] === "\\") {
                     end++;
+                    // "\z" takes the blanks and line ends after it into the string, and "\" one line end
+                    if (s[end] === "z")
+                        while (/\s/.test(s[end + 1] ?? ""))
+                            end++;
+                    else if (s[end] === "\r" && s[end + 1] === "\n")
+                        end++;
+                }
             end = Math.min(s[end] === m[0] ? end + 1 : end, s.length);
         }
         const size = end - m.index;

@@ -348,8 +348,8 @@ git clone https://github.com/nninkovic95/sleepyshell ~/dev/sleepyshell
 ~/dev/sleepyshell/install.sh
 ```
 
-1. **Pick the parts.** Each optional dependency from [Dependencies](#dependencies) is a part with a line saying
-   what it enables. Idle timers, audio, network, screenshots and the system tools start picked, and so does any part whose
+1. **Pick the parts.** The optional dependencies from [Dependencies](#dependencies) come as parts, each with a line
+   saying what it enables. uwsm, wtype and bubblewrap are not parts: install them yourself if you want them. Idle timers, audio, network, screenshots and the system tools start picked, and so does any part whose
    packages you have already; the rest is off until you pick it. Without the idle timers (hypridle) the screen
    does not lock by itself, also not before sleep. The shell, Quickshell, JetBrainsMono Nerd Font, Python 3 and
    polkit are always installed, and the clocks' font IBM 3270 when it is missing: no Arch package has it, so it
@@ -382,7 +382,7 @@ What it sets up:
 The interface is full-screen and needs nothing but bash; `--plain` asks plain questions instead (also chosen by
 itself when the terminal cannot show it). Everything it did is recorded in `~/.local/state/sleepyshell/install/`:
 `manifest.tsv`, copies of every file of yours it changed, and each run's report. Running it again changes only
-what is missing.
+what is missing. After a `git pull`, run it again: a new version can need new lines in its module.
 
 The shell is also your notification daemon and polkit agent: the report names any other bar, notification
 daemon, polkit agent or wallpaper program your config starts, so you can remove it.

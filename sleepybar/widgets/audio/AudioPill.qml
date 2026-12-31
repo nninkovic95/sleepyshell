@@ -59,7 +59,7 @@ Item {
                 if (button === Qt.RightButton)
                     Audio.toggleMute();
                 else if (button === Qt.MiddleButton)
-                    Quickshell.execDetached(["pwvucontrol"]);
+                    DefaultApps.start(["pwvucontrol"]);
                 else
                     root.primary();
             }

@@ -82,11 +82,11 @@ Singleton {
         if (tool.kind === "app") {
             const e = root.entry(tool.value);
             if (e)
-                e.execute(); // launch
+                DefaultApps.start(Array.from(e.command), e.workingDirectory); // launch
             return;
         }
         const a = root.argv(tool);
         if (a)
-            Quickshell.execDetached(a); // launch
+            DefaultApps.start(a); // launch
     }
 }

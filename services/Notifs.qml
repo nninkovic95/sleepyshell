@@ -278,12 +278,22 @@ Singleton {
         root.rung[n.id] = urgent;
     }
 
+    // by notification id: the group it was in when it last popped. Not watched
+    readonly property var toastKeys: ({})
     // A toast for n, unless do not disturb or a mute holds it back or the list is open (it shows there
     // already); urgent ones pop up under all three. Returns whether n is urgent.
     function pop(n) {
         const urgent = root.isUrgent(n);
         if (!urgent && (root.dnd || root.listOpen || root.isMuted(n)))
             return urgent;
+        // an update can take a toast's notification out of its group: the urgent repeats left there get one again
+        const key = root.groupKey(n), was = root.toastKeys[n.id];
+        root.toastKeys[n.id] = key;
+        if (was !== undefined && was !== key && root.popups.includes(n)) {
+            const left = (root.groups.get(was) ?? []).find(o => o !== n);
+            if (left && root.isUrgent(left) && !root.popups.includes(left))
+                root.popups = [...root.popups, left];
+        }
         const others = root.popups.filter(p => p !== n);
         const shown = others.find(p => root.sameGroup(p, n));
         if (!shown) {
@@ -408,6 +418,7 @@ Singleton {
     function forget(n) {
         delete root.times[n.id];
         delete root.rung[n.id];
+        delete root.toastKeys[n.id];
         delete root.weights[n.id];
         root.dropCaller(n.id);
         // a toast whose own notification goes while repeats remain (history cap, its app) passes to the next

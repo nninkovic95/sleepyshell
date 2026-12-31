@@ -152,6 +152,8 @@ FloatingWindow {
     Connections {
         target: Hypridle
         function onAsked(title, body, lines, button, confirmed) {
+            // Apply in the leave dialog can have closed the window before the question was ready
+            root.open = true;
             confirm.askLine(title, body, lines, confirmed, button);
         }
     }

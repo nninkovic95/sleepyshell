@@ -291,6 +291,26 @@ class SecondRun(Installer):
         self.assertEqual([f.read_text() for f in (module, settings, main)], before)
 
 
+class OwnStart(Installer):
+    def test_a_start_line_like_the_modules_own_counts(self):
+        """One copied into the user's config: a second start of the shell would be a second bar."""
+        line = "grep -q /wayland-wm@ /proc/self/cgroup && exec uwsm app -- qs -c sleepyshell; exec qs -c sleepyshell"
+        (self.hypr / "hyprland.lua").write_text(f'hl.on("hyprland.start", function()\n    hl.exec_cmd("{line}")\nend)\n')
+        self.assertEqual(self.install({"Pick the parts": ["n", "\r"]})[0], 0)
+        self.assertNotIn("exec qs -c sleepyshell", self.module.read_text())
+
+
+class MovedConfig(Installer):
+    def test_the_lock_key_follows_xdg_config_home(self):
+        moved = self.home / "my config"
+        (moved / "hypr").mkdir(parents=True)
+        (moved / "hypr" / "hyprland.lua").write_text("-- a config\n")
+        self.assertEqual(self.install({"Pick the parts": ["n", "\r"]}, XDG_CONFIG_HOME=str(moved))[0], 0)
+        module = (moved / "hypr" / "modules" / "sleepyshell.lua").read_text()
+        self.assertIn(f"qs -n -p '{moved}/quickshell/sleepyshell/sleepylock.qml'", module)
+        self.assertNotIn("~/.config", module)
+
+
 class Failures(Installer):
     def test_without_quickshell_the_other_steps_are_left_out(self):
         (self.t / "no-sudo").touch()

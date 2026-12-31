@@ -19,7 +19,8 @@ from osk_text import BWRAP, FAKE
 PANEL = "sleepybar/popups/keyboard/OskPanel.qml"
 # what the harness clicks, as wtype gets it
 WANTED = ["-|a|", "-|A|", "-|a|", "-|!|", "-|A|", "-M shift -k Tab -m shift||",
-          "-M shift -k Left -m shift||", "-| |", "-k BackSpace||", "-|x|"]
+          "-M shift -k Left -m shift||", "-| |", "-M shift -k space -m shift||", "-k BackSpace||",
+          "-|A|", "-|b|", "-k Delete||", "-|x|"]
 
 
 def stand_in(text):
@@ -45,11 +46,14 @@ def main():
             shell.stand_in("bwrap", BWRAP)
             out = shell.run(env={"SEEN": str(shell.dir / "seen")}, late="OSKPANEL FAIL timed out")
             seen = (shell.dir / "seen").read_text().splitlines() if (shell.dir / "seen").exists() else []
+        # a held key: how often it repeats depends on the machine, that it does is what counts
+        repeats = seen.count("-k Delete||")
+        seen = [line for i, line in enumerate(seen) if i == 0 or (line, seen[i - 1]) != ("-k Delete||",) * 2]
         lines = tagged(out, "OSKPANEL")
         # a wide and a narrow screen, each with Shift off and on
         measured = sum(f"font {size}" in line for line in lines)
         ok = (measured == 4 and "OSKPANEL DONE" in lines and not any("FAIL" in line for line in lines)
-              and seen == WANTED and not script_errors(out))
+              and seen == WANTED and repeats >= 3 and not script_errors(out))
         print(f"osk_panel: font size {size}: {'ok' if ok else 'failed'}")
         if not ok:
             print(f"typed  {seen}\nwanted {WANTED}\n--- full output ---\n{out}")

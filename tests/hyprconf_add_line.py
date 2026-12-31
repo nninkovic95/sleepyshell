@@ -39,6 +39,8 @@ REFUSED = {
     "a block that does not end": 'require("a").x(\nif true then\n',
     "a bracket that does not close": 'require("a").setup({\n',
     "a byte order mark": '\ufeffrequire("a")\n',
+    "a label right before the return": '::l::return {}\n',
+    "a return inside an if": 'if x then return end\n',
 }
 # what add-keyreport makes of a file
 KEYREPORT = {
@@ -107,12 +109,27 @@ def main():
         got = run("export-binds", str(root / "out.lua"), text=b"\xff")
         check(got["ok"] is False and not (root / "out.lua").exists(), "export-binds writes nothing when the text is not UTF-8")
 
+        kept = root / "kept.lua"
+        kept.write_bytes(b"-- mine\n")
+        got = run("export-binds", str(kept), text=b"-- new\n")
+        check(got["ok"] is False and got["exists"] and kept.read_bytes() == b"-- mine\n", "export-binds replaces nothing without --replace")
+        edit = b'{"remove": [], "add": ["-- \\ud800"]}'
+        got = run("edit-binds", str(binds), text=edit)
+        check(got["ok"] is False and binds.read_bytes() == old, "edit-binds writes nothing when a line is not UTF-8")
+        main_file.write_text("-- a config\n")
+        got = run("add-keyreport", "--expect", "0" * 64, "--root", folder)
+        check(got["ok"] is False and main_file.read_text() == "-- a config\n", "add-keyreport writes nothing with another sha")
+
         (root / "modules").mkdir()
         programs = root / "modules" / "programs.lua"
         programs.write_bytes(b'return {\r\n  terminal = "a",\r\n}\r\n')
         main_file.write_text('local app = require("modules.programs")\n')
         got = run("set-programs", "--root", folder, "terminal=b")
         check(got["ok"] is True and programs.read_bytes() == b'return {\r\n  terminal = "b",\r\n}\r\n', "set-programs keeps CRLF line ends")
+        shown = run("set-programs", "--dry-run", "--root", folder, "terminal=c")["sha"]
+        programs.write_bytes(programs.read_bytes() + b"-- by hand\r\n")
+        got = run("set-programs", "--expect", shown, "--root", folder, "terminal=c")
+        check(got["ok"] is False and b"\"b\"" in programs.read_bytes(), "set-programs refuses a file changed since the question")
         # the one plain line is in another table, so the new value does not read back and the file is put back
         other = b'local other = {\n  terminal = "a",\n}\nreturn { terminal = "a" }\n'
         programs.write_bytes(other)

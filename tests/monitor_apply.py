@@ -23,6 +23,7 @@ case $(cat "$HOME/mode") in
     works) exec "$REAL_PYTHON" "$@" ;;
     waits) read -r _ <"$HOME/go"; exec "$REAL_PYTHON" "$@" ;;
     hangs) "$REAL_PYTHON" "$@"; exec sleep 300 ;;
+    mute) "$REAL_PYTHON" "$@" >/dev/null; exec sleep 300 ;;
     halfway) printf 'hl.moni' >"$4"; exit 1 ;;
     broken) exit 1 ;;
 esac

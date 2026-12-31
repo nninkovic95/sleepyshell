@@ -15,6 +15,8 @@
 # Each file gets a line with its result and time as soon as it ends, and under it a line for every single test in it
 # (tests/_cases.py). TEST_REPORT names a file that gets the same as a table
 # (Markdown): checks.yml shows it on the page of the run.
+# A file that ends well but ran nothing (it printed nothing, or unittest found no test) fails, as does, on GitHub,
+# one whose tests are all skipped.
 # Not as root: some tests take rights away from a folder, which does not stop root.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -50,6 +52,36 @@ heading() {
 
 # the single tests of a file, from the log of one run or of several
 cases() { python3 -I -B tests/_cases.py "$@"; }
+
+# why the log of a run that ended well is still no pass; nothing when it is one. $1: the log, $2: the test
+empty() {
+    local ran count skipped
+    ran=$(cases "$1")
+    # unittest says it itself: what a test writes to stderr can split the line that names it
+    count=$(sed -n 's/^Ran \([0-9]*\) tests\? in .*/\1/p' "$1" | tail -n 1)
+    skipped=$(sed -n 's/^OK (.*skipped=\([0-9]*\).*/\1/p' "$1" | tail -n 1)
+    if [[ ! -s $1 || $count == 0 ]]; then
+        echo "no test ran"
+    elif [[ -n $count ]]; then
+        [[ -z ${GITHUB_ACTIONS:-} || $skipped != "$count" ]] || echo "every test skipped"
+    elif [[ $2 == *.qml && -z $ran ]]; then
+        # a skip() in initTestCase ends the file before its tests: only that line says so
+        if ! grep -q 'SKIP .*::initTestCase()' "$1"; then
+            echo "no test ran"
+        elif [[ -n ${GITHUB_ACTIONS:-} ]]; then
+            echo "every test skipped"
+        fi
+    elif [[ -n ${GITHUB_ACTIONS:-} && -n $ran && $ran != *✓* && $ran != *✗* ]]; then
+        echo "every test skipped"
+    fi
+}
+
+# only tests/ itself is searched: a test further down would never run, and nothing would say so
+deeper=(tests/*/{,*/}tst_*.qml tests/*/{,*/}*.py)
+if ((${#deeper[@]})); then
+    printf 'tests/run.sh: a test in a folder below tests/ does not run: %q\n' "${deeper[@]}" >&2
+    exit 1
+fi
 
 # the test file a path or a short name means; nothing when it fits none
 find_test() {
@@ -94,14 +126,16 @@ if ((times)); then
         rm -f -- "${logs:?}"/*
         for ((i = 1; i <= times; i++)); do
             while (($(jobs -rp | wc -l) >= 4)); do wait -n || true; done
-            { one "$t" >"$logs/$i.log" 2>&1 || mv -- "$logs/$i.log" "$logs/$i.failed"; } &
+            # a run passed only when it said so: one that was killed has no .passed file
+            { if one "$t" >"$logs/$i.log" 2>&1 && [[ -z $(empty "$logs/$i.log" "$t") ]]; then : >"$logs/$i.passed"; fi; } &
         done
         wait
-        lost=("$logs"/*.failed)
+        lost=()
+        for ((i = 1; i <= times; i++)); do [[ -f $logs/$i.passed ]] || lost+=("$logs/$i.log"); done
         if ((${#lost[@]})); then result=failed; else result=passed; fi
         say "$result" "$t" "${#lost[@]} of $times runs failed"
-        cases "$logs"/*
-        [[ -z ${TEST_REPORT:-} ]] || parts+=$(cases --markdown "$t" "$logs"/*)$'\n'
+        cases "$logs"/*.log
+        [[ -z ${TEST_REPORT:-} ]] || parts+=$(cases --markdown "$t" "$logs"/*.log)$'\n'
         if ((${#lost[@]})); then
             bad=1
             echo "--- the first failed run ---"
@@ -139,13 +173,17 @@ for t in "${tests[@]}"; do
     {
         began=${EPOCHREALTIME/[.,]/}
         result=failed
+        why=
         if one "$t" >"$logs/${t##*/}.log" 2>&1; then
-            : >"$logs/${t##*/}.passed"
-            result=passed
+            why=$(empty "$logs/${t##*/}.log" "$t")
+            if [[ -z $why ]]; then
+                : >"$logs/${t##*/}.passed"
+                result=passed
+            fi
         fi
         ms=$(((${EPOCHREALTIME/[.,]/} - began) / 1000))
         # in one piece: other files end at the same time
-        lines=$(say "$result" "$t" "$((ms / 1000)).$((ms % 1000 / 100)) s"; cases "$logs/${t##*/}.log")
+        lines=$(say "$result" "$t" "$((ms / 1000)).$((ms % 1000 / 100)) s${why:+, $why}"; cases "$logs/${t##*/}.log")
         flock "$logs" cat <<<"$lines"
     } &
 done

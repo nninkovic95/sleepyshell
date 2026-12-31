@@ -77,6 +77,15 @@ class Autostart(unittest.TestCase):
                 self.assertTrue(plan["hypr"]["startsHypridle"])
                 self.assertEqual([c["name"] for c in plan["hypr"]["conflicts"]], ["waybar", "qs -c other"])
 
+    def test_installer_sees_a_start_line_in_other_forms(self):
+        for command in ("qs -c sleepyshell >/tmp/log 2>&1 &", "qs -c sleepyshell -d", "quickshell --config sleepyshell",
+                        "if true; then :; else qs -c sleepyshell; fi", "{ qs -c sleepyshell; }"):
+            with self.subTest(command=command):
+                self.config(f'"{command}"')
+                plan = self.run_script("tools/install.py", "plan", "--theming")
+                self.assertFalse(plan["module"]["startsShell"])
+                self.assertEqual(plan["hypr"]["conflicts"], [])
+
     def test_module_starts_in_its_own_unit_only_under_uwsm(self):
         self.config()
         text = self.run_script("tools/install.py", "plan", "--theming")["module"]["text"]

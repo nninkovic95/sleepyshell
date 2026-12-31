@@ -65,8 +65,6 @@ Singleton {
         }
         root.job.path = info.path;
         root.job.target = info.target ?? "";
-        // Cancel runs nothing, so Apply is not busy while it asks
-        root.applyBusy(false);
         root.fetch();
     }
 
@@ -96,6 +94,10 @@ Singleton {
             button = "Replace";
         }
         root.asked(title, body, content, button, () => root.confirmed(job));
+        // Cancel runs nothing, so Apply is not busy while it asks. Only now: a closed window's process ends once nothing
+        // is busy, and the question opens it again
+        if (!job.create)
+            root.applyBusy(false);
     }
 
     // a confirmation counts once, and only for the question it answers: idle.py writes nothing if the file is another by then

@@ -74,6 +74,12 @@ TestCase {
         compare(got.code.length, row.text.length);
     }
 
+    // "\z" and a backslash before a CRLF line end go on in the next line
+    function test_scan_overLines() {
+        for (const text of ['a = "x\\z\n  y" b()', 'a = "x\\\r\ny" b()'])
+            verify(Lua.scan(text).code.endsWith('_" b()'), Lua.scan(text).code);
+    }
+
     function test_literal_data() {
         return [
             { tag: "double quotes", expr: " \"a b\" ", text: "a b" },

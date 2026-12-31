@@ -16,10 +16,11 @@ HIDDEN = re.compile("[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u
 FAR_RIGHT = re.compile(r"\S[ \t]{120,}\S")
 LONG_LINE = 1500
 # files that a program on the reader's computer runs or obeys when the folder is opened
-AUTORUN = re.compile(r"(^|/)(\.claude|\.vscode|\.idea|\.cursor|\.devcontainer|\.husky)/|"
+AUTORUN = re.compile(r"(^|/)(\.claude|\.codex|\.vscode|\.zed|\.idea|\.cursor|\.devcontainer|\.husky)/|"
                      r"(^|/)(\.mcp\.json|\.envrc|\.gitmodules|\.gitattributes|\.cursorrules|package\.json|conftest\.py|"
                      r"sitecustomize\.py|usercustomize\.py)$|\.pth$")
-SHELL = r"(?:sudo\s+)?(?:env\s+)?(?:/(?:usr/)?bin/)?(?:ba|z|da|fi)?sh\b|(?:sudo\s+)?python3?\b"
+# not the end of a longer word: "hash=$(curl" runs nothing
+SHELL = r"(?<![\w.-])(?:sudo\s+)?(?:env\s+)?(?:/(?:usr/)?bin/)?(?:r?ba|z|da|fi|m?k|pdk|t?c|ya|po|a)?sh\b|(?<![\w.-])(?:sudo\s+)?python3?\b"
 def command_patterns(gap):
     return {
         "a download is run at once": re.compile(rf"\b(?:curl|wget)\b{gap}*\|&?\s*(?:{SHELL})|"
@@ -39,8 +40,10 @@ JOINED = 50
 TOO_LONG = 10_000
 # a local action builds its image from a file in its own folder
 LOCAL_IMAGE = re.compile(r"image[\"']?\s*:\s*[\"']?(?:\./)?(?:[\w-]+/)*Dockerfile[\"']?\s*(?:$|[#,}])")
+# YAML anchors (&x) and tags (!!str), which may stand before a key or a value
+PROPS = r"(?:[&!][^\s,{}\[\]]*\s+)*"
 # where a key of a workflow can start: at the line's start, or inside {braces} on one line; not in a comment
-KEY = r"^(?!\s*#)(?:\s*(?:-\s*)?|.*[{,]\s*)[\"']?"
+KEY = rf"^(?!\s*#)(?:\s*(?:-\s*)?|.*[{{,]\s*){PROPS}[\"']?"
 WORKFLOW = {
     # an empty value counts too: it then stands on the next line
     "an action that is not pinned to a commit": re.compile(KEY + r"uses[\"']?\s*:\s*(?![\"']?\./)"
@@ -49,19 +52,22 @@ WORKFLOW = {
                                                           r"(?![\"']?[^\s\"',{}]+@sha256:[0-9a-f]{64}\b)(?:\S|$)"),
     "a workflow with the rights of the repository": re.compile(r"\bpull_request_target\b|\bworkflow_run\b"),
     # the value may stand on a line of its own
-    "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*[\"']?write\b|"
-                                                        r"^\s*[\"']?write(?:-all)?[\"']?\s*(?:#.*)?$"),
+    "a workflow that asks for write rights": re.compile(KEY + r"[\w-]+[\"']?\s*:\s*" + PROPS + r"[\"']?write\b|"
+                                                        r"^\s*" + PROPS + r"[\"']?write(?:-all)?[\"']?\s*(?:#.*)?$"),
     # everything of the event, but for the numbers and ids that nobody can write a text into; the other ways to
     # reach it are by index and as a whole
     "text from outside inside a command": re.compile(
         r"\$\{\{(?!\s*github\.event\.(?:action|(?:pull_request|issue)\.number|pull_request\.(?:head|base)\.sha|"
-        r"repository\.default_branch)\s*\}\})(?:(?!\}\}).)*\bgithub\s*(?:\.\s*(?:head_ref|event)\b|\[|\))", re.I),
+        r"repository\.default_branch)\s*\}\})(?:(?!\}\}).)*\bgithub\s*(?:\.\s*(?:head_ref|base_ref|ref_name|event)\b|\[|\))", re.I),
     "an expression over several lines": re.compile(r"\$\{\{(?!.*\}\})"),
+    # YAML joins its lines, so that no line here shows the whole command
+    "an entry in braces over several lines": re.compile(r"^\s*(?:-\s+)?(?:[\w-]+\s*:\s*)?" + PROPS +
+                                                        r"\{(?:[^{}$]|\$\{\{[^{}]*\}\}|\$|\{[^{}]*\})*$"),
 }
 MAGIC = {"png": rb"\x89PNG\r\n\x1a\n", "jpg": rb"\xff\xd8\xff", "jpeg": rb"\xff\xd8\xff", "gif": rb"GIF8[79]a",
          "webp": rb"RIFF.{4}WEBP", "ttf": rb"\x00\x01\x00\x00", "otf": rb"OTTO"}
 SENSITIVE = {
-    "runs in CI": re.compile(r"^\.github/"),
+    "runs in CI": re.compile(r"^\.github/|^tests/(run\.sh|_[^/]*\.py)$"),
     "the installer": re.compile(r"^(install\.sh|tools/install\.py)$"),
     "handles a password": re.compile(r"^sleepylock|polkit/|Launcher\.qml$"),
     "tells an agent what to do": re.compile(r"(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|^docs/agents/"),
@@ -71,7 +77,8 @@ NOTE_LINE = {
     "asks for more rights": re.compile(r"\b(?:sudo|pkexec|doas|setuid)\b"),
     "a new address": re.compile(r"https?://[^\s\"'`<>)]+"),
 }
-TEXT_ABOUT_CODE = re.compile(r"\.(md|txt)$")
+# not .txt: a script can be run or read in under that name
+TEXT_ABOUT_CODE = re.compile(r"\.md$")
 
 
 def git(*args):
@@ -134,6 +141,24 @@ def whole(lines):
             numbers, text = [], ""
     if numbers:
         yield numbers, text
+
+
+def run_values(lines):
+    """A workflow's "run:" value over several lines is one command when YAML folds it: (the line numbers, the text)."""
+    numbers, parts, column = [], [], 0
+    for number, line in [*lines, (0, "end")]:
+        line = line.rstrip()
+        if numbers and (not line or len(line) - len(line.lstrip(" ")) > column):
+            if line:
+                numbers.append(number)
+                parts.append(line.lstrip(" "))
+            continue
+        if len(numbers) > 1:
+            yield numbers, " ".join(parts)
+        numbers, parts = [], []
+        key = re.match(r"(\s*(?:-\s+)?)" + PROPS + r"[\"']?run[\"']?\s*:(?!\s*(?:[&!]\S*\s+)*\|)", line)
+        if key:
+            numbers, parts, column = [number], [line[key.end():].strip()], len(key[1])
 
 
 def commands(path, lines, added_numbers, binary=False):
@@ -207,7 +232,17 @@ def scan(base, head):
         lines = list(added(base, head, path))
         if not TEXT_ABOUT_CODE.search(path):
             every = list(enumerate(data.decode("utf-8").split("\n"), 1))
-            findings += commands(path, every, {n for n, _ in lines})
+            found = commands(path, every, {n for n, _ in lines})
+            if workflow:
+                new = {n for n, _ in lines}
+                for numbers, text in run_values(every):
+                    at = [n for n in numbers if n in new]
+                    if at and len(text) > TOO_LONG:
+                        found.append((path, at[0], "a command too long to review"))
+                    elif at:
+                        known = {why for _, n, why in found if n in numbers}
+                        found += [(path, at[0], why) for why, p in WHOLE_COMMANDS.items() if why not in known and p.search(text)]
+            findings += found
         for number, line in lines:
             hidden = HIDDEN.search(line)
             if hidden:
@@ -239,7 +274,8 @@ def main():
     findings, notes = scan(*sys.argv[1:])
     for f in findings:
         say("error", *f)
-    for n in notes[:50]:
+    # the sensitive files (line 0) first: a change with many lines to read must not push them past the cut
+    for n in sorted(notes, key=lambda n: n[1] != 0)[:50]:
         say("notice", *n)
     print(f"scan: {len(findings)} findings, {len(notes)} places to read with care. A clean scan is no proof.")
     return 1 if findings else 0

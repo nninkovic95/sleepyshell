@@ -59,7 +59,9 @@ def main():
             (tmp / "bin" / name).chmod(0o755)
         env = {"PATH": f"{tmp / 'bin'}:{os.environ['PATH']}", "HOME": str(tmp / "home"), "LANG": "C.UTF-8",
                "XDG_RUNTIME_DIR": str(tmp / "run"), "XDG_CONFIG_HOME": str(tmp / "home" / "config"),
-               "UNITDIR": str(tmp / "unit"), "SLEEPYSHELL_SETTINGS": str(tmp / "none.toml")}
+               "UNITDIR": str(tmp / "unit"), "SLEEPYSHELL_SETTINGS": str(tmp / "none.toml"),
+               # no hypridle runs, until a case makes one up
+               "SLEEPYSHELL_HYPRIDLE_PROC": str(tmp / "proc")}
         unit = tmp / "unit"
         conf = tmp / "home" / "config" / "hypr" / "hypridle.conf"
         settings = tmp / "none.toml"
@@ -120,6 +122,26 @@ def main():
               calls("restart") == 0 and before == (conf.stat().st_mtime_ns, conf.stat().st_ino))
         idle("--ac")
         check("Apply restarts it all the same", calls("restart") == 1)
+
+        process = tmp / "proc" / "123"
+        process.mkdir(parents=True)
+        (process / "comm").write_text("hypridle\n")
+        (process / "cmdline").write_bytes(b"hypridle\0")
+        reset("inactive")
+        conf.write_text(conf.read_text() + "# older\n")
+        idle("--ac")
+        check("Apply says that a hypridle outside systemd keeps the old file", "not started by systemd" in said(), said())
+        for started, warned in ((time.time() + 60, False), (0, True)):
+            os.utime(process, (started, started))
+            reset("inactive")
+            idle("--ac")
+            check(f"Apply of the same text {'warns about' if warned else 'leaves'} a hypridle started {'before' if warned else 'after'} it",
+                  ("not started by systemd" in said()) == warned, said())
+        reset()
+        conf.write_text(conf.read_text() + "# older\n")
+        idle("--ac")
+        check("and says nothing when systemd runs it", "not started by systemd" not in said(), said())
+        (process / "comm").write_text("other\n")
 
         reset("failed")
         idle("--background", "--ac")

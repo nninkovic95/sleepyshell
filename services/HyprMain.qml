@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Lua.js" as Lua
 
 // Where the parts of the user's Hyprland config lie. A part (nightlight.lua, sleepybinds.lua, ...) sits in
 // hypr/modules/ or beside hyprland.lua; the require line in hyprland.lua says which, so the shell writes the file that
@@ -14,7 +15,7 @@ Singleton {
 
     // the path of a part; without a require line for it, in modules/ as the installer sets it up
     function part(name) {
-        const flat = new RegExp("^[ \\t]*require[ \\t]*\\(?[ \\t]*[\"']" + name + "[\"']", "m").test(root.text);
+        const flat = new RegExp("^[ \\t]*require[ \\t]*\\(?[ \\t]*[\"']" + name + "[\"']", "m").test(Lua.scan(root.text).clean);
         return root.dir + (flat ? "/" : "/modules/") + name + ".lua";
     }
 

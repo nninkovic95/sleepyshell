@@ -3,6 +3,7 @@ import Quickshell
 import qs.services
 import qs.sleepybar.components
 import qs.sleepybar.widgets.sysinfo
+import qs.sleepybar.widgets.updates as UpdatesWidget
 
 // The harness of tests/dropdown_release.py, which copies it as shell.qml into a throwaway shell folder: real Dropdowns
 // on a real side island, in a window that stands in for the Bar. Each step waits until what it asks for is there; the
@@ -77,6 +78,9 @@ ShellRoot {
                 implicitWidth: 40
                 implicitHeight: 20
             }
+            UpdatesWidget.Updates {
+                bar: t.bar
+            }
             SysInfo {
                 id: sysinfo
                 bar: t.bar
@@ -146,10 +150,32 @@ ShellRoot {
         t.until("opened by name, sysinfo watches for a click outside", () => grab.active, () => {
             grab.cleared();
             t.check("a click outside closes sysinfo", !d.open && Popouts.current === null);
-            t.until("the island gives the room back", () => t.back() && bar.drops.length === 0, () => {
-                console.log("DROPTEST done");
-                Qt.quit();
-            });
+            t.until("the island gives the room back", () => t.back() && bar.drops.length === 0, t.link);
+        });
+    }
+
+    function find(item, name) {
+        if (item.objectName === name)
+            return item;
+        for (const c of item.children) {
+            const hit = t.find(c, name);
+            if (hit)
+                return hit;
+        }
+        return null;
+    }
+
+    // the page opens in a browser, which gets no keys while a dropdown keeps the keyboard
+    function link() {
+        Updates.packages = [{ where: "@aur", name: "one", text: "one 1-1 -> 2-1" }];
+        Updates.aur = 1;
+        const d = Popouts.byName["updates"][0];
+        Popouts.toggle("updates");
+        t.until("the changes link is there", () => d.open && t.find(layer, "changesLink") !== null, () => {
+            Array.from(t.find(layer, "changesLink").children).find(c => c.cursorShape !== undefined).clicked(null);
+            t.check("the changes link closes the dropdown", !d.open && Popouts.current === null);
+            console.log("DROPTEST done");
+            Qt.quit();
         });
     }
 }

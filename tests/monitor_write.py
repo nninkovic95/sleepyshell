@@ -84,6 +84,12 @@ def main():
         code, answer = run(p, OLD, NEW)
         check(f"byte order mark: {code} {answer}", code == 0 and text(p) == "\ufeff" + NEW)
 
+        # half a surrogate pair, as JSON can carry it
+        p = made("surrogate")
+        code, answer = run(p, OLD, "-- \ud800\n")
+        check(f"not UTF-8: {code} {answer}", code == 1 and "not UTF-8" in answer["message"])
+        check("not UTF-8: something was written", text(p) == OLD and copies(p) == [])
+
         p = made("gone")
         p.unlink()
         code, answer = run(p, OLD, NEW)

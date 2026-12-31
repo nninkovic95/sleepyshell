@@ -213,10 +213,12 @@ def running():
             if d.stat().st_uid != uid or (d / "comm").read_text().strip() != "hypridle":
                 continue
             argv = [a for a in (d / "cmdline").read_bytes().decode(errors="replace").split("\0") if a]
+            since = d.stat().st_mtime
         except OSError:
             continue
         if argv:
-            out.append({"how": "running", "where": f"the running hypridle (process {d.name})", "config": config_arg(argv)})
+            out.append({"how": "running", "where": f"the running hypridle (process {d.name})", "config": config_arg(argv),\
+                        "since": since})
     return out
 
 
@@ -582,6 +584,8 @@ def main(argv):
             saved = userfile.backup(target)
         # the bar runs this at every start and power change: the same text again changes nothing
         same = "--background" in argv and target.read_bytes() == text.encode()
+        # when the file already had this text: a hypridle started after that has read it
+        had = target.stat().st_mtime if now != "missing" and target.read_bytes() == text.encode() else None
         restarts = shutil.which("systemctl") is not None
         due = restarts and (not same or read_note(lock) != b"")
         if not same:
@@ -589,6 +593,8 @@ def main(argv):
                 write_note(lock, DUE)
             # a file stricter than 0644 stays so, a wider one is narrowed
             userfile.replace(target, text, widest=0o644)
+            if had is not None:
+                os.utime(target, (had, had))
         if restarts:
             # limits, so a hung systemd does not keep the lock: longer than the unit's own stop timeout of 90 s
             try:
@@ -598,6 +604,12 @@ def main(argv):
                            f"before sleep. See: systemctl --user status {UNIT}", "critical")
                     return EXIT_RESTART
                 write_note(lock, b"")
+                # one that systemd does not run was not restarted, and reads its file only when it starts: it keeps
+                # the old timers and the old lock command
+                stale = any(had is None or p["since"] < had for p in running())
+                if not same and "--background" not in argv and stale and active_state() != "active":
+                    notify("Idle timers not switched", "The running hypridle was not started by systemd, so it still uses "
+                           "the old file. Log out and in again, or stop it and start it again.")
             except (subprocess.TimeoutExpired, NoAnswer):
                 print(f"wrote {target}, but systemd gave no answer: restart {UNIT} yourself" + (f"; the old file is {saved}" if saved else ""))
                 if due:

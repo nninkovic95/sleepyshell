@@ -88,6 +88,22 @@ ShellRoot {
             t.check(applyBar.dirtyText.startsWith("Not saved"), tab + ": the Apply bar says so: " + applyBar.dirtyText);
             Settings.drop([key]);
         }
+        // set back while the bar has not answered the Apply: it stays unapplied, not replaced by the value on its way
+        win.tab = "bar";
+        const before = Settings.barHeight;
+        Settings.stage("barHeight", before + 1);
+        applyBar.apply();
+        Settings.stage("barHeight", before);
+        Settings.landed(["barHeight"]);
+        t.check(Settings.get("barHeight") === before && win.current.dirty, "set back meanwhile: it stays, unapplied: " + Settings.get("barHeight"));
+        // the bar refused it: the value set back is the stored one, so nothing is left to apply
+        Settings.drop(["barHeight"]);
+        const stored = Settings.barHeight;
+        Settings.stage("barHeight", stored + 1);
+        applyBar.apply();
+        Settings.stage("barHeight", stored);
+        Settings.refused(["barHeight"], "", "damaged");
+        t.check(!win.current.dirty, "set back and refused: nothing to apply");
         console.log(t.failures ? "UNSAVED DONE with failures" : "UNSAVED PASS");
         Qt.quit();
     })

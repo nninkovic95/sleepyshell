@@ -27,6 +27,7 @@ SAME = {
                                 'iconTheme = true\ngtkFont = 2.0\nmainMonitor = 0.5\nthemeContrast = "0.5"\nthemeCoolHues = "yes"\n',
     "numbers in quotes": 'idleLockMin = " 20 "\nidleDimMin = "1_0"\nidleSuspendMin = "\u0663\u0663"\ngtkFontSize = ".9e1"\nthemeContrast = "nan"\n',
     "numbers outside the limits": "idleLockMin = 0\nidleDimMin = 0.5\nidleSuspendMin = -7\nidleBatDimMin = 1000\ngtkFontSize = 11.9\n",
+    "a quoted number behind a control character": 'idleLockMin = "\\u001c7"\n',
     "numbers without an end": "x = 1e400\ny = -1e400\nidleLockMin = 1e400\nthemeContrast = -1e400\n",
     "a byte order mark": "\ufeffidleLock = false\n",
     "two byte order marks": "\ufeff\ufeffidleLock = false\n",

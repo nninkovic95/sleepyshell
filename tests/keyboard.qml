@@ -267,6 +267,9 @@ ShellRoot {
         key(inBar, Qt.Key_Down);
         key(inBar, Qt.Key_Down);
         const second = list().itemAtIndex(1).notif.summary;
+        send(second);
+        yield until("a repeat of the marked one", () => !caller.running && Notifs.count === 4 && list().count === 3);
+        yield until("the mark on the repeat", () => picked().length === 1 && list().itemAtIndex(picked()[0]).notif.summary === second);
         key(inBar, Qt.Key_Delete);
         yield until("Delete dismisses the marked one", () => Notifs.count === 2 && list().count === 2);
         check(!Notifs.groupedList.some(n => n.summary === second), "the marked one is gone");

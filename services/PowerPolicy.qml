@@ -18,7 +18,7 @@ import qs.services
 //    (`switch:on:Lid Switch` bound to the custom event "sleepyshell:lid:closed", shell.qml hands it to
 //    lid()). Without such a bind in the config and in the running Hyprland the shell never hears of the lid, so it takes no inhibitor and logind stays in
 //    charge (Battery.lidControl says "unbound"). If the inhibitor cannot be taken, logind stays in charge: lid() then does nothing
-//    (or both would act). With another monitor connected nothing happens until that one is gone. Battery.lidControl says "logind", which the Power tab shows.
+//    (or both would act). With another monitor connected nothing happens until that one has been gone for a moment (holdOff). Battery.lidControl says "logind", which the Power tab shows.
 QtObject {
     id: root
 
@@ -31,8 +31,19 @@ QtObject {
     property var monitors: Quickshell.screens.map(s => s.name)
     // is there another one than the laptop's own? HEADLESS and FALLBACK are Hyprland's, with no screen to look at
     readonly property bool docked: root.monitors.some(n => n !== "" && !/^(eDP|LVDS|DSI|HEADLESS|FALLBACK)/i.test(n))
-    // unplugged with the lid still closed: nobody may be there, so the lid counts now
-    onDockedChanged: root.lidClosed()
+    // unplugged with the lid still closed: nobody may be there, so the lid counts. Only once the monitor stays gone: a
+    // loose cable or a monitor's power saving drops it for a moment, many times
+    property int holdOff: 3000
+    onDockedChanged: {
+        if (root.docked)
+            root.undocked.stop();
+        else
+            root.undocked.restart();
+    }
+    readonly property Timer undocked: Timer {
+        interval: root.holdOff
+        onTriggered: root.lidClosed()
+    }
 
     readonly property string source: Battery.onBattery ? "battery" : "ac"
     readonly property string sourceWatch: Battery.present ? root.source : ""

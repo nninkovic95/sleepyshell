@@ -113,7 +113,21 @@ ShellRoot {
         t.binds.customText = file;
     }
 
+    // an export holds only lines that say what the file says
+    function exports() {
+        const file = t.binds.customText;
+        const plain = 'hl.bind("SUPER + 4", hl.dsp.exec_cmd("echo mine"), { locked = true })';
+        t.binds.customText = [plain, 'f() hl.bind("SUPER + 5", hl.dsp.exec_cmd("echo shared"), { locked = true })', "for i = 1, 9 do",
+            '    hl.bind("SUPER + F" .. i, hl.dsp.exec_cmd("echo loop"))', "end"].join("\n") + "\n";
+        const text = t.binds.exportText(false);
+        const code = text.split("\n").filter(l => l !== "" && !l.startsWith("--"));
+        check(code.length === 1 && code[0] === plain, "only the line of its own is exported: " + code.join(" | "));
+        check(text.includes(", 1 keybind\n") && text.split("part of other code, not exported").length === 3, "the others are named: " + text.replace(/\n/g, "|"));
+        t.binds.customText = file;
+    }
+
     function run() {
+        exports();
         imports();
         joined();
         ended();

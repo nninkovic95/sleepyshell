@@ -81,6 +81,20 @@ ShellRoot {
         agent.flow = second;
         check(shownText().indexOf("locked") < 0, "one request's reason shows on the next");
 
+        // the same refusal at the next try is not told again: it must stay on screen
+        agent.flow = first;
+        first.supplementaryMessage = "Account locked.";
+        field.text = "wrong";
+        field.accepted();
+        first.authenticationFailed();
+        check(shownText().indexOf("Account locked.") >= 0, "a repeated reason is gone after the next try");
+        first.supplementaryMessage = "Something else.";
+        check(shownText().indexOf("Account locked.") < 0 && shownText().indexOf("Something else.") >= 0, "the reason of the try before stays: " + shownText());
+        for (let i = 1; i <= 6; i++)
+            first.supplementaryMessage = "message " + i;
+        check(shownText().indexOf("message 6") >= 0 && shownText().indexOf("message 2") < 0, "the newest message is not shown: " + shownText());
+        agent.flow = second;
+
         // a caller chooses much of the message (a program's path), so neither text may push the field away
         second.message = "Run /tmp/\u202e" + "x".repeat(5000) + "\n".repeat(200) + "end";
         second.actionId = "a".repeat(5000);

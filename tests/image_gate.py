@@ -68,7 +68,7 @@ def lines(attrs, around=""):
 
 
 DASHED = 'stroke="#000" stroke-dasharray="{}"'
-BLURS = '<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 100 + "</filter>"
+BLURS = '<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 3000 + "</filter>"
 
 
 def jpeg(scans, before=b"", after=b"", side=8):
@@ -81,6 +81,13 @@ def jpeg(scans, before=b"", after=b"", side=8):
 ZIGZAG = "8 0 0 8 " * 13_000
 GROUP = '<g {}><rect width="8" height="8"/><rect {}/></g>'
 WIDE = 'width="900" height="900"'
+MASK = '<mask id="m"><rect width="8" height="8"/></mask>'
+MASKED = 'mask="url(#m)"'
+# one filtered square of the picture's size, and a group that draws it 60 times as large
+ONE = '<filter id="f"><feFlood/></filter>'
+SQUARE = '<rect width="8" height="8" filter="url(#f)"/>'
+GROWN = '<g transform="scale(60)" {}>' + SQUARE + '</g>'
+XLINK = 'xmlns:a="urn:a" '
 
 
 def entities(inner, use):
@@ -117,9 +124,15 @@ def script(files, env):
         "bomb.svg": svg(bomb('<use xlink:href="#a{}"/>')), "bomb.svgz": gzip.compress(svg(bomb('<use xlink:href="#a{}"/>'))),
         "patterns.svg": svg(bomb('<rect fill="url(#a{})"/>', "pattern")),
         "markers.svg": svg(bomb('<path style="marker-mid: url( \'#a{}\' )" d="M0 0L1 1L2 2L3 3"/>', "marker")),
-        "filters.svg": svg('<filter id="f"/>' + '<rect filter="url(#f)"/>' * 2000),
+        "filters.svg": svg('<filter id="f"/>' + '<rect filter="url(#f)"/>' * 3000),
         # the steps of one filter, and the dashes of one line: Qt draws every one
         "blurs.svg": svg(BLURS + '<rect filter="url(#f)"/>'), "blurs-style.svg": svg(BLURS + '<rect style="filter:url(#f)"/>'),
+        # far fewer are too much for a large buffer, and so are a few hundred masks of that size
+        # a marker is drawn at each point, and "none" beside it changes nothing
+        "markers.svg": svg('<filter id="f"><feGaussianBlur/></filter><marker id="k"><rect filter="url(#f)"/></marker>'
+                           '<path style="marker-end:none;marker-mid:url(#k)" d="M' + "0 0 1 1 " * 2000 + '"/>'),
+        "blurs-large.svg": svg('<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 500 + '</filter><rect width="30" height="30" filter="url(#f)"/>'),
+        "masks-large.svg": svg(f'<mask id="m"><rect width="75" height="75"/></mask>' + '<rect width="75" height="75" mask="url(#m)"/>' * 400),
         "blurs-sheet.svg": svg("<style>rect{filter:url(#f)}</style>" + BLURS + "<rect/>"),
         "dashes.svg": lines(DASHED.format("0.05")), "dashes-style.svg": lines('style="stroke:red;stroke-dasharray : 0.05px, 3px"'),
         "dashes-sheet.svg": lines("", "<style>path{stroke:red;stroke-dasharray:0.05}</style><g>"),
@@ -177,18 +190,67 @@ def script(files, env):
         "letters-parts.svg": svg(f'<text stroke="red">{"<tspan>words</tspan> " * 1000}</text>'),
         "letters-behind.svg": svg(f'<text stroke="red"><tspan/>{"words " * 1000}</text>'),
         "inline-used.svg": inline("png", png(4000, high=4000)).replace(b"<image", b'<image id="i"').replace(b"</svg>", b'<use href="#i"/>' * 5000 + b"</svg>"),
-        # Qt draws each of these in a buffer as large as the thing is, not as the picture
-        "layer.svg": svg(GROUP.format('opacity=".5"', WIDE)), "layer-style.svg": svg(GROUP.format('style="opacity:.5"', WIDE)),
-        "layer-sheet.svg": svg("<style>g{opacity:.5}</style>" + GROUP.format("", WIDE)),
-        "layer-scaled.svg": svg('<g transform="scale(9) rotate(5) scale(9)">' + GROUP.format('opacity=".5"', "") + "</g>"),
-        "layer-styled.svg": svg('<g style="transform:scale(99)">' + GROUP.format('opacity=".5"', "") + "</g>"),
-        "layer-used.svg": svg('<defs><g id="a" transform="scale(9)"><rect width="8" height="8"/></g></defs><use href="#a" transform="scale(9)" opacity=".5"/>'),
-        "layer-apart.svg": svg('<g opacity=".5"><rect width="8" height="8"/><use href="#a" x="900" y="900"/></g><defs><rect id="a" width="8" height="8"/></defs>'),
-        "layer-path.svg": svg('<g opacity=".5"><path d="M0 0c1 1 2 2 900 900"/><rect/></g>'),
-        "layer-line.svg": svg('<g opacity=".5"><path stroke="red" stroke-width="900" d="M0 0L8 8"/><rect/></g>'),
-        "layer-letters.svg": svg('<g opacity=".5" font-size="900"><text>a</text><rect/></g>'),
-        "layer-comment.svg": svg(GROUP.format('style="opacity/**/:.5"', WIDE)),
-        "layer-huge.svg": svg('<g opacity=".5" transform="scale(1e200)"><g transform="scale(1e200)"><rect width="8" height="8"/></g></g>'),
+        # Qt draws each of these masked things in a buffer as large as the thing is, not as the picture
+        "layer.svg": svg(MASK + GROUP.format(MASKED, WIDE)), "layer-style.svg": svg(MASK + GROUP.format('style="mask:url(#m)"', WIDE)),
+        "layer-sheet.svg": svg(MASK + "<style>g{mask:url(#m)}</style>" + GROUP.format("", WIDE)),
+        "layer-scaled.svg": svg(MASK + '<g transform="scale(9) rotate(5) scale(9)">' + GROUP.format(MASKED, "") + "</g>"),
+        "layer-styled.svg": svg(MASK + '<g style="transform:scale(99)">' + GROUP.format(MASKED, "") + "</g>"),
+        "layer-used.svg": svg(MASK + '<defs><g id="a" transform="scale(9)"><rect width="8" height="8"/></g></defs><use href="#a" transform="scale(9)" mask="url(#m)"/>'),
+        "layer-apart.svg": svg(MASK + '<g mask="url(#m)"><rect width="8" height="8"/><use href="#a" x="900" y="900"/></g><defs><rect id="a" width="8" height="8"/></defs>'),
+        "layer-path.svg": svg(MASK + '<g mask="url(#m)"><path d="M0 0c1 1 2 2 900 900"/><rect/></g>'),
+        "layer-line.svg": svg(MASK + '<g mask="url(#m)"><path stroke="red" stroke-width="900" d="M0 0L8 8"/><rect/></g>'),
+        "layer-letters.svg": svg(MASK + '<g mask="url(#m)" font-size="900"><text>a</text><rect/></g>'),
+        "layer-comment.svg": svg(MASK + GROUP.format('style="mask/**/:url(#m)"', WIDE)),
+        "layer-huge.svg": svg(MASK + '<g mask="url(#m)" transform="scale(1e200)"><g transform="scale(1e200)"><rect width="8" height="8"/></g></g>'),
+        # sizes that Qt does not read made a large buffer look small: in a style, in another namespace, in a viewBox it rejects
+        "fake-size.svg": svg(MASK + f'<rect {WIDE} mask="url(#m)"/>').replace(b'width="8"', b'style="viewBox:0 0 4000 4000" width="8"'),
+        "fake-transform.svg": svg(ONE + GROWN.format(XLINK + 'a:transform="scale(0.0166666)"')),
+        "fake-transform-style.svg": svg(ONE + GROWN.format('style="transform:scale(0.0166666)"')),
+        "fake-units.svg": svg(f'<filter id="f" {XLINK}a:filterUnits="userSpaceOnUse" width="60" height="60"><feFlood/></filter>' + SQUARE),
+        "fake-place.svg": svg(ONE + '<defs><rect id="r" width="8" height="8"/></defs><g filter="url(#f)"><rect width="8" height="8"/>'
+                              f'<use href="#r" x="900" y="900" {XLINK}a:x="-900" a:y="-900"/></g>'),
+        "bad-viewbox.svg": svg(ONE + f'<rect {WIDE} filter="url(#f)"/>').replace(b'width="8"', b'viewBox="x 0 0 100000 100000" width="8"'),
+        "no-size.svg": svg('<filter id="f" width="100" height="100"><feFlood/></filter>' + SQUARE).replace(b'width="8" height="8">', b">"),
+        "pattern-turned.svg": svg('<pattern id="p" width="1" height="1" patternTransform="scale(100)"><rect width="0.01" height="0.01"/></pattern>'
+                                  '<rect width="8" height="8" fill="url(#p)"/>'),
+        "attribute-default.svg": b'<!DOCTYPE svg [<!ATTLIST svg viewBox CDATA "0 0 4000 4000">]>' + svg(MASK + f'<rect {WIDE} mask="url(#m)"/>'),
+        "mask-inside.svg": svg(ONE + f'<mask id="m"><rect {WIDE} filter="url(#f)"/></mask><rect width="8" height="8" mask="url(#m)"/>'),
+        "mask-inside-used.svg": svg(ONE + f'<mask id="m"><use href="#r"/></mask><defs><rect id="r" {WIDE} filter="url(#f)"/></defs>'
+                                    '<rect width="8" height="8" mask="url(#m)"/>'),
+        "nested-buffers.svg": svg(ONE + '<g filter="url(#f)">' * 30 + '<rect width="8" height="8"/>' + "</g>" * 30),
+        "nested-buffers-used.svg": svg(ONE + '<rect id="a0" width="8" height="8"/>'
+                                       + "".join(f'<g id="a{i + 1}" filter="url(#f)"><use href="#a{i}"/></g>' for i in range(30))),
+        "region-inherited.svg": svg('<filter id="g" width="40" height="40"/><filter id="f" xlink:href="#g"><feFlood/></filter>' + SQUARE),
+        # a transform that Qt does not apply made a large buffer look small
+        "moved-pattern.svg": svg('<pattern id="p" patternUnits="userSpaceOnUse" width="900" height="900" transform="scale(0.0001)">'
+                                 '<rect width="8" height="8"/></pattern><rect width="8" height="8" fill="url(#p)"/>'),
+        "moved-link.svg": svg(ONE + f'<a transform="scale(0.0001)"><rect {WIDE} filter="url(#f)"/></a>'),
+        "moved-tspan.svg": svg(ONE + '<text filter="url(#f)"><tspan transform="scale(0.0001)" font-size="900">ab</tspan></text>'),
+        "moved-mask.svg": svg(f'<mask id="m" transform="scale(2)"><rect width="8" height="8"/></mask><rect width="8" height="8" mask="url(#m)"/>'),
+        "moved-rect.svg": svg(ONE + f'<rect {WIDE} patternTransform="scale(0.0001)" filter="url(#f)"/>'),
+        # arcs: the long way round is the fourth value, and radii too small for their ends are enlarged
+        "arc-long.svg": svg(ONE + '<path d="M0 5 A1500 1500 0 1 0 8 5" filter="url(#f)"/>'),
+        "arc-enlarged.svg": svg(ONE + '<path d="M0 5 A0.01 1000 0 0 0 8 5" filter="url(#f)"/>'),
+        "letters-behind-child.svg": svg(ONE + '<text font-size="1800" filter="url(#f)"><tspan font-size="0"></tspan>WW</text>'),
+        "used-line.svg": svg(ONE + '<defs><rect id="t" width="8" height="8"/></defs><use href="#t" stroke="red" stroke-width="2500" filter="url(#f)"/>'),
+        "used-letters.svg": svg(ONE + '<defs><text id="t">WW</text></defs><g filter="url(#f)"><use href="#t" font-size="1800"/></g>'),
+        "scaled-pattern.svg": svg(ONE + '<pattern id="p" width="1" height="1" viewBox="0 0 1 1"><rect width="8" height="8" filter="url(#f)"/></pattern>'
+                                  '<rect width="8" height="8" fill="url(#p)"/>'),
+        "pattern-filled.svg": svg('<pattern id="p" patternUnits="userSpaceOnUse" width="112" height="112">' + '<rect width="112" height="112"/>' * 10000
+                                  + '</pattern><rect width="8" height="8" fill="url(#p)"/>'),
+        # read by Qt another way: junk in a transform, a number it cuts off, a style name in other letters, content units
+        "junk-transform.svg": svg(ONE + f'<g transform="scale(0.001 x)"><rect {WIDE} filter="url(#f)"/></g>'),
+        "long-number.svg": svg(ONE + f'<g filter="url(#f)"><path d="M0 0H{"0" * 251}6400e-3"/><path d="M0 0V{"0" * 251}6400e-3"/></g>'),
+        "other-case.svg": svg(ONE + '<path d="M0 0H1V1" stroke="red" style="stroke-width:5000;STROKE-WIDTH:1" filter="url(#f)"/>'),
+        "mask-content-units.svg": svg(ONE + '<mask id="m" maskContentUnits="objectBoundingBox"><rect width="8" height="8" filter="url(#f)"/></mask>'
+                                      '<rect width="8" height="8" mask="url(#m)"/>'),
+        "pattern-content-units.svg": svg(ONE + '<pattern id="p" width="1" height="1" patternContentUnits="objectBoundingBox">'
+                                         '<rect width="8" height="8" filter="url(#f)"/></pattern><rect width="8" height="8" fill="url(#p)"/>'),
+        "dashes-unscaled.svg": svg('<g transform="scale(1000000)"><path vector-effect="non-scaling-stroke" stroke="red" stroke-dasharray="0.02" '
+                                   'd="M0 0L.00008 .00008"/></g>'),
+        "nested-large.svg": svg(ONE + '<g filter="url(#f)">' * 6 + '<rect width="90" height="90"/>' + "</g>" * 6),
+        "gradient-filled.svg": svg('<radialGradient id="r"/><pattern id="p" patternUnits="userSpaceOnUse" width="90" height="90"><g fill="url(#r)">'
+                                   + '<rect width="90" height="90"/>' * 6000 + '</g></pattern><rect width="8" height="8" fill="url(#p)"/>'),
         "mask-wide.svg": svg(f'<mask id="m"><rect {WIDE}/></mask><rect {WIDE} mask="url(#m)"/>'),
         "pattern-wide.svg": svg(f'<pattern id="m" patternUnits="userSpaceOnUse" {WIDE}/><rect width="8" height="8" fill="url(#m)"/>'),
         "filter-wide.svg": svg('<filter id="m" width="2000%" height="20"><feOffset/></filter><rect width="8" height="8" filter="url(#m)"/>'),
@@ -227,10 +289,36 @@ def script(files, env):
         "beyond.svg": svg(f"<rect {WIDE}/>"), "layer-moved.svg": svg('<g transform="translate(-300,-700)"><g opacity=".5"><path d="M304 704l5 5-9 3z"/>'
                           '<circle cx="306" cy="706" r="9"/><text x="301" y="702" font-size="2">ab</text></g></g>'),
         "layer-full.svg": svg('<rect width="100%" height="100%"/><g style="marker:none;opacity:0.35"><rect width="8" height="8"/><rect/></g>'),
+        # an opacity costs Qt nothing more at any size, so icons may stick out as far as they like
+        "layer-wide.svg": svg(GROUP.format('opacity=".5"', WIDE)), "layer-wide-sheet.svg": svg("<style>g{opacity:.5}</style>" + GROUP.format("", WIDE)),
+        # compact arc flags, and a shape that shares its name with what url() draws
+        "arcs-compact.svg": svg(MASK + '<path mask="url(#m)" d="M4 1a3 3 0 110 6a3 3 0 01-.01-6z"/>'),
+        "same-id.svg": svg('<filter id="f"/><linearGradient id="a"/><path id="a" d="M0 0h900"/><g filter="url(#f)"><rect fill="url(#a)"/></g>'),
+        # as symbolic icons hold: a mask far larger than the picture, on something the size of the picture
+        "mask-large.svg": svg(f'<mask id="m"><rect {WIDE}/></mask><rect width="8" height="8" mask="url(#m)"/>'),
+        # shapes far outside that get no buffer, beside one that does
+        "stray.svg": svg(f'<path d="M9000 9000h9v9z"/><g transform="translate(-300 -300)"><path d="M0 0h9v9z"/></g>' + ONE + SQUARE),
+        # as icons hold: a filter with a very wide region on a thin line, not on the large shape beside it
+        "region-thin.svg": svg('<filter id="w" x="-10" width="21" y="-1" height="3"><feFlood/></filter>' + ONE
+                               + '<rect width="8" height=".1" filter="url(#w)"/><rect width="24" height="24" filter="url(#f)"/>'),
+        # as drawing programs write them: units, a text-transform and a miter limit in a sheet, a pattern with a viewBox
+        "units.svg": svg(ONE + '<g filter="url(#f)"><path stroke="red" stroke-width="1pt" d="M0 0h8v8z"/><text font-size="3pt">a</text></g>'),
+        "sheet-plain.svg": svg(ONE + "<style>.a{text-transform:none;stroke-miterlimit:10}</style>" + SQUARE),
+        "sized-mm.svg": svg(ONE + '<rect width="8" height="8" filter="url(#f)"/>').replace(b'width="8" height="8">', b'width="8mm" height="8mm">', 1),
+        "pattern-viewbox.svg": svg('<pattern id="p" width="1" height="1" viewBox="0 0 2 2"><rect width="2" height="2"/></pattern>'
+                                   '<rect width="8" height="8" fill="url(#p)"/>'),
+        # a short arc with a large radius stays near its ends, and a transform on a link changes nothing
+        "arc-flat.svg": svg(ONE + '<path d="M0 0 A900 900 0 0 1 8 8" filter="url(#f)"/>'),
+        "link-moved.svg": svg(ONE + '<a transform="scale(900)">' + SQUARE + "</a>"),
         "mask.svg": svg('<mask id="m"><rect width="8" height="8" fill="#fff"/></mask><g mask="url(#m)"><path d="M0 0h8v8a3 3 0 0 1-3 3z"/></g>'),
         "pattern.svg": svg('<pattern id="m" patternUnits="userSpaceOnUse" width="2" height="2"><rect/></pattern><rect width="8" height="8" fill="url(#m)"/>'),
         "filter-line.svg": svg('<filter id="m" x="-.1" width="1.2" y="-12" height="25"><feGaussianBlur/></filter><rect width="8" height=".2" filter="url(#m)"/>'),
         "unbroken.svg": lines('style="stroke-dasharray:none;stroke:red"'),
+        # an icon's own masks and blurs, many of them, in buffers no larger than the picture
+        "masks-icon.svg": svg('<mask id="m"><rect width="8" height="8" fill="#fff"/></mask>' + '<rect width="8" height="8" mask="url(#m)"/>' * 400),
+        "marker-none.svg": svg('<filter id="f"><feGaussianBlur/></filter><path style="filter:url(#f);marker:none" d="M' + "0 0 1 1 " * 200 + '"/>'),
+        "paint-order.svg": svg('<filter id="f"><feGaussianBlur/></filter><path style="paint-order:stroke fill markers;filter:url(#f)" d="M' + "0 0 1 1 " * 200 + '"/>'),
+        "blurs-icon.svg": svg('<filter id="f">' + '<feGaussianBlur stdDeviation="3"/>' * 100 + '</filter><rect width="8" height="8" filter="url(#f)"/>'),
         "still.avif": b"\0\0\0\x20ftypavif rest",
         "photo.jpg": b"\xff\xd8\xff\xe0rest", "progressive.jpg": jpeg(20),
         # what programs write into a screenshot, an icon file with a PNG, and a drawing around a 4K screenshot

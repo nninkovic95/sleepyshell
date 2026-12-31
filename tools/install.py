@@ -29,6 +29,8 @@ Python standard library only.
 import hashlib
 import json
 import os
+import re
+import shlex
 import shutil
 import sys
 import tomllib
@@ -69,11 +71,14 @@ CONFLICTS = {
 }
 
 # the keys the module binds: (mods, key, the line, what it does); one that is already bound is left out
+# the lock screen's command: the short name, unless XDG_CONFIG_HOME has moved the folder it stands for
+LOCK = "qs -n -p " + ("~/.config/quickshell/sleepyshell/sleepylock.qml" if CONFIG == Path.home() / ".config"
+                      else shlex.quote(str(CONFIG / "quickshell" / "sleepyshell" / "sleepylock.qml")))
 BINDS = [
     (["SUPER"], "ESCAPE", 'hl.bind("SUPER + ESCAPE", hl.dsp.event("sleepyshell:toggle:session"))', "the session menu"),
     ([], "Caps_Lock", 'hl.bind("Caps_Lock", hl.dsp.event("sleepyshell:capslock"), { non_consuming = true, ignore_mods = true, locked = true })',
      "the Caps Lock indicator (the key still reaches the app)"),
-    (["SUPER"], "L", 'hl.bind("SUPER + L", hl.dsp.exec_cmd("qs -n -p ~/.config/quickshell/sleepyshell/sleepylock.qml"), { locked = true })',
+    (["SUPER"], "L", f'hl.bind("SUPER + L", hl.dsp.exec_cmd({json.dumps(LOCK, ensure_ascii=False)}), {{ locked = true }})',
      "the lock screen"),
     # the Bar takes the lid over from logind only when the first of these is there (services/PowerPolicy.qml)
     ([], "switch:on:Lid Switch", 'hl.bind("switch:on:Lid Switch", hl.dsp.event("sleepyshell:lid:closed"), { locked = true })',
@@ -162,16 +167,25 @@ def plan(theming, screenshots=False):
     def launched(*names):
         return [e for e, words in commands if words and os.path.basename(words[0]) in names]
     def is_shell(words):
-        return bool(words) and os.path.basename(words[0]) in ("qs", "quickshell") and words[1:] == ["-c", "sleepyshell"]
-    shell_started = [e for e, words in commands if is_shell(words)]
+        rest = [w for w in words[1:] if w not in ("-d", "--daemonize", "-n", "--no-duplicate")]
+        return bool(words) and os.path.basename(words[0]) in ("qs", "quickshell") and rest in (["-c", "sleepyshell"], ["--config", "sleepyshell"])
+    def parts(command):
+        """The words of each command in a line, without where its output goes and the shell's own words."""
+        for part in re.split(r"&&|\|\||[;&|]", re.sub(r"&?\d*>>?\s*&?\s*[^\s;&|]+", " ", command)):
+            words = part.split()
+            while words and words[0] in ("if", "then", "elif", "else", "while", "do", "!", "{", "("):
+                words = words[1:]
+            yield without_launcher([w for w in words if w not in ("}", ")")])
+    # also in a line that chooses how to start it, as the module's own does (autostart): each command of the line counts
+    shell_started = [e for e, _ in commands if any(map(is_shell, parts(e.get("command", ""))))]
     conflicts = []
     for e, words in commands:
         if not words:
             continue
         name = os.path.basename(words[0])
-        if name in ("qs", "quickshell") and not is_shell(words):
+        if name in ("qs", "quickshell") and not is_shell(next(parts(e.get("command", "")))):
             conflicts.append({"name": " ".join(words), "why": "another Quickshell config", "file": e["file"], "line": e["line"]})
-        elif name in CONFLICTS:
+        elif name in CONFLICTS and name != "quickshell":
             conflicts.append({"name": name, "why": CONFLICTS[name], "file": e["file"], "line": e["line"]})
 
     # keys already bound outside the installer's module: those are left out of it

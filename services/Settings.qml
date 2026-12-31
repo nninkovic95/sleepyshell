@@ -721,7 +721,9 @@ Singleton {
 
     function stage(k, v) {
         const p = Object.assign({}, pending);
-        if (v === adapter[k] || (typeof v === "object" && JSON.stringify(v) === JSON.stringify(adapter[k])))
+        // what the key will hold: while an Apply is on its way that is its value, so one set back stays a change
+        const base = inflight.hasOwnProperty(k) ? inflight[k].v : adapter[k];
+        if (v === base || (typeof v === "object" && JSON.stringify(v) === JSON.stringify(base)))
             delete p[k];
         else
             p[k] = v;
@@ -878,6 +880,8 @@ Singleton {
         console.warn("settings: the bar refused a commit of", keys.join(", ") + ":", key, why);
         if (drafts.length > 0)
             unsaved(drafts, text);
+        // one set back to the stored value meanwhile: nothing of it is left to apply
+        drop(drafts.filter(k => same(pending[k], adapter[k])));
     }
 
     // write these values to sleepysettings.toml: the bar does this for the window's commits and for
@@ -1163,7 +1167,10 @@ Singleton {
             }
             if (l === null || typeof l !== "object")
                 return bad;
-            return Array.isArray(l) === Array.isArray(d) ? { ok: true, value: l } : bad;
+            if (Array.isArray(l) !== Array.isArray(d))
+                return bad;
+            // an empty entry in a list breaks whoever reads its fields
+            return { ok: true, value: Array.isArray(l) ? l.filter(x => x !== null) : l };
         }
         if (typeof d === "number") {
             const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;

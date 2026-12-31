@@ -12,7 +12,7 @@
                                         event EVENT, also while the screen is locked, else 1. The only command that asks the
                                         running Hyprland (`hyprctl binds -j`)
 
-  hyprconf.py set-programs [--root PATH] [--dry-run] KEY=VALUE...
+  hyprconf.py set-programs [--root PATH] [--dry-run | --expect SHA256] KEY=VALUE...
                                         {"ok", "changed", "file", "changes", "skipped", "shown", "backup", "message"}: set the string
                                         entries terminal, browser, editor or fileManager of modules/programs.lua that already exist (the
                                         Apps tab asks first, see below)
@@ -238,8 +238,13 @@ def skip_string(text, i):
         j = i + 1
         while j < n:
             c = text[j]
-            if c == "\\":
+            if c == "\\" and text[j + 1:j + 2] == "z":
+                # "\z" takes the blanks and line ends after it into the string
                 j += 2
+                while j < n and text[j].isspace():
+                    j += 1
+            elif c == "\\":
+                j += 3 if text.startswith("\r\n", j + 1) else 2
             elif c == q:
                 return j + 1
             elif c == "\n":
@@ -1455,18 +1460,24 @@ def lua_between(code, at):
 def lua_insertion_point(text):
     """Offset of a line between two statements of the file itself: after the last statement that loads something with
     require, else before a `return`, else the end. -1 when no such line is certain."""
-    code = top_code(text)
+    # "::" closes a label: without this a "return" right behind one is taken for a method
+    code = top_code(text).replace("::", " ;")
     # a "#" line stays the first one
     first = text.find("\n") + 1 or len(text) if text.startswith("#") else 0
-    depth, required, returns, places = 0, -1, -1, [first]
+    depth, required, returns, places, open_words = 0, -1, -1, [first], []
     for m in LUA_PLACES.finditer(code):
         word = m.group()
         if word in ("(", "{", "[", "function", "do", "if", "repeat"):
             depth += 1
+            open_words.append(word)
         elif word in (")", "}", "]", "end", "until"):
             depth -= 1
             if depth < 0:
                 return -1
+            open_words.pop()
+        elif depth and word == "return" and "function" not in open_words:
+            # "if x then return end": whether a line further down ever runs is not certain
+            return -1
         elif depth:
             continue
         elif word == "require":
@@ -1562,6 +1573,18 @@ def lua_unclear(text):
     if re.search(r"\r(?!\n)", text):
         return "it has line ends that not every program reads as one"
     return "" if lua_closed(text) else "a string or comment is not closed"
+
+
+NOT_UTF8 = "The new text is not UTF-8; nothing was written."
+
+
+def writable(text):
+    """False for text with half a surrogate pair, which JSON from stdin can hold and no file can."""
+    try:
+        str(text).encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def read_user_text(real):
@@ -2107,7 +2130,7 @@ def lua_quote(v):
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def set_programs(pairs, root_arg=None, dry=False):
+def set_programs(pairs, root_arg=None, dry=False, expect=None):
     out = {"ok": False, "changed": False, "dryRun": dry, "file": None, "changes": [], "skipped": [], "shown": "", "backup": "", "message": ""}
 
     def fail(msg):
@@ -2135,6 +2158,10 @@ def set_programs(pairs, root_arg=None, dry=False):
         return fail("Can't read " + str(path) + " (" + str(getattr(e, "strerror", None) or e) + ").")
     if not lua_closed(text):
         return fail("Can't read " + str(path) + " well enough to change it safely (a string or comment is not closed).")
+    out["sha"] = hashlib.sha256(raw).hexdigest()
+    # the lines that were shown are the lines that change
+    if expect and out["sha"] != expect:
+        return fail(path.name + " was changed since the question was asked; nothing was written.")
     lines = text.splitlines(keepends=True)
     new_lines = list(lines)
     for key in PROGRAM_KEYS:
@@ -2624,6 +2651,7 @@ def main():
     sp.add_argument("pairs", nargs="*", metavar="KEY=VALUE")
     sp.add_argument("--root", help="config folder or main file (default ~/.config/hypr)")
     sp.add_argument("--dry-run", action="store_true", help="only report the lines that would change")
+    sp.add_argument("--expect", help="write only when the file still has this hash (the dry run's \"sha\")")
     bp = sub.add_parser("parse-binds", help="print the importable keybinds of an export or .conf file as JSON (read-only)")
     bp.add_argument("file", help="the file to read")
     bp.add_argument("--resolve", metavar="ROOT", help="fill @terminal@, @fileManager@ and @menu@ in commands from the programs.lua under ROOT (the Hyprland defaults file)")
@@ -2641,7 +2669,10 @@ def main():
     args = ap.parse_args()
     if args.cmd == "write-monitors":
         asked = json.load(sys.stdin)
-        result, code = write_monitors(args.path, asked["old"], asked["new"])
+        if writable(asked["new"]):
+            result, code = write_monitors(args.path, asked["old"], asked["new"])
+        else:
+            result, code = {"ok": False, "path": args.path, "backup": "", "message": NOT_UTF8}, 1
         json.dump(result, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")
         return code
@@ -2653,7 +2684,7 @@ def main():
         try:
             text = sys.stdin.buffer.read().decode("utf-8")
         except UnicodeDecodeError:
-            json.dump({"ok": False, "changed": False, "path": args.path, "message": "The new text is not UTF-8; nothing was written."}, sys.stdout)
+            json.dump({"ok": False, "changed": False, "path": args.path, "message": NOT_UTF8}, sys.stdout)
             sys.stdout.write("\n")
             return 1
     if args.cmd == "write-binds":
@@ -2663,7 +2694,10 @@ def main():
         return code
     if args.cmd == "edit-binds":
         edit = json.load(sys.stdin)
-        result, code = edit_binds(args.path, args.confirmed, edit["remove"], edit["add"])
+        if all(writable(line) for line in edit["add"]):
+            result, code = edit_binds(args.path, args.confirmed, edit["remove"], edit["add"])
+        else:
+            result, code = {"ok": False, "changed": False, "path": args.path, "message": NOT_UTF8}, 1
         json.dump(result, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")
         return code
@@ -2694,7 +2728,7 @@ def main():
         return code
     if args.cmd == "set-programs":
         pairs = [tuple(x.split("=", 1)) if "=" in x else (x, "") for x in args.pairs]
-        result = set_programs(pairs, args.root, args.dry_run)
+        result = set_programs(pairs, args.root, args.dry_run, args.expect)
         json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
         return 0 if result["ok"] else 1

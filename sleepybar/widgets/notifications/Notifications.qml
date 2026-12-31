@@ -213,6 +213,21 @@ BarButton {
             property var walkedTo: null
             onCurrentItemChanged: if (currentItem && currentItem.notif !== walkedTo) // qmllint disable missing-property
                 currentIndex = -1
+            // a repeat takes the place of the marked card: the mark goes with it
+            readonly property Connections repeats: Connections {
+                target: root
+                function onListOrderChanged() {
+                    const was = notifList.walkedTo;
+                    if (!was || root.listOrder.includes(was))
+                        return;
+                    const now = root.listOrder.find(n => Notifs.sameGroup(n, was)); // qmllint disable unqualified
+                    if (now)
+                        Qt.callLater(() => {
+                            notifList.walkedTo = now;
+                            notifList.currentIndex = root.listOrder.indexOf(now);
+                        });
+                }
+            }
             Keys.onPressed: event => {
                 const k = event.key;
                 const down = k === Qt.Key_Down || k === Qt.Key_Tab;
@@ -223,6 +238,8 @@ BarButton {
                 } else if (!notifList.currentItem?.picked) {
                     // also for the moment in which a card is gone and the list has not moved on yet
                     return;
+                } else if (k === Qt.Key_Delete && event.isAutoRepeat) {
+                    // a held key does not take card after card
                 } else if (k === Qt.Key_Delete) {
                     const at = notifList.currentIndex, gone = notifList.walkedTo;
                     // the user's own removal: the mark goes on to the next card

@@ -71,6 +71,7 @@ EXIT_MATUGEN = 7
 EXIT_TEMPLATES = 10     # a preset met a template or an output file it cannot use
 EXIT_NOT_SHOWN = 11     # the colours are made, but the wallpaper program did not take the picture
 EXIT_LOCKED = 12        # --auto while the screen is locked: nothing was tried
+EXIT_NO_MAGICK = 13     # ImageMagick is not installed
 EXIT_NO_ANSWER = 124    # matugen ran out of time
 # seconds the outside programs get, generous for a slow computer: the point is that a hung one does not stay for ever
 MAGICK_TIMEOUT = 120
@@ -267,6 +268,9 @@ def seed_source(wall):
                                  stdin=f, capture_output=True, text=True, errors="replace",
                                  timeout=MAGICK_TIMEOUT).stdout
     except (OSError, subprocess.TimeoutExpired) as exc:
+        if not shutil.which("magick"):
+            print("theme: ImageMagick (magick) is not installed", file=sys.stderr)
+            raise SystemExit(EXIT_NO_MAGICK)
         print(f"theme: cannot read {wall}: {exc}", file=sys.stderr)
         return None
     colours = re.findall(r"#[0-9A-Fa-f]{6}", out)
@@ -370,6 +374,12 @@ PALETTE_OPTIONAL = ("corner_radius",)
 PLACEHOLDER = re.compile(r"\{\{\s*(?:colors\.([A-Za-z0-9_]+)\.default\.hex|custom\.([A-Za-z0-9_]+))\s*\}\}")
 
 
+def unusable(why):
+    """A matugen config or a file it names that cannot be used: said, and the exit code tells which kind it is."""
+    print(why, file=sys.stderr)
+    return SystemExit(EXIT_TEMPLATES)
+
+
 def matugen_setup(config_path):
     """(templates, custom): [(name, input Path, output Path)] and the custom values, from
     matugen's config: [config.custom] and the "custom" table of each import_json_files entry
@@ -377,15 +387,15 @@ def matugen_setup(config_path):
     try:
         conf = tomllib.loads(config_path.read_text())
     except OSError as e:
-        raise SystemExit(f"theme: cannot read matugen config {config_path}: {e}")
+        raise unusable(f"theme: cannot read matugen config {config_path}: {e}")
     except ValueError as e:
-        raise SystemExit(f"theme: bad matugen config {config_path}: {e}")
+        raise unusable(f"theme: bad matugen config {config_path}: {e}")
     custom = {}
     for f in conf.get("config", {}).get("import_json_files", []):
         try:
             data = json.loads((config_path.parent / os.path.expanduser(f)).read_text())
         except (OSError, ValueError) as e:
-            raise SystemExit(f"theme: cannot read {f} named in the matugen config: {e}")
+            raise unusable(f"theme: cannot read {f} named in the matugen config: {e}")
         if isinstance(data.get("custom"), dict):
             custom.update(data["custom"])
     custom.update(conf.get("config", {}).get("custom", {}))
@@ -393,10 +403,10 @@ def matugen_setup(config_path):
     templates = []
     for name, t in conf.get("templates", {}).items():
         if "input_path" not in t or "output_path" not in t:
-            raise SystemExit(f"theme: template '{name}' needs input_path and output_path")
+            raise unusable(f"theme: template '{name}' needs input_path and output_path")
         # Python would take NAME's home folder, matugen a folder called "~NAME": a file nobody was asked about
         if re.match(r"~[^/]", str(t["output_path"])):
-            raise SystemExit(f"theme: nothing written: template '{name}': output_path {t['output_path']} starts with ~ and a "
+            raise unusable(f"theme: nothing written: template '{name}': output_path {t['output_path']} starts with ~ and a "
                              "name; write the full path instead")
         templates.append((name, Path(os.path.expanduser(t["input_path"])),
                           Path(os.path.expanduser(t["output_path"]))))
@@ -508,7 +518,10 @@ def apply_preset(spec, cfg, dry):
             print(f"{name}\t{p}\t{dest}")
         return 0
     for name, dest, out in jobs:
-        write_atomic(dest, out)
+        try:
+            write_atomic(dest, out)
+        except OSError as e:
+            raise unusable(f"theme: cannot write {dest}: {e.strerror or e}")
         print(f"wrote {dest}")
     return 0
 
@@ -575,8 +588,11 @@ def write_palette(path):
     if after.pop("palette", None) != palette or after != before:
         return refuse(f"{path} would change outside [palette], or [palette] would not hold just these colours")
     try:
+        # a save of the Shell's since the read would be undone
+        if path.read_bytes().decode() != text:
+            return refuse(f"{path} changed meanwhile")
         write_atomic(path, new)
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return refuse(f"{path} cannot be written ({exc.strerror or exc})")
     return 0
 
@@ -701,11 +717,15 @@ def run_wallpaper(argv):
         done = set_wallpaper(daemon, wall)
         if auto and cfg["order"] == "name" and now:
             # a picture awww refuses would be the next one again at every step, so the ones after it get their turn
+            first = wall
             for _ in range(SKIP_MAX):
                 if done is not False:
                     break
                 wall = next_wallpaper(folder, wall)
                 done = set_wallpaper(daemon, wall)
+            # none was taken: not the colours of the last one tried, which was never on screen
+            if done is False:
+                wall = first
         # the colours do not need the daemon: they follow also when it failed, and the exit code tells
         shown = 0 if done else EXIT_NOT_SHOWN
 

@@ -80,7 +80,8 @@ def value(key, v):
         if isinstance(v, float) and v.is_integer():
             v = int(v)
         return str(v) if isinstance(v, (str, int, float)) else default
-    if isinstance(v, str) and NUMBER.fullmatch(v.strip()):
+    # strip() takes the characters U+001C to U+001F for blanks, float() does not
+    if isinstance(v, str) and not re.search("[\x1c-\x1f]", v) and NUMBER.fullmatch(v.strip()):
         v = float(v)
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
         return default
