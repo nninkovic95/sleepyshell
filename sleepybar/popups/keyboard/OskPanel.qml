@@ -120,12 +120,18 @@ PanelWindow {
     }
 
     // the character a click types, or the key's name
-    function label(k) {
+    function label(k, withShift) {
+        const shift = withShift || shifted;
         if (k.length !== 1)
             return named[k]?.[0] ?? k;
         if (shiftOf[k])
-            return shifted ? shiftOf[k] : k;
-        return shifted !== caps ? k.toUpperCase() : k;
+            return shift ? shiftOf[k] : k;
+        return shift !== caps ? k.toUpperCase() : k;
+    }
+    // what a right click types, where that is another character than a click types
+    function other(k) {
+        const sign = k.length === 1 ? label(k, true) : "";
+        return sign === label(k) ? "" : sign;
     }
 
     // withShift: a right click, which types the key as Shift and the key would
@@ -231,9 +237,29 @@ PanelWindow {
             }
         }
 
+        // what a right click types, small in the corner
         Text {
+            id: corner
+            objectName: "osk-other"
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 2
+            anchors.rightMargin: 5
+            z: face.z
+            textFormat: Text.PlainText
+            text: root.other(key.name)
+            font.family: Theme.font
+            font.pixelSize: Math.round(Theme.fontSize * 0.85)
+            color: key.on ? Theme.accentFg : Theme.fgMuted
+        }
+
+        Text {
+            objectName: "osk-label"
             anchors.fill: parent
             anchors.margins: 4
+            // beside the corner's sign, not under it
+            anchors.rightMargin: corner.text ? 4 + Math.round(corner.font.pixelSize * 0.8) : 4
+            anchors.topMargin: corner.text ? 4 + Math.round(corner.font.pixelSize * 0.4) : 4
             z: face.z   // the Lift raises the face while hovered
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter

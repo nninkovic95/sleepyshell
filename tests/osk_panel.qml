@@ -32,6 +32,14 @@ ShellRoot {
             console.log("OSKPANEL FAIL " + what);
     }
 
+    function part(key, name) {
+        return t.all(key, []).find(i => i.objectName === name);
+    }
+    // the signs in the corners of these keys, as one text
+    function corners() {
+        return ["a", "1", "/", "tab", "space", "F1"].map(n => t.part(t.keys().find(k => k.objectName === "osk-key-" + n), "osk-other").text || ".").join("");
+    }
+
     function measure(state) {
         const keys = t.keys();
         t.check(keys.length === 85, state + ": " + keys.length + " keys");
@@ -39,6 +47,9 @@ ShellRoot {
             for (const i of t.all(key, []).filter(i => i.contentWidth !== undefined))
                 t.check(i.contentWidth <= i.width + 0.5 && i.contentHeight <= key.height,
                     state + ": " + key.objectName.slice(8) + " \"" + i.text + "\" is larger than its key");
+            const label = t.part(key, "osk-label"), corner = t.part(key, "osk-other");
+            t.check(corner.text === "" || label.x + (label.width + label.contentWidth) / 2 <= corner.x + 1,
+                state + ": " + corner.text + " lies on " + label.text);
         }
         console.log("OSKPANEL " + state + ": measured, font " + Theme.fontSize);
     }
@@ -64,7 +75,12 @@ ShellRoot {
                 t.measure("width " + width + (shift ? " with Shift" : ""));
             }
         }
+        t.check(t.corners() === "......", "with Shift on a right click types nothing else: " + t.corners());
         osk.mods = [];
+        t.check(t.corners() === "A!?...", "the corners show what a right click types: " + t.corners());
+        osk.caps = true;
+        t.check(t.corners() === "a!?...", "the corners follow Caps: " + t.corners());
+        osk.caps = false;
 
         // dragged into the corner of a large screen that then gets smaller
         const drag = t.all(osk, []).find(i => i.objectName === "osk-drag"), kb = drag.parent;
