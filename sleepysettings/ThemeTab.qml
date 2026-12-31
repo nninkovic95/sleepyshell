@@ -94,6 +94,7 @@ TabPage {
         tab.launch(["--preset", spec]);
     }
 
+    property var nextRun: null
     function launch(args) {
         tab.runError = Settings.brokenNote("The theme wasn't changed"); // qmllint disable missing-property
         if (tab.runError !== "") {
@@ -101,6 +102,11 @@ TabPage {
             return;
         }
         running = true;
+        // one is at work, and may have read the settings before the change that this one is for: after it
+        if (runner.running) {
+            tab.nextRun = args;
+            return;
+        }
         runner.command = [Quickshell.shellPath("scripts/theme.py")].concat(args);
         runner.running = true;
     }
@@ -164,8 +170,15 @@ TabPage {
 
     Process {
         id: runner
+        onRunningChanged: {
+            if (runner.running || !tab.nextRun)
+                return;
+            const args = tab.nextRun;
+            tab.nextRun = null;
+            Qt.callLater(tab.launch, args);
+        }
         onExited: (code, status) => {
-            tab.running = false; // qmllint disable missing-property
+            tab.running = tab.nextRun !== null; // qmllint disable missing-property
             // a killed run has a signal number for a code, none of the script's own
             tab.runError = code === 0 && status === 0 ? "" : ThemeFailure.text(status === 0 ? code : 1); // qmllint disable missing-property
             query.running = true;
