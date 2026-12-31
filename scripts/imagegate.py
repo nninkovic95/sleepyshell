@@ -56,6 +56,8 @@ MAX_MEMORY = 1024 * 1024 * 1024   # for the whole helper
 
 # one way to match the spaces: two in a row tried every split of them, and a 4 KB file took hours
 URL = re.compile(r"url\(\s*(?:[\"']\s*)?#([^\"')]*)", re.I)
+# Qt reads over a comment there and follows the reference, which URL would then not see
+SPLIT_URL = re.compile(r"url(?:\s|/\*.*?\*/)*(?:/\*|\([^)]*?/\*)", re.I | re.S)
 # what a reference costs beside the elements it draws again: each of these gets a picture of its own first
 EXTRA = {"filter": 2500, "mask": 200, "pattern": 200}
 # and a filter works through every pixel of that picture once for each of its steps; a blur is the slowest of them
@@ -89,13 +91,14 @@ INLINE = re.compile(r"data:image/(?:png|jpeg);base64,([A-Za-z0-9+/=\s]*)")
 
 
 def dash_size(value):
-    """How long one round of a dash pattern is: 0 for an unbroken line, None when the value names no pattern."""
+    """How much line one dash of a pattern takes, gap included: 0 for an unbroken line, None when the value names no pattern."""
     value = value.strip().lower()
     if value == "none":
         return 0
     parts = re.split(r"[ \t\r\n]*,[ \t\r\n]*|[ \t\r\n]+", value)
     if all(NUMBER.fullmatch(p) and float(p) >= 0 for p in parts):
-        return sum(map(float, parts))
+        # Qt draws every entry: a long pattern holds many dashes in one round
+        return sum(map(float, parts)) / max(1, len(parts) / 2)
     # with a unit or a word in it Qt may stop reading halfway: the finest dash it could find
     sizes = [abs(float(n)) for n in NUMBER.findall(value)]
     return min((n for n in sizes if n), default=0) if sizes else None
@@ -442,6 +445,8 @@ class Work:
                     self.area.refer(at, value[1:].strip(), plain)
             if "\\" in value and key == "style":
                 raise ValueError("an escape in a style can hide a reference")
+            if SPLIT_URL.search(value):
+                raise ValueError("a comment in a reference")
             times = points if "marker" in key or "marker" in value else 1
             for target in URL.findall(value):
                 self.parts[at][1].append((target.strip(), times))
@@ -496,7 +501,7 @@ class Work:
     def total(self):
         sheet = "".join(self.sheet)
         # a style sheet can hang a reference on any element: only colours may come from there
-        if "\\" in sheet or any(not self.kinds.get(t.strip(), set()) <= {"linearGradient", "radialGradient"}
+        if "\\" in sheet or SPLIT_URL.search(sheet) or any(not self.kinds.get(t.strip(), set()) <= {"linearGradient", "radialGradient"}
                                 for t in URL.findall(sheet)):
             raise ValueError("a style sheet that refers to more than a gradient")
         self.count_dashes(sheet)
@@ -669,7 +674,7 @@ def svg_is_safe(data):
     try:
         parser.Parse(data, True)
         return seen_root == ["svg"] and work.total() <= MAX_WORK
-    except (expat.ExpatError, ValueError, LookupError):
+    except (expat.ExpatError, ValueError, LookupError, ArithmeticError, RecursionError):
         return False
 
 
@@ -785,7 +790,7 @@ def main():
             signal.alarm(MAX_SECONDS)
             copy = copy_of(url, folder)
             signal.alarm(0)
-        except (OSError, ValueError, TypeError, AttributeError, MemoryError):
+        except (OSError, ValueError, TypeError, AttributeError, MemoryError, ArithmeticError, RecursionError):
             copy = ""
         finally:
             signal.alarm(0)
