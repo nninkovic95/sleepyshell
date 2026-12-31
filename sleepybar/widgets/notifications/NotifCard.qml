@@ -42,8 +42,8 @@ Item {
     readonly property var previewSource: /\.svgz?$/.test(previewCopy ?? "") ? "" : previewCopy
     // "Copied to clipboard" for a moment after a click on a screenshot, then the card goes
     property bool copied: false
-    // a card with repeats offers to mute its program (Notifs.canMute: not for urgent or unnamed ones)
-    readonly property bool offerMute: Notifs.countOf(notif) > 1 && Notifs.canMute(notif) // qmllint disable unqualified
+    // a card with repeats, or a password manager's, offers to mute its program (Notifs.canMute: not for urgent or unnamed ones)
+    readonly property bool offerMute: (Notifs.countOf(notif) > 1 || Notifs.mutesAtOnce(notif)) && Notifs.canMute(notif) // qmllint disable unqualified
     readonly property var extraActions: Notifs.buttonsOf(notif) // qmllint disable unqualified
     // the hover lean in degrees: 4 in the dropdown, less on the toasts (NotifPopups)
     property real tiltMax: 4
@@ -351,7 +351,7 @@ Item {
                 Flow {
                     Layout.fillWidth: true
                     Layout.topMargin: 4
-                    visible: root.extraActions.length > 0 || root.shotPath !== "" || root.offerMute
+                    visible: root.extraActions.length > 0 || root.shotPath !== ""
                     spacing: 6
 
                     // a screenshot's own actions: the click copies, these open
@@ -383,21 +383,54 @@ Item {
                         model: root.extraActions
                         onHoverCounted: step => root.buttonHovers += step
                     }
+                }
+
+                // what is muted, then how long
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    visible: root.offerMute
+                    spacing: 4
+
+                    Glyph {
+                        cp: 0xF009B
+                        color: Theme.fgMuted // qmllint disable unqualified
+                    }
+
+                    Text {
+                        objectName: "muteLabel"
+                        Layout.fillWidth: true
+                        text: root.offerMute ? "Mute " + Notifs.programName(root.notif) : "" // qmllint disable unqualified
+                        // app text, never markup
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.family: Theme.font // qmllint disable unqualified
+                        font.pixelSize: Theme.fontSize - 1 // qmllint disable unqualified
+                        color: Theme.fgMuted // qmllint disable unqualified
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    visible: root.offerMute
+                    spacing: 6
 
                     Repeater {
-                        model: root.offerMute ? 1 : 0
+                        model: root.offerMute ? Notifs.muteChoices : [] // qmllint disable unqualified
 
                         BarButton {
-                            objectName: "mute"
+                            required property var modelData
+                            objectName: "mute" + modelData.minutes
                             onHoveredChanged: root.buttonHovers += hovered ? 1 : -1 // qmllint disable unqualified
                             Component.onDestruction: if (hovered) // qmllint disable unqualified
                                 root.buttonHovers -= 1
-                            text: "Mute " + Notifs.programName(root.notif) + " for " + Notifs.muteMinutes + " min" // qmllint disable unqualified
-                            glyph: 0xF009B
+                            text: modelData.text
+                            glyph: modelData.glyph
+                            glyphFirst: true
                             glued: false
                             hpad: 10
                             bg: Theme.tileBg // qmllint disable unqualified
-                            onClicked: Notifs.mute(root.notif) // qmllint disable unqualified
+                            onClicked: Notifs.mute(root.notif, modelData.minutes) // qmllint disable unqualified
                         }
                     }
                 }

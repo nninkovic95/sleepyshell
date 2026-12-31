@@ -175,7 +175,7 @@ BarButton {
 
                 Text {
                     Layout.fillWidth: true
-                    text: mutedRow.modelData.name + " muted until " + Qt.formatTime(new Date(mutedRow.modelData.until), "HH:mm")
+                    text: mutedRow.modelData.name + " muted until " + (isFinite(mutedRow.modelData.until) ? Qt.formatTime(new Date(mutedRow.modelData.until), "HH:mm") : "restart")
                     // app text, never markup
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
