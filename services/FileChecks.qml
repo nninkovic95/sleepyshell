@@ -139,7 +139,7 @@ Singleton {
         const k = { hypridle: "pathHypridle", monitors: "pathMonitors", custombinds: "pathCustombinds", colors: "pathColors", wallpaper: "wallpaperDir" }[id];
         if (id === "hypridle" && Settings.isHypridleAuto(Settings.get(k)))
             return root.idleFound ? root.idleFound.active : "";
-        return k ? Settings.expand(String(Settings.get(k))) : root.pathOf(id);
+        return k ? Settings.placeOf(k, Settings.get(k)) : root.pathOf(id);
     }
 
     // every path to ask about: the applied and staged path of each id, and the extra keybind files
@@ -300,6 +300,9 @@ Singleton {
                 root.tipOf("Sleepysettings needs the " + root.b(prog) + " program for this. It never installs anything itself: copy the command and run it in a terminal.", shown), { requireLine: i.line, prog: prog });
         }
         if (id === "settings") {
+            if (Settings.unreadable)
+                return root.make(id, "damaged", false, "The " + ab.name.toLowerCase() + " (" + file + ") can't be read, so your last working settings are used. Check its permissions.",
+                    root.tipOf("Sleepysettings leaves the file alone until it can read it again.", shown), { action: "openSettings", actionText: "Open settings file" });
             if (Settings.broken) {
                 // the failing line is named and quoted; the last good settings stay in use, not the defaults (toml job)
                 const copy = Settings.brokenCopy !== "" ? root.base(Settings.brokenCopy) : "sleepysettings.toml.broken";

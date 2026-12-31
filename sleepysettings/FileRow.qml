@@ -54,15 +54,15 @@ Item {
 
     readonly property bool follows: row.key !== "" && row.autoValues.includes(String(Settings.get(row.key)))
     readonly property string value: row.key !== "" ? (row.follows ? row.followPath : String(Settings.get(row.key))) : row.path
-    readonly property string full: Settings.expand(row.value)
+    readonly property string full: Settings.placeOf(row.key, row.value)
     readonly property string fileName: row.full.slice(row.full.lastIndexOf("/") + 1)
     readonly property bool staged: row.key !== "" && Settings.pending.hasOwnProperty(row.key)
-    readonly property string defaultPath: row.key !== "" && Settings.schema[row.key] ? Settings.tilde(String(Settings.schema[row.key].def)) : ""
+    readonly property string defaultPath: row.key !== "" ? Settings.defaultPlace(row.key) : ""
     readonly property bool custom: row.key !== "" && !row.follows && Settings.get(row.key) !== Settings.schema[row.key].def
     // the file check of this file (FileChecks), and whether it is about the path in force (a path staged here is checked after Apply)
     readonly property var problem: row.fileId !== "" && !row.listCard ? FileChecks.problem(row.fileId) : (row.listCard ? FileChecks.problem("custombinds") : null)
-    readonly property bool applied: row.fileId === "" ? true : row.listCard ? Settings.expand(String(Settings.get("pathCustombinds"))) === FileChecks.pathOf("custombinds") : row.full === FileChecks.pathOf(row.fileId)
-    readonly property var st: row.listCard ? FileChecks.info(Settings.expand(String(Settings.get("pathCustombinds")))) : FileChecks.info(row.full)
+    readonly property bool applied: row.fileId === "" ? true : row.listCard ? Settings.placeOf("pathCustombinds", Settings.get("pathCustombinds")) === FileChecks.pathOf("custombinds") : row.full === FileChecks.pathOf(row.fileId)
+    readonly property var st: row.listCard ? FileChecks.info(Settings.placeOf("pathCustombinds", Settings.get("pathCustombinds"))) : FileChecks.info(row.full)
     readonly property bool gone: row.st !== null && !row.st.exists
     readonly property string checkId: row.listCard ? "custombinds" : row.fileId
     readonly property bool canMake: row.fix === "Create"

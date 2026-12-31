@@ -409,14 +409,14 @@ Singleton {
         const s = String(v ?? "").trim();
         return s === "" || root.expand(s) === root.expand("~/.config/hypr/hypridle.conf");
     }
-    readonly property string pathMonitors: expand(stored("pathMonitors"))
-    readonly property string pathCustombinds: expand(stored("pathCustombinds"))
+    readonly property string pathMonitors: placeOf("pathMonitors", stored("pathMonitors"))
+    readonly property string pathCustombinds: placeOf("pathCustombinds", stored("pathCustombinds"))
     readonly property var keybindExtraFiles: asList(stored("keybindExtraFiles")).map(p => expand(p))
     readonly property var keybindNotes: live("keybindNotes") ?? ({})
     // the old key (see the adapter): only Keybinds.migrate reads it
     readonly property string legacyPathBinds: expand(adapter.pathBinds)
     readonly property string pathColors: expand(stored("pathColors"))
-    readonly property string pathVoxtype: expand(stored("pathVoxtype"))
+    readonly property string pathVoxtype: placeOf("pathVoxtype", stored("pathVoxtype"))
     // ---- BEGIN apps ----
     // applied values only: a launch must not follow a draft
     readonly property string defaultTerminal: stored("defaultTerminal")
@@ -767,7 +767,7 @@ Singleton {
     function brokenNote(notDone) {
         if (!broken)
             return "";
-        return notDone + ": your settings file has a mistake" + (brokenLine > 0 ? " on line " + brokenLine : "") + ", and the default settings would have been used instead. Fix the file, then try again.";
+        return notDone + ": your settings file " + brokenHow + ", and the default settings would have been used instead. " + brokenFix + ", then try again.";
     }
 
     // The bar runs theme.py and idle.py in the background (the wallpaper picker and timer, a change of power source). It
@@ -781,7 +781,7 @@ Singleton {
         console.warn("settings: " + notDone + " (the settings file does not parse)");
         if (!brokenTold.includes(notDone)) {
             brokenTold = brokenTold.concat([notDone]);
-            Quickshell.execDetached(["notify-send", "-a", "Sleepy Shell", "Your settings file has a mistake", brokenNote(notDone)]);
+            Quickshell.execDetached(["notify-send", "-a", "Sleepy Shell", "Your settings file " + (unreadable ? brokenHow : "has a mistake"), brokenNote(notDone)]);
         }
         return false;
     }
@@ -955,7 +955,10 @@ Singleton {
     property bool stale: false   // the last write failed: the values here may not be on disk
     readonly property string writeFailedText: "Sleepy Shell couldn't write your settings file. Check that you're allowed to change the file and its folder and that the disk isn't full, then Apply again"
 
-    readonly property string damagedText: "your settings file has a mistake" + (brokenLine > 0 ? " on line " + brokenLine : "") + ", so nothing is written to it. Fix the file, then Apply again"
+    // what is wrong with the settings file, and what to do about it
+    readonly property string brokenHow: unreadable ? "can't be read" : "has a mistake" + (brokenLine > 0 ? " on line " + brokenLine : "")
+    readonly property string brokenFix: unreadable ? "Check that you're allowed to read it" : "Fix the file"
+    readonly property string damagedText: "your settings file " + brokenHow + ", so nothing is written to it. " + brokenFix + ", then Apply again"
 
     function setStored(values) {
         const from = writes;
@@ -1003,6 +1006,18 @@ Singleton {
     // a path with ~ for the home folder written out
     function expand(p) {
         return String(p).replace(/^~(?=\/|$)/, Quickshell.env("HOME"));
+    }
+
+    // the file that the value v of a path setting means. The defaults say ~/.config, but Hyprland and Voxtype read
+    // $XDG_CONFIG_HOME when it is set; a path the user chose is taken as it is
+    function placeOf(k, v) {
+        const text = String(v);
+        return expand(text === schema[k]?.def ? text.replace(/^~\/\.config(?=\/)/, Xdg.configHome) : text);
+    }
+
+    // the default of a path setting, as the Config tab shows it
+    function defaultPlace(k) {
+        return schema[k] ? tilde(placeOf(k, schema[k].def)) : "";
     }
 
     // the file name of a path
@@ -1093,6 +1108,8 @@ Singleton {
     // renamed settings.json.bak (never deleted).
     property bool broken: false
     property string brokenText: ""
+    // `broken` because the file is there and can't be read
+    property bool unreadable: false
     // where the damaged text was copied ("" until it has been)
     property string brokenCopy: ""
     // the last write failed (a read-only file or folder): "" or what happened
@@ -1204,6 +1221,7 @@ Singleton {
     function clearBroken() {
         root.brokenTold = [];
         root.broken = false;
+        root.unreadable = false;
         root.brokenWhy = "";
         root.brokenLine = 0;
         root.brokenLineText = "";
@@ -1211,12 +1229,13 @@ Singleton {
     }
 
     function setBroken(r, text) {
+        root.unreadable = false;
         root.brokenWhy = r.message;
         root.brokenLine = r.line;
         root.brokenLineText = r.lineText;
         root.brokenText = text;
         root.broken = true;
-        if (root.link !== null)
+        if (root.link !== null && text !== "")
             brokenOut.keep(text);
     }
 
@@ -1398,8 +1417,8 @@ Singleton {
             return;
         let text = root.render();
         // from the disk, not from what was loaded: the theme may have written it since
-        disk.reload();
-        const palette = disk.loaded ? root.paletteText(disk.text()) : "";
+        root.replaced = root.diskText();
+        const palette = root.paletteText(root.replaced);
         if (palette !== "")
             text += "\n" + palette;
         // FileView drops a write of the text it already holds, also one that failed, and then answers nothing: a blank
@@ -1407,6 +1426,16 @@ Singleton {
         if (text === file.text())
             text += "\n";
         file.setText(text);
+    }
+
+    // what writeFile is about to replace, to see afterwards if it was replaced
+    property string replaced: ""
+
+    // the file's text right now, "" without a file
+    function diskText() {
+        disk.reload();
+        const text = disk.text();   // waits for the load, so `loaded` is right only after it
+        return disk.loaded ? text : "";
     }
 
     // no sleepysettings.toml: a settings.json beside it is migrated, once per process
@@ -1445,6 +1474,29 @@ Singleton {
         root.applyFound(found, extra);
         root.migrating = true;
         root.writeFile();
+    }
+
+    // not saved. A value with a draft goes back to what the file holds, so it is unapplied again (the draft
+    // carries it, Discard forgets it). One without (the bell, setNow, a migration) stays in use, and the next
+    // commit writes it (`stale`); `migrating` stays set, so settings.json is renamed after that write only.
+    function notWritten(why) {
+        const commits = root.saving;
+        const keys = [].concat(...commits.map(c => c.keys));
+        const was = Object.assign({}, root.before);
+        root.saving = [];
+        root.stale = true;
+        root.saveError = "Could not write " + root.path;
+        console.warn("settings: could not write", root.path + ":", why);
+        const drafts = keys.filter(k => root.pending.hasOwnProperty(k));
+        for (const k of drafts) {
+            if (was.hasOwnProperty(k))
+                root.assign(k, was[k]);
+            delete was[k];
+        }
+        root.before = was;   // the rest still differ from the file
+        root.notSaved(keys, drafts, "write", root.writeFailedText);
+        for (const c of commits)
+            root.answered(c.keys, "write", c.by);
     }
 
     // sleepysettings.toml's first save done: the JSON is renamed (never deleted); -n so an older .bak is not overwritten
@@ -1506,7 +1558,12 @@ Singleton {
             root.onDisk = text();
             root.loadText(root.onDisk);
         }
-        onLoadFailed: {
+        onLoadFailed: error => {
+            if (error !== FileViewError.FileNotFound) {
+                root.setBroken({ message: FileViewError.toString(error), line: 0, lineText: "" }, "");
+                root.unreadable = true;
+                return;
+            }
             root.clearBroken();
             Qt.callLater(root.tryMigrate);
         }
@@ -1515,6 +1572,13 @@ Singleton {
             recheck.restart();
         }
         onSaved: {
+            // FileView also says saved when the last step failed, on a full disk: the old text is then still there. Any
+            // other text than ours is a later write by someone else.
+            const now = root.diskText();
+            if (now === root.replaced && now !== text()) {
+                root.notWritten("the disk still has the old text");
+                return;
+            }
             root.onDisk = text();
             root.saveError = "";
             const commits = root.saving;
@@ -1532,28 +1596,7 @@ Singleton {
             for (const c of commits)
                 root.answered(c.keys, "", c.by);
         }
-        // not saved. A value with a draft goes back to what the file holds, so it is unapplied again (the draft
-        // carries it, Discard forgets it). One without (the bell, setNow, a migration) stays in use, and the next
-        // commit writes it (`stale`); `migrating` stays set, so settings.json is renamed after that write only.
-        onSaveFailed: error => {
-            const commits = root.saving;
-            const keys = [].concat(...commits.map(c => c.keys));
-            const was = Object.assign({}, root.before);
-            root.saving = [];
-            root.stale = true;
-            root.saveError = "Could not write " + root.path;
-            console.warn("settings: could not write", root.path, error);
-            const drafts = keys.filter(k => root.pending.hasOwnProperty(k));
-            for (const k of drafts) {
-                if (was.hasOwnProperty(k))
-                    root.assign(k, was[k]);
-                delete was[k];
-            }
-            root.before = was;   // the rest still differ from the file
-            root.notSaved(keys, drafts, "write", root.writeFailedText);
-            for (const c of commits)
-                root.answered(c.keys, "write", c.by);
-        }
+        onSaveFailed: error => root.notWritten(FileViewError.toString(error))
     }
     // ---- END toml ----
 
