@@ -221,6 +221,23 @@ def script(files, env):
         "nested-buffers-used.svg": svg(ONE + '<rect id="a0" width="8" height="8"/>'
                                        + "".join(f'<g id="a{i + 1}" filter="url(#f)"><use href="#a{i}"/></g>' for i in range(30))),
         "region-inherited.svg": svg('<filter id="g" width="40" height="40"/><filter id="f" xlink:href="#g"><feFlood/></filter>' + SQUARE),
+        # a transform that Qt does not apply made a large buffer look small
+        "moved-pattern.svg": svg('<pattern id="p" patternUnits="userSpaceOnUse" width="900" height="900" transform="scale(0.0001)">'
+                                 '<rect width="8" height="8"/></pattern><rect width="8" height="8" fill="url(#p)"/>'),
+        "moved-link.svg": svg(ONE + f'<a transform="scale(0.0001)"><rect {WIDE} filter="url(#f)"/></a>'),
+        "moved-tspan.svg": svg(ONE + '<text filter="url(#f)"><tspan transform="scale(0.0001)" font-size="900">ab</tspan></text>'),
+        "moved-mask.svg": svg(f'<mask id="m" transform="scale(2)"><rect width="8" height="8"/></mask><rect width="8" height="8" mask="url(#m)"/>'),
+        "moved-rect.svg": svg(ONE + f'<rect {WIDE} patternTransform="scale(0.0001)" filter="url(#f)"/>'),
+        # arcs: the long way round is the fourth value, and radii too small for their ends are enlarged
+        "arc-long.svg": svg(ONE + '<path d="M0 5 A1500 1500 0 1 0 8 5" filter="url(#f)"/>'),
+        "arc-enlarged.svg": svg(ONE + '<path d="M0 5 A0.01 1000 0 0 0 8 5" filter="url(#f)"/>'),
+        "letters-behind-child.svg": svg(ONE + '<text font-size="1800" filter="url(#f)"><tspan font-size="0"></tspan>WW</text>'),
+        "used-line.svg": svg(ONE + '<defs><rect id="t" width="8" height="8"/></defs><use href="#t" stroke="red" stroke-width="2500" filter="url(#f)"/>'),
+        "used-letters.svg": svg(ONE + '<defs><text id="t">WW</text></defs><g filter="url(#f)"><use href="#t" font-size="1800"/></g>'),
+        "scaled-pattern.svg": svg(ONE + '<pattern id="p" width="1" height="1" viewBox="0 0 1 1"><rect width="8" height="8" filter="url(#f)"/></pattern>'
+                                  '<rect width="8" height="8" fill="url(#p)"/>'),
+        "pattern-filled.svg": svg('<pattern id="p" patternUnits="userSpaceOnUse" width="112" height="112">' + '<rect width="112" height="112"/>' * 10000
+                                  + '</pattern><rect width="8" height="8" fill="url(#p)"/>'),
         "mask-wide.svg": svg(f'<mask id="m"><rect {WIDE}/></mask><rect {WIDE} mask="url(#m)"/>'),
         "pattern-wide.svg": svg(f'<pattern id="m" patternUnits="userSpaceOnUse" {WIDE}/><rect width="8" height="8" fill="url(#m)"/>'),
         "filter-wide.svg": svg('<filter id="m" width="2000%" height="20"><feOffset/></filter><rect width="8" height="8" filter="url(#m)"/>'),
@@ -271,6 +288,15 @@ def script(files, env):
         # as icons hold: a filter with a very wide region on a thin line, not on the large shape beside it
         "region-thin.svg": svg('<filter id="w" x="-10" width="21" y="-1" height="3"><feFlood/></filter>' + ONE
                                + '<rect width="8" height=".1" filter="url(#w)"/><rect width="24" height="24" filter="url(#f)"/>'),
+        # as drawing programs write them: units, a text-transform and a miter limit in a sheet, a pattern with a viewBox
+        "units.svg": svg(ONE + '<g filter="url(#f)"><path stroke="red" stroke-width="1pt" d="M0 0h8v8z"/><text font-size="3pt">a</text></g>'),
+        "sheet-plain.svg": svg(ONE + "<style>.a{text-transform:none;stroke-miterlimit:10}</style>" + SQUARE),
+        "sized-mm.svg": svg(ONE + '<rect width="8" height="8" filter="url(#f)"/>').replace(b'width="8" height="8">', b'width="8mm" height="8mm">', 1),
+        "pattern-viewbox.svg": svg('<pattern id="p" width="1" height="1" viewBox="0 0 2 2"><rect width="2" height="2"/></pattern>'
+                                   '<rect width="8" height="8" fill="url(#p)"/>'),
+        # a short arc with a large radius stays near its ends, and a transform on a link changes nothing
+        "arc-flat.svg": svg(ONE + '<path d="M0 0 A900 900 0 0 1 8 8" filter="url(#f)"/>'),
+        "link-moved.svg": svg(ONE + '<a transform="scale(900)">' + SQUARE + "</a>"),
         "mask.svg": svg('<mask id="m"><rect width="8" height="8" fill="#fff"/></mask><g mask="url(#m)"><path d="M0 0h8v8a3 3 0 0 1-3 3z"/></g>'),
         "pattern.svg": svg('<pattern id="m" patternUnits="userSpaceOnUse" width="2" height="2"><rect/></pattern><rect width="8" height="8" fill="url(#m)"/>'),
         "filter-line.svg": svg('<filter id="m" x="-.1" width="1.2" y="-12" height="25"><feGaussianBlur/></filter><rect width="8" height=".2" filter="url(#m)"/>'),

@@ -18,6 +18,7 @@ picture is left to Qt, which refuses to decode
 more than 256 MB.
 """
 import base64
+import cmath
 import hashlib
 import json
 import math
@@ -68,6 +69,9 @@ EXTRA = {"filter": 200, "mask": 200, "pattern": 200}
 # and a filter works through every pixel of that picture once for each of its steps: a blur takes 23 ms, a colour matrix
 # or a blend 10
 BLUR, STEP = 900, 400
+# what is drawn into such a buffer, the shapes of a pattern, of a mask or under a filter, is filled at its size: 10,000
+# squares in a pattern FULL * 2 times the picture took 4.6 s, 9 times what as many in the picture's size take
+FILL = 4
 # one dash of a dashed line is a shape of its own; wide ones that overlap are far slower than this
 DASH = 20
 # a group with an opacity of its own is drawn beside the picture first, and letters are far slower than a shape
@@ -87,6 +91,11 @@ AROUND = {"width": 2, "height": 2, "r": 8, "rx": 4, "ry": 4}
 # what these hold is drawn only where something refers to it
 ASIDE = {"defs", "clipPath", "symbol", "pattern", "mask", "marker", "filter"}
 BUFFERS = ("filter", "mask", "pattern")
+# the elements whose transform Qt applies, and those where it is known to do nothing or where nothing is measured
+MOVED = SHAPES | {"svg", "g", "switch", "use", "symbol", "defs", "text", "textArea", "image"}
+UNMOVED = {"a", "tspan", "pattern", "clipPath", "linearGradient", "radialGradient", "stop"}
+# pixels in a unit: the most that Qt could take it for, and the least, for the size of the picture itself
+UNITS = {"px": (1, 1), "pt": (1.34, 1.2), "pc": (16, 14), "mm": (3.8, 3.5), "cm": (38, 35), "in": (96, 90)}
 STYLED = {"opacity", "stroke", "stroke-width", "stroke-miterlimit", "font", "font-size"}
 TRANSFORM = re.compile(r"[\s,]*(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^()]*)\)")
 SAME = (1, 0, 0, 1, 0, 0)
@@ -132,6 +141,32 @@ def style_dashes(text):
     return [size for size in map(dash_size, found) if size is not None]
 
 
+def arc(start, end, rx, ry, turn, large, sweep):
+    """The radii Qt draws an arc with, and points that the arc stays between: its ends and where it turns back."""
+    rx, ry, turned = abs(rx), abs(ry), cmath.rect(1, math.radians(turn))
+    if not rx or not ry or start == end:
+        return 0, 0, [start, end]
+    half = (start - end) / 2 / turned
+    # radii too small to join the ends are enlarged until they do
+    small = math.hypot(half.real / rx, half.imag / ry)
+    if small > 1:
+        rx, ry = rx * small, ry * small
+    x, y = half.real / rx, half.imag / ry
+    square = x * x + y * y
+    off = math.sqrt(max(0, 1 - square) / square) * (-1 if bool(large) == bool(sweep) else 1) if square else 0
+    middle = complex(off * rx * y, -off * ry * x)
+    first = math.atan2(y - middle.imag / ry, x - middle.real / rx)
+    span = math.atan2(-y - middle.imag / ry, -x - middle.real / rx) - first
+    span = span % math.tau if sweep else -(-span % math.tau)
+    center = middle * turned + (start + end) / 2
+    points = [start, end]
+    for angle in (math.atan2(-ry * turned.imag, rx * turned.real), math.atan2(ry * turned.real, rx * turned.imag)):
+        for t in (angle, angle + math.pi):
+            if ((t - first) if sweep else (first - t)) % math.tau <= abs(span):
+                points.append(center + complex(rx * math.cos(t), ry * math.sin(t)) * turned)
+    return rx, ry, points
+
+
 def path_length(d, corners=None):
     """No less than the length of a path: a curve is never longer than the line through its control points. Fills corners,
     when given, with points that the path stays between."""
@@ -161,12 +196,10 @@ def path_length(d, corners=None):
                 points = [base + complex(x, y) for x, y in zip(n[-size % 2::2], n[1 + size % 2::2])]
             if letter == "a":
                 points = points[-1:]
-                length += 7 * (abs(n[0]) + abs(n[1]) + abs(points[0] - at))
+                rx, ry, reached = arc(at, points[0], *n[:5])
+                length += 7 * (rx + ry + abs(points[0] - at))
                 if corners is not None:
-                    far = abs(points[0] - at)
-                    # the longer way round leaves its two ends by more than their distance
-                    far = 2 * max(far, abs(n[0]), abs(n[1])) if n[4] else far
-                    corners += [at - complex(far, far), at + complex(far, far)]
+                    corners += reached
             elif letter in ("s", "t"):
                 # its first control point is the last one mirrored
                 points.insert(0, 2 * at - control if before in (("c", "s") if letter == "s" else ("q", "t")) else at)
@@ -261,14 +294,19 @@ class Area:
         self.regions = {}          # the part of a filter, mask or pattern -> its width and height beside what it is for
         self.stroked = False
         self.miter = 4
+        self.texts = [None]        # for each open element, the text that its letters belong to
+        self.used = []             # the line width and the letter size that a <use> hands to what it shows
+        self.scaled = set()        # the parts that a viewBox draws in another measure
         self.ratio = MAX_AREA # how large a buffer can be beside the picture, the largest until it is measured
 
     def start(self, tag, attrs, outer, part):
         """part is a new one when it is not outer."""
         if self.picture is None:
             self.picture = attrs
-        elif tag in ("svg", "symbol", "marker", "pattern") and prop(attrs, "viewBox") or tag == "set" or tag.startswith("animate"):
+        elif tag in ("svg", "symbol", "marker") and prop(attrs, "viewBox") or tag == "set" or tag.startswith("animate"):
             self.unread = True
+        elif tag == "pattern" and prop(attrs, "viewBox"):
+            self.scaled.add(part)
         # a comment may stand between a name and its value
         if any(k == "style" and "/*" in v for k, v in attrs):
             self.unread = True
@@ -276,8 +314,11 @@ class Area:
         # in a style it would be added to the attribute, and the two could cancel each other here
         self.unread |= any(re.search(r"(?<![-\w])transform\s*:", v, re.I) for k, v in attrs if k == "style")
         own = SAME
+        moves = prop(attrs, "transform")
+        self.unread |= bool(moves) and tag not in MOVED | UNMOVED
+        moves = moves if tag in MOVED else []
         try:
-            for text in prop(attrs, "transform") + prop(attrs, "patternTransform"):
+            for text in moves + (prop(attrs, "patternTransform") if tag == "pattern" else []):
                 own = then(own, matrix_of(text))
         except ValueError:
             self.unread = True
@@ -289,6 +330,10 @@ class Area:
         self.open.append(here)
         self.pens.append(((prop(attrs, "stroke-width") or self.pens[-1][:1])[-1], (prop(attrs, "font-size") or self.pens[-1][1:])[-1]))
         self.stroked |= any(v != "none" for v in prop(attrs, "stroke"))
+        # what a <use> shows takes these over, however it is written there
+        if tag == "use":
+            self.used.append(tuple(v if v != d else None for v, d in zip(self.pens[-1], ("1", "12"))))
+        self.texts.append(len(self.things) if tag in TEXTS else self.texts[-1])
         for v in prop(attrs, "stroke-miterlimit"):
             self.miter = max(self.miter, self.size(v))
         if tag in SHAPES or tag in BUFFERS or tag in ("image", *TEXTS):
@@ -302,21 +347,25 @@ class Area:
         self.placed.setdefault(part, []).append((target, here))
 
     def letters(self, count):
-        if self.things and self.things[-1][2] in TEXTS:
-            self.things[-1][6] += count
+        # also the letters behind a child element: they belong to the text around it
+        if self.texts[-1] is not None:
+            self.things[self.texts[-1]][6] += count
 
     def end(self):
         self.open.pop()
         self.pens.pop()
+        self.texts.pop()
 
-    def size(self, text, whole=None):
-        number = text.strip().removesuffix("px")
+    def size(self, text, whole=None, least=False):
+        number, unit = text.strip(), 1
+        if number[-2:] in UNITS:
+            number, unit = number[:-2], UNITS[number[-2:]][least]
         if whole and number.endswith("%") and NUMBER.fullmatch(number[:-1]):
             return float(number[:-1]) / 100 * whole
         if not NUMBER.fullmatch(number) or not math.isfinite(float(number)):
             self.unread = True
             return 0
-        return float(number)
+        return float(number) * unit
 
     def corners(self, part, tag, attrs, pen, font, letters, whole):
         """Points in its own measure that a thing stays between."""
@@ -328,7 +377,7 @@ class Area:
             if any(v != "userSpaceOnUse" for v in prop(attrs, tag + "Units")) or not prop(attrs, tag + "Units"):
                 sides = [max((self.size(v, 1) for v in prop(attrs, k)), default=1.2) for k in ("width", "height")]
                 # a transform of the pattern itself makes its buffer larger too
-                for text in prop(attrs, "patternTransform"):
+                for text in prop(attrs, "patternTransform") if tag == "pattern" else ():
                     try:
                         a, b, c, d = matrix_of(text)[:4]
                     except ValueError:
@@ -363,11 +412,14 @@ class Area:
         found = set().union(*kinds.values())
         if not found & set(BUFFERS):
             return
-        if re.search(r"transform|miterlimit|\bfont\s*:", sheet):
+        if re.search(r"(?<![-\w])(?:transform|font)\s*:", sheet):
             self.unread = True
-        pens, fonts = (max((abs(self.size(v)) for v in re.findall(name + r"\s*:([^;}]*)", sheet)), default=0)
-                       for name in ("stroke-width", "font-size"))
+        self.miter = max([self.miter, *(self.size(v) for v in re.findall(r"stroke-miterlimit\s*:([^;}]*)", sheet))])
         self.stroked |= "stroke" in sheet
+        pens, fonts = (max((abs(self.size(v)) for v in (re.findall(name + r"\s*:([^;}]*)", sheet)
+                                                        + [u[i] for u in self.used if u[i] is not None])), default=0)
+                       for i, name in enumerate(("stroke-width", "font-size")))
+        pens = pens if self.stroked else 0
         box = []
         for v in prop(self.picture, "viewBox"):
             words = re.split(r"[ \t\r\n]*,[ \t\r\n]*|[ \t\r\n]+", v.strip())
@@ -376,7 +428,7 @@ class Area:
                 raise ValueError("a picture of no size")
             box = list(map(float, words))
         if not box:
-            box = [0, 0, *(self.size(v) for k in ("width", "height") for v in prop(self.picture, k))]
+            box = [0, 0, *(self.size(v, least=True) for k in ("width", "height") for v in prop(self.picture, k))]
         # with no size at all the picture is as large as what is in it
         whole = max(box[2:], default=0)
         if len(box) not in (2, 4) or len(box) == 4 and min(box[2:]) <= 0:
@@ -435,6 +487,8 @@ class Area:
                     buffers[part] = [max(size, key=key)[1] for key in
                                      (lambda s: s[0].real, lambda s: s[0].imag, lambda s: s[0].real * s[0].imag)]
                 deep[part] = inner + (own is not None)
+                # a viewBox can draw the buffered things of a pattern far larger than they are written
+                self.unread |= part in self.scaled and deep[part] > 0
                 if deep[part] > MAX_NESTED:
                     raise ValueError("buffers in buffers")
             return deep[part]
@@ -620,7 +674,7 @@ class Work:
                 raise ValueError("references in a circle, or too deep")
             busy.add(part)
             own, refs = self.parts[part]
-            extras = 0
+            extras, holds = 0, False
             for target, times in refs:
                 if isinstance(target, int):
                     own += cost(target)
@@ -629,13 +683,17 @@ class Work:
                 same = self.carriers(target)
                 name = target[1] if isinstance(target, tuple) else target
                 extra = max([EXTRA.get(k, 0) for k in self.kinds.get(name, ())] + [self.steps.get(p, 0) for p in same], default=0)
-                own += times * sum(cost(p) for p in same)
+                drawn = sum(cost(p) for p in same)
+                own += times * drawn
                 extras += times * (extra + sum(buffers[p] for p in same))
+                if self.kinds.get(name, set()) & set(BUFFERS):
+                    holds = True
+                    extras += times * FILL * drawn
                 # a buffer costs at least a hundredth of its largest: more than this is too much at any size
                 if own > MAX_WORK or extras > MAX_WORK * MAX_AREA:
                     raise ValueError("too much to draw")
             busy.discard(part)
-            done[part], buffers[part] = own, extras
+            done[part], buffers[part] = own, extras + FILL * own * holds
             return own
 
         work = cost(0)
