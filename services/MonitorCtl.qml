@@ -147,7 +147,7 @@ Singleton {
             v = Math.max(0, Math.min(cur ? cur.max : 100, v));
         }
         root.setVal(output, code, { current: v, max: cur ? cur.max : 100 });
-        const key = m.key;
+        const key = root.mons[output]?.key;
         MonitorQueue.add({ kind: "set", bus: m.bus, code: code, value: v, done: r => { // qmllint disable missing-property
             // the answer of a monitor that has been unplugged says nothing about the one there now
             if (!key || root.mons[output]?.key === key)
@@ -211,7 +211,7 @@ Singleton {
             Brightness.gotLevel(bus, r);
     }
 
-    // the monitor last seen on each output. "Check again" keeps it. Not watched
+    // the model last seen on each output. "Check again" keeps it. Not watched
     readonly property var seen: ({})
 
     function forget(output) {
@@ -236,13 +236,9 @@ Singleton {
                 continue;
             // another monitor on this connector: what was read from the one before must not be offered for it. The same
             // one on another bus keeps its values
-            const before = root.seen[m.output];
-            if (before && before.model !== m.model) {
+            if (root.seen[m.output] !== undefined && root.seen[m.output] !== m.model)
                 root.forget(m.output);
-                MonitorQueue.drop(before.bus); // qmllint disable missing-property
-                MonitorQueue.drop(m.bus); // qmllint disable missing-property
-            }
-            root.seen[m.output] = { model: m.model, bus: m.bus };
+            root.seen[m.output] = m.model;
             root.setMon(m.output, { key: key, state: "loading", features: {} });
             MonitorQueue.add({ kind: "caps", bus: m.bus, done: r => root.gotCaps(m.output, m.bus, key, r) }); // qmllint disable missing-property
         }
