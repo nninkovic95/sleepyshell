@@ -53,12 +53,24 @@ heading() {
 # the single tests of a file, from the log of one run or of several
 cases() { python3 -I -B tests/_cases.py "$@"; }
 
-# why the log of a run that ended well is still no pass; nothing when it is one
+# why the log of a run that ended well is still no pass; nothing when it is one. $1: the log, $2: the test
 empty() {
-    local ran
+    local ran count skipped
     ran=$(cases "$1")
-    if [[ ! -s $1 ]] || grep -q '^Ran 0 tests' "$1"; then
+    # unittest says it itself: what a test writes to stderr can split the line that names it
+    count=$(sed -n 's/^Ran \([0-9]*\) tests\? in .*/\1/p' "$1" | tail -n 1)
+    skipped=$(sed -n 's/^OK (.*skipped=\([0-9]*\).*/\1/p' "$1" | tail -n 1)
+    if [[ ! -s $1 || $count == 0 ]]; then
         echo "no test ran"
+    elif [[ -n $count ]]; then
+        [[ -z ${GITHUB_ACTIONS:-} || $skipped != "$count" ]] || echo "every test skipped"
+    elif [[ $2 == *.qml && -z $ran ]]; then
+        # a skip() in initTestCase ends the file before its tests: only that line says so
+        if ! grep -q 'SKIP .*::initTestCase()' "$1"; then
+            echo "no test ran"
+        elif [[ -n ${GITHUB_ACTIONS:-} ]]; then
+            echo "every test skipped"
+        fi
     elif [[ -n ${GITHUB_ACTIONS:-} && -n $ran && $ran != *✓* && $ran != *✗* ]]; then
         echo "every test skipped"
     fi
@@ -115,7 +127,7 @@ if ((times)); then
         for ((i = 1; i <= times; i++)); do
             while (($(jobs -rp | wc -l) >= 4)); do wait -n || true; done
             # a run passed only when it said so: one that was killed has no .passed file
-            { if one "$t" >"$logs/$i.log" 2>&1 && [[ -z $(empty "$logs/$i.log") ]]; then : >"$logs/$i.passed"; fi; } &
+            { if one "$t" >"$logs/$i.log" 2>&1 && [[ -z $(empty "$logs/$i.log" "$t") ]]; then : >"$logs/$i.passed"; fi; } &
         done
         wait
         lost=()
@@ -163,7 +175,7 @@ for t in "${tests[@]}"; do
         result=failed
         why=
         if one "$t" >"$logs/${t##*/}.log" 2>&1; then
-            why=$(empty "$logs/${t##*/}.log")
+            why=$(empty "$logs/${t##*/}.log" "$t")
             if [[ -z $why ]]; then
                 : >"$logs/${t##*/}.passed"
                 result=passed
