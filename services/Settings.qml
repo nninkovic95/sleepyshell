@@ -1163,7 +1163,10 @@ Singleton {
             }
             if (l === null || typeof l !== "object")
                 return bad;
-            return Array.isArray(l) === Array.isArray(d) ? { ok: true, value: l } : bad;
+            if (Array.isArray(l) !== Array.isArray(d))
+                return bad;
+            // an empty entry in a list breaks whoever reads its fields
+            return { ok: true, value: Array.isArray(l) ? l.filter(x => x !== null) : l };
         }
         if (typeof d === "number") {
             const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;

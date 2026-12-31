@@ -12,7 +12,7 @@
                                         event EVENT, also while the screen is locked, else 1. The only command that asks the
                                         running Hyprland (`hyprctl binds -j`)
 
-  hyprconf.py set-programs [--root PATH] [--dry-run] KEY=VALUE...
+  hyprconf.py set-programs [--root PATH] [--dry-run | --expect SHA256] KEY=VALUE...
                                         {"ok", "changed", "file", "changes", "skipped", "shown", "backup", "message"}: set the string
                                         entries terminal, browser, editor or fileManager of modules/programs.lua that already exist (the
                                         Apps tab asks first, see below)
@@ -2118,7 +2118,7 @@ def lua_quote(v):
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def set_programs(pairs, root_arg=None, dry=False):
+def set_programs(pairs, root_arg=None, dry=False, expect=None):
     out = {"ok": False, "changed": False, "dryRun": dry, "file": None, "changes": [], "skipped": [], "shown": "", "backup": "", "message": ""}
 
     def fail(msg):
@@ -2146,6 +2146,10 @@ def set_programs(pairs, root_arg=None, dry=False):
         return fail("Can't read " + str(path) + " (" + str(getattr(e, "strerror", None) or e) + ").")
     if not lua_closed(text):
         return fail("Can't read " + str(path) + " well enough to change it safely (a string or comment is not closed).")
+    out["sha"] = hashlib.sha256(raw).hexdigest()
+    # the lines that were shown are the lines that change
+    if expect and out["sha"] != expect:
+        return fail(path.name + " was changed since the question was asked; nothing was written.")
     lines = text.splitlines(keepends=True)
     new_lines = list(lines)
     for key in PROGRAM_KEYS:
@@ -2635,6 +2639,7 @@ def main():
     sp.add_argument("pairs", nargs="*", metavar="KEY=VALUE")
     sp.add_argument("--root", help="config folder or main file (default ~/.config/hypr)")
     sp.add_argument("--dry-run", action="store_true", help="only report the lines that would change")
+    sp.add_argument("--expect", help="write only when the file still has this hash (the dry run's \"sha\")")
     bp = sub.add_parser("parse-binds", help="print the importable keybinds of an export or .conf file as JSON (read-only)")
     bp.add_argument("file", help="the file to read")
     bp.add_argument("--resolve", metavar="ROOT", help="fill @terminal@, @fileManager@ and @menu@ in commands from the programs.lua under ROOT (the Hyprland defaults file)")
@@ -2705,7 +2710,7 @@ def main():
         return code
     if args.cmd == "set-programs":
         pairs = [tuple(x.split("=", 1)) if "=" in x else (x, "") for x in args.pairs]
-        result = set_programs(pairs, args.root, args.dry_run)
+        result = set_programs(pairs, args.root, args.dry_run, args.expect)
         json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
         sys.stdout.write("\n")
         return 0 if result["ok"] else 1

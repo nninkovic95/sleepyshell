@@ -402,7 +402,7 @@ Singleton {
         if (root.programsWriting || Object.keys(root.programsWanted).length === 0)
             return;
         root.programsWriting = true;
-        writeProc.command = ["python3", "-I", root.hyprconf, "set-programs"].concat(root.hyprRootArgs, Object.keys(root.programsWanted).map(k => k + "=" + root.programsWanted[k]));
+        writeProc.command = ["python3", "-I", root.hyprconf, "set-programs", "--expect", root.programsPlan.sha ?? "none"].concat(root.hyprRootArgs, Object.keys(root.programsWanted).map(k => k + "=" + root.programsWanted[k]));
         writeProc.running = true;
     }
 
