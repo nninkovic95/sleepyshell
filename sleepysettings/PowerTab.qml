@@ -31,7 +31,7 @@ TabPage {
     readonly property bool bat: Battery.present
     // why the lid choice does nothing now ("" when it works)
     readonly property string lidError: Battery.lidControl === "logind" ? "The shell could not take over the lid switch; logind decides what the lid does."
-        : Battery.lidControl === "unbound" ? "Hyprland doesn't tell the shell when the lid closes, so the system decides what the lid does. Run install.sh again to add the lines for it, or copy them from the README." : ""
+        : Battery.lidControl === "unbound" ? "Hyprland doesn't tell the shell when the lid closes and opens, so the system decides what the lid does. Run install.sh again to add the lines for it, or copy them from the README." : ""
     readonly property int lowPct: Settings.get("lowBatteryPct")
     readonly property int critPct: Settings.get("criticalPct")
 

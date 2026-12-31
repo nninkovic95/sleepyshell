@@ -180,6 +180,14 @@ def plan(theming, screenshots=False):
         if str(Path(b["file"]).resolve()) in own:
             continue
         bound.setdefault(combo(b.get("mods", []), b.get("key", "")), b)
+    # a bind without "on:" or "off:" fires both ways: the user's closing of the lid already does something
+    both = bound.get(combo([], "switch:Lid Switch"))
+    if both:
+        bound.setdefault(combo([], "switch:on:Lid Switch"), both)
+    # the "open" line only says that the lid opened, so it goes beside a bind of the user's: without it the shell
+    # does not take the lid over
+    if combo([], "switch:on:Lid Switch") not in bound:
+        bound.pop(combo([], "switch:off:Lid Switch"), None)
     keys, taken = [], []
     for mods, key, line, what in BINDS + ([SCREENSHOT_BIND] if screenshots else []):
         hit = bound.get(combo(mods, key))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Bar takes the lid over from logind only when Hyprland tells it about the lid, and gives it back when it dies.
+"""The Bar takes the lid over from logind only when Hyprland tells it that the lid closes and opens, and gives it back when it dies.
 
 Without a bind that sends sleepyshell:lid:closed nobody handled the lid: logind was told to leave it, and the Bar never
 heard of it, so a closed laptop stayed unlocked. Runs tests/lid_switch.qml headless in a throwaway copy of the shell,
@@ -28,6 +28,10 @@ BIND = f'hl.bind("{KEY}", hl.dsp.event("{EVENT}"), {{ locked = true }})\n'
 INHIBIT = '#!/bin/sh\necho $$ >"$HELD"\nwhile case $1 in --*) true ;; *) false ;; esac; do shift; done\nexec "$@"\n'
 # the running Hyprland: answers with the list of the case, or fails when there is none
 HYPRCTL = '#!/bin/sh\n[ "$*" = "binds -j" ] && exec cat "$BINDS"\n'
+
+
+OPENS = "switch:off:Lid Switch"
+OPEN = f'hl.bind("{OPENS}", hl.dsp.event("sleepyshell:lid:open"), {{ locked = true }})\n'
 
 
 def live(key=KEY, locked=True, modmask=0, submap=""):
@@ -63,8 +67,10 @@ def bar(shell):
     tablet = "switch:on:Tablet Mode Switch"
     # the config, the keybinds Hyprland has (None: it does not answer), who must handle the lid
     cases = {
-        "bound": (BIND, [live("T", modmask=64), live()], "shell"),
-        "bound-conf": ("bindl = , switch:on:Lid Switch, event, " + EVENT + "\n", [live()], "shell"),
+        "bound": (BIND + OPEN, [live("T", modmask=64), live(), live(OPENS)], "shell"),
+        # it would take the lid for closed for good, and act on it when a monitor is unplugged
+        "no-open-bind": (BIND, [live()], "unbound"),
+        "bound-conf": (f"bindl = , {KEY}, event, {EVENT}\nbindl = , {OPENS}, event, sleepyshell:lid:open\n", [live(), live(OPENS)], "shell"),
         "not-bound": ('hl.bind("SUPER + T", hl.dsp.exec_cmd("kitty"))\n', [live("T", modmask=64)], "unbound"),
         "commented-out": ("-- " + BIND, [], "unbound"),
         "other-lid-bind": ('hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("true"))\n', [live(locked=False)], "unbound"),
@@ -116,15 +122,19 @@ def installer(shell):
     modules = Path(env["XDG_CONFIG_HOME"]) / "hypr" / "modules"
     modules.mkdir(parents=True)
     (modules.parent / "hyprland.lua").write_text('require("modules.sleepyshell")\n')
-    opens = "switch:off:Lid Switch"
-    (folder / "binds").write_text(json.dumps([live(), live(opens)]))
+    (folder / "binds").write_text(json.dumps([live(), live(OPENS)]))
     code = f"import sys; sys.path.insert(0, {str(ROOT / 'tools')!r}); import install; print(install.plan(False)['module']['text'])"
     text = subprocess.run([sys.executable, "-I", "-B", "-c", code], env=env, capture_output=True, text=True, timeout=60).stdout
     (modules / "sleepyshell.lua").write_text(text)
-    for key, event in ((KEY, EVENT), (opens, "sleepyshell:lid:open")):
+    for key, event in ((KEY, EVENT), (OPENS, "sleepyshell:lid:open")):
         found = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "scripts" / "hyprconf.py"), "has-switch", key, event],
                                env=env, capture_output=True, timeout=60).returncode
         check(found == 0, f"the Installer's module sends {event}")
+    # a user's own lid binds: what each leaves the Installer to add
+    for key, wanted in ((OPENS, (True, True)), (KEY, (False, True)), ("switch:Lid Switch", (False, True))):
+        (modules.parent / "hyprland.lua").write_text(f'hl.bind("{key}", hl.dsp.exec_cmd("mine"), {{ locked = true }})\n')
+        text = subprocess.run([sys.executable, "-I", "-B", "-c", code], env=env, capture_output=True, text=True, timeout=60).stdout
+        check(("lid:closed" in text, "lid:open" in text) == wanted and "SUPER + L" in text, f"beside the user's {key} bind: {wanted}")
 
 
 def main():
