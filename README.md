@@ -119,6 +119,8 @@ Reorder and hide them in the Right island tab. Default order:
   keybinds that fire, never typing, and only while the overlay is on; it needs one line at the top of
   `hyprland.lua` (the Keybinds tab offers Set up).
 - **Recording**: a blinking red dot while a screen recorder says it is recording (over the shell's IPC, below).
+- **ClamAV scan**: an icon while the system service `clamscan-weekly.service` runs (you set that unit up
+  yourself); a click follows its log in the terminal. Hidden otherwise.
 - **System tray**: StatusNotifier icons with a themed right-click menu (with submenus); middle click for the
   secondary action; the wheel scrolls the item. Hidden when empty. Voxtype's icon gets EN and SR entries in its menu
   (the language from Voxtype's own config shown as selected; picking the other one runs Voxtype's `ptt.py lang`, if that script is in its config
