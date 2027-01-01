@@ -99,7 +99,9 @@ SideIsland {
     }
     Component {
         id: clamscanC
-        ClamScanIndicator {}
+        ClamScanIndicator {
+            bar: sleepyright.bar
+        }
     }
     Component {
         id: keysC
