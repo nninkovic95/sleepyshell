@@ -3,6 +3,7 @@ import qs
 import qs.components
 import qs.services
 import qs.sleepybar.widgets.bluetooth
+import qs.sleepybar.widgets.clamscan
 import qs.sleepybar.widgets.clipboard
 import qs.sleepybar.widgets.inputshow
 import qs.sleepybar.widgets.keyboard
@@ -44,6 +45,7 @@ SideIsland {
             notifications: notificationsC,
             clipboard: clipboardC,
             recording: recordingC,
+            clamscan: clamscanC,
             keys: keysC,
             clicks: clicksC,
             tray: trayC,
@@ -94,6 +96,12 @@ SideIsland {
     Component {
         id: recordingC
         RecordingIndicator {}
+    }
+    Component {
+        id: clamscanC
+        ClamScanIndicator {
+            bar: sleepyright.bar
+        }
     }
     Component {
         id: keysC
