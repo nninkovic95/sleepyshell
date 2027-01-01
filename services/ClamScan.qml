@@ -19,6 +19,13 @@ Singleton {
     property bool paused: false
     readonly property string pauseUnit: "clamscan-snooze.service"
 
+    // the live view (scripts/clamscan_status.py); `files` adds the file being read, for which sudo asks in that terminal
+    function watch(files) {
+        const argv = ["python3", "-I", Quickshell.shellPath("scripts/clamscan_status.py"), root.unit, root.pauseUnit];
+        DefaultApps.runInTerminal(files ? argv.concat(["--files"]) : argv, {
+            title: "ClamAV scan"
+        });
+    }
     function pause(minutes) {
         const signal = name => "/usr/bin/systemctl kill --signal=" + name + " " + root.unit;
         DefaultApps.runInTerminal(["sudo", "systemd-run", "--collect", "--unit=" + root.pauseUnit, "--property=ExecStartPre=" + signal("STOP"), "--property=ExecStopPost=" + signal("CONT"), "/usr/bin/sleep", String(minutes * 60)], {

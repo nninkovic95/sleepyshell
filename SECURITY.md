@@ -93,7 +93,9 @@ Install hints for a missing program are shown with a copy button and never run. 
 probed with `command -v` and the name as an argument; whether a package exists is asked of the local package
 database, read only. "Update now" opens a terminal running `scripts/update.sh` (`paru -Syu`, with the Arch news); the password
 prompt belongs to that terminal and the shell never sees it. Pausing or resuming a ClamAV scan (right click on its
-icon) does the same: a terminal runs `sudo systemd-run` or `sudo systemctl stop` with fixed arguments. The update check syncs a private copy of the
+icon) does the same: a terminal runs `sudo systemd-run` or `sudo systemctl stop` with fixed arguments. "Show scanned
+file" runs `scripts/clamscan_status.py` as the user, which asks `sudo` only for a `find` on the scan's open files and
+replaces control characters in the names it prints. The update check syncs a private copy of the
 package databases under `$XDG_RUNTIME_DIR` (without it, in a fresh `mktemp -d` folder removed after the check); a lock there keeps
 two checks from running at once, and a query that fails is never counted as "nothing pending".
 The Shell opens no network connection itself. The update check does, through pacman and paru: 20 seconds after the start and

@@ -4,9 +4,8 @@ import qs.components
 import qs.services
 import qs.sleepybar.components
 
-// A ClamAV scan runs (services/ClamScan.qml): shown only then. A click opens its log in the terminal; the scan prints
-// infected files and the summary only, so the log stays quiet while all is well. A right click opens the pause list;
-// the icon is muted while the scan is paused.
+// A ClamAV scan runs (services/ClamScan.qml): shown only then. A click opens a live view of it in the terminal. A right
+// click opens the list: the same view with the file being read, and the pauses. The icon is muted while the scan is paused.
 BarButton {
     id: root
     required property var bar
@@ -27,9 +26,7 @@ BarButton {
         if (button === Qt.RightButton)
             pop.toggle();
         else if (button === Qt.LeftButton)
-            DefaultApps.runInTerminal(["journalctl", "-fu", ClamScan.unit], {
-                title: "ClamAV scan"
-            });
+            ClamScan.watch(false);
     }
 
     IslandDropdown {
@@ -38,6 +35,15 @@ BarButton {
         fixedWidth: 220
         anchorItem: root
         bar: root.bar
+
+        MenuItem {
+            icon: 0xF0214
+            label: "Show scanned file"
+            onClicked: {
+                pop.open = false;
+                ClamScan.watch(true);
+            }
+        }
 
         Repeater {
             model: ClamScan.paused ? [] : [

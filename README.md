@@ -120,7 +120,8 @@ Reorder and hide them in the Right island tab. Default order:
   `hyprland.lua` (the Keybinds tab offers Set up).
 - **Recording**: a blinking red dot while a screen recorder says it is recording (over the shell's IPC, below).
 - **ClamAV scan**: an icon while the system service `clamscan-weekly.service` runs (you set that unit up
-  yourself); a click follows its log in the terminal. A right click pauses the scan for 30 minutes, 1 hour or 3 hours (`sudo`
+  yourself); a click shows the scan live in the terminal (state, time, CPU, memory, log). A right click can also show the
+  file being read (`sudo`) and pauses the scan for 30 minutes, 1 hour or 3 hours (`sudo`
   asks in a terminal). Hidden otherwise.
 - **System tray**: StatusNotifier icons with a themed right-click menu (with submenus); middle click for the
   secondary action; the wheel scrolls the item. Hidden when empty. Voxtype's icon gets EN and SR entries in its menu
