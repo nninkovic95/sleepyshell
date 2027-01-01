@@ -186,7 +186,8 @@ named under `hypridle.conf`.
   `pathColors` names (a community theme writes it also when no matugen template does; a path other than the default
   must then be a full path to a palette file or to no file yet); the folder-icon overlay under
   `$XDG_DATA_HOME/icons`; hidden desktop entries for the web mail services chosen in the Apps tab; the last seed
-  colour and previews in the cache folder.
+  colour and previews in the cache folder; the timed notification mutes (program names and end times) in the
+  shell's state folder, `mutes.json`, read at start and never muting for longer than an hour from then.
 - The Hyprland files it owns: `monitors.lua`, `nightlight.lua` with `nightlight.frag`, and `sleepybinds.lua`. Apply
   keeps a dated backup of `monitors.lua` and `sleepybinds.lua` before it changes them, and `monitors.lua` is written
   only while it still holds the text the window read; the countdown's revert writes without another copy. They are written in place

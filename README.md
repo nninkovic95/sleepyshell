@@ -143,7 +143,8 @@ Reorder and hide them in the Right island tab. Default order:
   button dismisses them all; a click uses the newest. A notification with buttons is never grouped. Only the first repeat
   restarts a toast's time.
 - A card with repeats, and each card of KeePassXC, offers to mute that program for 10 minutes, 1 hour or until a restart: no toast, still in the
-  list, which names what is muted and can end it early. Urgent ones still show; a restart or reload of the bar ends a mute. A program is known
+  list, which names what is muted and can end it early. Urgent ones still show. A mute for 10 minutes or 1 hour survives a restart of
+  the bar; one until restart ends there. A program is known
   by the names it sends, which another program can copy.
 - Images and icons load only from your own machine; a web address in a notification is never fetched.
 - Screenshot notifications (Hyprshot, or a file in a Screenshots folder) show a large preview; click copies the
