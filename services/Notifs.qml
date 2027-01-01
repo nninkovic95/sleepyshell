@@ -20,8 +20,8 @@ import qs.services
 // and dismissing it dismisses them all. One with buttons is never grouped.
 // A card with repeats offers to mute its program for one of muteChoices: no toast, still listed. Urgent ones are
 // never muted. A program is known by the names it sends (desktop entry and app name), which any program on the session
-// bus can copy: muting a copy mutes the original too, and the dropdown names what is muted. Not saved: a restart
-// or reload of the bar ends every mute.
+// bus can copy: muting a copy mutes the original too, and the dropdown names what is muted. A timed mute is saved
+// and survives a restart or reload of the bar; one "Until Restart" ends there.
 Singleton {
     id: root
 
@@ -187,6 +187,22 @@ Singleton {
     function pruneMutes() {
         mutes = NotifGroups.running(mutes, clock());
     }
+    // the timed ones outlive the bar (NotifGroups.save, restore)
+    FileView {
+        id: muteFile
+        path: Quickshell.statePath("mutes.json")
+        blockLoading: true
+        printErrors: false // none before the first mute
+    }
+    Component.onCompleted: {
+        const longest = Math.max(...root.muteChoices.map(c => c.minutes)) * 60000;
+        root.mutes = NotifGroups.restore(muteFile.text(), root.clock(), longest);
+        root.mutesLoaded = true;
+    }
+    property bool mutesLoaded: false
+    onMutesChanged: if (mutesLoaded)
+        muteFile.setText(NotifGroups.save(root.mutes))
+
     // ticks against the clock, not one long wait: that would run late after a suspend
     Timer {
         interval: 5000

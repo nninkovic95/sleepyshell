@@ -48,3 +48,28 @@ function without(mutes, program) {
 function running(mutes, now) {
     return Object.keys(mutes).reduce((out, p) => now < mutes[p].until ? out : without(out, p), mutes);
 }
+
+// the timed mutes as the text of a file, and back; one without an end is not saved. The file can be damaged or
+// edited: only a whole entry counts, only until its end, and never for longer than `longest`
+function save(mutes) {
+    return JSON.stringify(Object.keys(mutes).reduce((out, p) => isFinite(mutes[p].until) ? Object.assign(out, { [p]: mutes[p] }) : out, {}));
+}
+
+function restore(text, now, longest) {
+    let saved;
+    try {
+        saved = JSON.parse(text);
+    } catch (e) {
+        return {};
+    }
+    const out = {};
+    if (saved === null || typeof saved !== "object" || Array.isArray(saved))
+        return out;
+    for (const p of Object.keys(saved).slice(0, 100)) {
+        const m = saved[p];
+        if (p !== "__proto__" && m !== null && typeof m === "object" && typeof m.name === "string"
+                && typeof m.until === "number" && m.until > now)
+            out[p] = { name: shown(m.name).slice(0, 40), until: Math.min(m.until, now + longest) };
+    }
+    return out;
+}

@@ -58,6 +58,17 @@ TestCase {
         compare(NotifGroups.shown("  Mail\n app "), "Mail app");
     }
 
+    function test_only_timed_mutes_come_back_from_the_file() {
+        const saved = NotifGroups.save(NotifGroups.withMute(NotifGroups.withMute({}, "a", "A", 500), "b", "B", Infinity));
+        compare(Object.keys(NotifGroups.restore(saved, 0, 1000)), ["a"]);
+        compare(Object.keys(NotifGroups.restore(saved, 500, 1000)), []);
+        // an edited file: never longer than the longest choice
+        compare(NotifGroups.restore('{"a":{"name":"A","until":9e15}}', 0, 1000).a.until, 1000);
+        for (const bad of ["", "x", "null", "[1]", '{"a":1}', '{"a":{"name":2,"until":5}}', '{"a":{"name":"A","until":"5"}}',
+                '{"__proto__":{"name":"A","until":5}}'])
+            compare(Object.keys(NotifGroups.restore(bad, 0, 1000)), []);
+    }
+
     function test_ended_mutes_are_dropped() {
         const mutes = NotifGroups.withMute(NotifGroups.withMute({}, "a", "A", 1000), "b", "B", 2000);
         verify(NotifGroups.running(mutes, 999) === mutes);
