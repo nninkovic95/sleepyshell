@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 """A live view of the ClamAV scan for a terminal: clamscan prints only infected files and a summary, so its log alone
 stays empty for hours. Shows the state, the time since the start, CPU time, memory and the last log lines; when the scan
 ends, the summary stays until Enter.
